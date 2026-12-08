@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.hgtv.star.tv
 import com.hgtv.star.shared.ui.UiText
+import com.hgtv.star.shared.content.uiContent
 import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -309,8 +310,8 @@ class TvTools(internal val activity: Activity) {
         autoSend: Boolean = false
     ) {
         // SPI 登录会话：设备身份由 IdentityBinder 灌进会话，协议全在插件里。
-        val session=com.hgtv.star.shared.content.ContentService.beginLogin(
-            methodId = com.hgtv.star.shared.content.ContentService.loginMethodId(
+        val session=uiContent.beginLogin(
+            methodId = uiContent.loginMethodId(
                 kind = com.hgtv.star.content.api.LoginMethod.PHONE,
             ).orEmpty(),
         )

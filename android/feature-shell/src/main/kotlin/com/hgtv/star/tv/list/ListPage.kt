@@ -709,7 +709,7 @@ fun TvMainActivity.showCatalog(
                     val generic = uiContent.mode() ==
                         com.hgtv.star.shared.content.SourceMode.ALL ||
                         uiContent.activeSourceId() != Series.PLATFORM_HONGGUO
-                    val home = ContentService.home()
+                    val home = uiContent.home()
                     contentHomeFailures = home.failures
                     if (generic) {
                         genericHomeShelves = home.shelves
@@ -739,7 +739,7 @@ fun TvMainActivity.showCatalog(
                             mapOf("hgtv.ranking" to com.hgtv.star.core.content.platform.rankingToJson(it))
                         }.orEmpty()
                         mapOf(
-                            requestRankTab.id to ContentService.rank(
+                            requestRankTab.id to uiContent.rank(
                                 sourceId = requestRankTab.sourceId,
                                 rankId = requestRankTab.id,
                                 page = requestPage,
@@ -763,7 +763,7 @@ fun TvMainActivity.showCatalog(
                         )
                     ) {
                         loadedPanel = runCatching {
-                            com.hgtv.star.shared.content.ContentService.filters(sourceId, catalogId)
+                            uiContent.filters(sourceId, catalogId)
                                 .takeIf { it.rows.isNotEmpty() }
                         }.getOrNull()?.also { fetched ->
                             com.hgtv.star.core.CategoryPanelCache.save(requestCategory.genre, fetched, sourceId)
@@ -774,7 +774,7 @@ fun TvMainActivity.showCatalog(
                             com.hgtv.star.content.api.PlatformCapabilities.CATALOG,
                         )
                     ) {
-                        com.hgtv.star.shared.content.ContentService.catalog(
+                        uiContent.catalog(
                             sourceId = sourceId,
                             catalogId = catalogId,
                             filters = requestCategory.toCatalogFilters(),

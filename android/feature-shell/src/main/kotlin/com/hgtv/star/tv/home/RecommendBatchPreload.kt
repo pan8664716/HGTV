@@ -78,7 +78,7 @@ fun TvMainActivity.prefetchRecommendBatchModels() {
             if(missingDetails.isNotEmpty()) {
                 // 批量详情只做后台加速；失败时下面的单条详情仍是兼容兜底。
                 runCatching {
-                    com.hgtv.star.shared.content.ContentService.prefetchDetails(
+                    uiContent.prefetchDetails(
                         candidates.firstOrNull()?.platformId ?: uiContent.activeSourceId(),
                         missingDetails,
                     )
@@ -90,7 +90,7 @@ fun TvMainActivity.prefetchRecommendBatchModels() {
                 val item=known[key]
                     ?: DetailCache.load(series.id, series.platformId)
                     ?: runCatching {
-                        com.hgtv.star.shared.content.ContentService.detail(
+                        uiContent.detail(
                             series.platformId, series.id, includeAuthor = false,
                         )
                     }.getOrNull()
@@ -104,7 +104,7 @@ fun TvMainActivity.prefetchRecommendBatchModels() {
                 }
             }
             models.forEach { (playback,ids) ->
-                if(ids.isNotEmpty()) com.hgtv.star.shared.content.ContentService.prefetchModels(
+                if(ids.isNotEmpty()) uiContent.prefetchModels(
                     sourceId = candidates.firstOrNull()?.platformId
                         ?: uiContent.activeSourceId(),
                     episodeIds = ids.distinct(),
@@ -146,7 +146,7 @@ fun TvMainActivity.prefetchFormalBatchModels() {
     formalBatchJob=recommendWarmWorker.submit {
         try {
             if(!library.deviceRegistered()) registerDeviceOnce()
-            com.hgtv.star.shared.content.ContentService.prefetchModels(
+            uiContent.prefetchModels(
                 sourceId = data.series.platformId,
                 episodeIds = ids,
                 playbackExtras = mapOf(

@@ -94,7 +94,7 @@ internal fun PhonePlayerActivity.showRelated(d: Detail, title: String, heading: 
             val works = withContext(Dispatchers.IO) {
                 runCatching {
                     // 带剧名：同剧各季分组排前（两端同一规则）。
-                    com.hgtv.star.shared.content.ContentService.related(
+                    uiContent.related(
                         series.platformId,
                         series.id,
                         series.title,
@@ -229,7 +229,7 @@ internal fun PhonePlayerActivity.showAuthorWorks(d: Detail) {
                             com.hgtv.star.content.api.PlatformCapabilities.AUTHOR,
                         )
                     ) {
-                        com.hgtv.star.shared.content.ContentService.authorWorks(
+                        uiContent.authorWorks(
                             series.platformId,
                             name,
                             series,

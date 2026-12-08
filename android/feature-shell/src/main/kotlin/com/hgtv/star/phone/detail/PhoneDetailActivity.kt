@@ -833,7 +833,7 @@ class PhoneDetailActivity : PhoneActivity() {
         val targetPlatformId = series.platformId.ifBlank { platformId }
         scope.launch {
             val blocks = withContext(Dispatchers.IO) {
-                com.hgtv.star.shared.content.ContentService.detailExtensions(targetPlatformId, series.id)
+                uiContent.detailExtensions(targetPlatformId, series.id)
             }
             if (isFinishing || isDestroyed || token != extensionToken) return@launch
             if (blocks.isEmpty()) {
@@ -850,7 +850,7 @@ class PhoneDetailActivity : PhoneActivity() {
             ) { action ->
                 scope.launch {
                     val outcome = withContext(Dispatchers.IO) {
-                        com.hgtv.star.shared.content.ContentService.dispatchPluginPageAction(targetPlatformId, action)
+                        uiContent.dispatchPluginPageAction(targetPlatformId, action)
                     }
                     if (isFinishing || isDestroyed) return@launch
                     when (outcome) {

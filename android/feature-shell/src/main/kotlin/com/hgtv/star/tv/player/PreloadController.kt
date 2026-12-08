@@ -2,6 +2,7 @@
 package com.hgtv.star.tv
 
 import com.hgtv.star.shell.BuildConfig
+import com.hgtv.star.shared.content.uiContent
 import com.hgtv.star.core.SlideCacheManager
 import com.hgtv.star.core.libraryKey
 import com.hgtv.star.core.lruPut
@@ -159,7 +160,7 @@ fun TvMainActivity.warmRecommend(
     io.submit {
         // 预热拿的也只是「第 1 集是哪个 vid」：走落盘缓存，连划时这几条不必各等一次 0.4~0.6s。
         val result=runCatching {
-            com.hgtv.star.shared.content.ContentService.detail(
+            uiContent.detail(
                 series.platformId, series.id, cached=true, includeAuthor=false,
             )
         }

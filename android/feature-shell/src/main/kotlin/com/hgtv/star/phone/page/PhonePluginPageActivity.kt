@@ -244,7 +244,7 @@ class PhonePluginPageActivity : PhoneActivity() {
         val reqForm = currentFormFactor()
         scope.launch {
             val loaded = withContext(Dispatchers.IO) {
-                ContentService.loadPluginPage(
+                uiContent.loadPluginPage(
                     sourceId = platformId,
                     pageId = pageId,
                     formFactor = reqForm,
@@ -307,7 +307,7 @@ class PhonePluginPageActivity : PhoneActivity() {
     private fun handleAction(action: PluginActionSpec) {
         scope.launch {
             val outcome = withContext(Dispatchers.IO) {
-                ContentService.dispatchPluginPageAction(platformId, action)
+                uiContent.dispatchPluginPageAction(platformId, action)
             }
             if (isFinishing || isDestroyed) return@launch
             when (outcome) {

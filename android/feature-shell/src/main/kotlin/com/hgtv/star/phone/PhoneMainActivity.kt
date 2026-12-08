@@ -417,7 +417,7 @@ class PhoneMainActivity : PhoneActivity() {
      * 「我的」固定保留：手机端设置页只从这里进，隐藏后就再也改不回来。
      */
     private fun supportedMainTabs(): List<Int> {
-        val source = ContentService.source(uiContent.activeSourceId())
+        val source = uiContent.source(uiContent.activeSourceId())
         fun supports(cap: String) = source?.supports(cap) == true
         val available = mapOf(
             "recommend" to (supports(PlatformCapabilities.RECOMMEND) || supports(PlatformCapabilities.HOME)),

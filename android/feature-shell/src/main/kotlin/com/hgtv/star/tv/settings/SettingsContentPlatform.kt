@@ -53,7 +53,7 @@ internal fun TvMainActivity.openDeviceFormSelector() {
  * 安装/卸载放在内容平台管理；电视只负责在已安装来源之间切换。
  */
 fun TvMainActivity.showSourcesPicker(anchor: TvButton) {
-    val sources = com.hgtv.star.shared.content.ContentService.sources()
+    val sources = uiContent.sources()
     if (sources.isEmpty()) {
         showHint("还没有可用的内容来源")
         return
@@ -67,8 +67,8 @@ fun TvMainActivity.showSourcesPicker(anchor: TvButton) {
     dialog.message("切换后首页、搜索、详情与播放会使用所选内容来源。")
     dialog.choices(labels, selected) { index ->
         val source = sources[index]
-        com.hgtv.star.shared.content.ContentService.selectSource(source.id)
-        com.hgtv.star.shared.content.ContentService.setMode(
+        uiContent.selectSource(source.id)
+        uiContent.setMode(
             com.hgtv.star.shared.content.SourceMode.SINGLE,
         )
         resetForSourceSwitch()
@@ -236,7 +236,7 @@ internal fun TvMainActivity.showContentPlatformActions(
     }
     if (option.installed && option.loaded) {
         dialog.button("切换来源", tone = ButtonTone.PRIMARY) {
-            val selected = com.hgtv.star.shared.content.ContentService.selectSource(option.id)
+            val selected = uiContent.selectSource(option.id)
             if (selected) {
                 resetForSourceSwitch()
                 showHint("已切换到 ${option.name}")

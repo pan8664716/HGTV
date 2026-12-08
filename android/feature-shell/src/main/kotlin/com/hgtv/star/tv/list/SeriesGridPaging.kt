@@ -146,13 +146,13 @@ fun TvMainActivity.requestNextPage(userInitiated: Boolean) {
     gridPrefetchJob=io.submit {
         val result=runCatching {
             when {
-                requestTab==TAB_SEARCH && scope==null -> com.hgtv.star.shared.content.ContentService.searchPage(
+                requestTab==TAB_SEARCH && scope==null -> uiContent.searchPage(
                     query = requestQuery,
                     page = next,
                     sourceId = uiContent.activeSourceId(),
                     searchSource = if(requestSource==com.hgtv.star.core.SearchSource.WEB) "web" else "app",
                 )
-                requestTab==TAB_CATEGORY && scope==null -> com.hgtv.star.shared.content.ContentService.catalog(
+                requestTab==TAB_CATEGORY && scope==null -> uiContent.catalog(
                     sourceId = uiContent.activeSourceId(),
                     catalogId = category.genre.orEmpty(),
                     filters = category.toCatalogFilters(),
@@ -162,7 +162,7 @@ fun TvMainActivity.requestNextPage(userInitiated: Boolean) {
                     val extras = ranking?.let {
                         mapOf("hgtv.ranking" to com.hgtv.star.core.content.platform.rankingToJson(it))
                     }.orEmpty()
-                    com.hgtv.star.shared.content.ContentService.rank(
+                    uiContent.rank(
                         sourceId = board.sourceId,
                         rankId = board.id,
                         page = next,

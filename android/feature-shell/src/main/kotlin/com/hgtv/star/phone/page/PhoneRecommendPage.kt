@@ -54,7 +54,7 @@ class PhoneRecommendPage(
      * 顶部那枚入口也不出现——与 TV 的 `recommendFeed(genres=…)` 同一份落盘值。
      * 至少留一条：`Library` 那边保证不会三类全关，这里再兜一次底（空表就全开）。
      */
-    private var genres: List<RecommendTabInfo> = ContentService.recommendTabs()
+    private var genres: List<RecommendTabInfo> = uiContent.recommendTabs()
     /** 宿主重建页面时带回来的体裁；首次铺完后清空。 */
     private var restoreGenre: String? = initialGenre
     /** 宿主重建页面时带回来的当前剧；只交给当前体裁流，避免误恢复相邻流。 */
@@ -159,7 +159,7 @@ class PhoneRecommendPage(
      * 推荐页本身不能关掉；三类全关时仍保留推荐这一条混排流。
      */
     private fun enabledGenres(): List<RecommendTabInfo> {
-        val all = ContentService.recommendTabs()
+        val all = uiContent.recommendTabs()
         val lib = runCatching { com.hgtv.star.phone.PhoneServices.library(context) }.getOrNull()
         if (lib == null || !lib.isLoaded) return all
         val first = all.firstOrNull() ?: return all

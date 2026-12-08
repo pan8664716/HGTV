@@ -2,6 +2,7 @@
 package com.hgtv.star.phone
 
 import com.hgtv.star.shared.ui.UiText
+import com.hgtv.star.shared.content.uiContent
 import android.view.View
 import android.widget.TextView
 import com.hgtv.star.core.Detail
@@ -100,7 +101,7 @@ internal fun PhonePlayerActivity.ensureNextSeason(series: Series) {
         val seasons = withContext(Dispatchers.IO) {
             runCatching {
                 // 同剧各季走带剧名的相关作品（同季分组排前）。
-                com.hgtv.star.shared.content.ContentService.related(
+                uiContent.related(
                     series.platformId, series.id, detail?.series?.title.orEmpty(),
                 ).seasons
             }.getOrNull()
@@ -148,7 +149,7 @@ private fun PhonePlayerActivity.ensureNextSeasonDetail(target: Series) {
     nextSeasonState.nextSeasonDetailJob = scope.launch {
         val loaded = withContext(Dispatchers.IO) {
             runCatching {
-                com.hgtv.star.shared.content.ContentService.detail(
+                uiContent.detail(
                     target.platformId, target.id, includeAuthor = false,
                 )
             }.getOrNull()
@@ -252,7 +253,7 @@ internal fun PhonePlayerActivity.openNextSeason(target: Series) {
     nextSeasonState.nextSeasonJob = scope.launch {
         val loaded = withContext(Dispatchers.IO) {
             runCatching {
-                com.hgtv.star.shared.content.ContentService.detail(
+                uiContent.detail(
                     target.platformId, target.id, includeAuthor = false,
                 )
             }.getOrNull()

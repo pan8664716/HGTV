@@ -111,7 +111,7 @@ fun TvMainActivity.openDetail(series: Series,resume: Boolean=false,autoplay: Boo
             if(BuildConfig.DEBUG && DebugFaults.mode(this)==DebugFaults.Mode.CONTENT_FAIL)
                 throw java.io.IOException("调试注入：详情接口不可用")
             // 作者不挡整页：主体先上屏，作者后台补（两处入口同一规则）。
-            com.hgtv.star.shared.content.ContentService.detail(
+            uiContent.detail(
                 series.platformId, series.id, includeAuthor = false,
             )
         },
@@ -203,7 +203,7 @@ fun TvMainActivity.openDirectPlayback(
         loadDetail={
             if(BuildConfig.DEBUG && DebugFaults.mode(this)==DebugFaults.Mode.CONTENT_FAIL)
                 throw java.io.IOException("调试注入：详情接口不可用")
-            com.hgtv.star.shared.content.ContentService.detail(
+            uiContent.detail(
                 series.platformId, series.id, includeAuthor = false,
             )
         },
@@ -888,7 +888,7 @@ fun TvMainActivity.reserveSeries(series: Series, button: TvButton, current: Bool
         val online=accountData?.reserves?.firstOrNull { it.series.id==series.id }?.online
             ?: !series.upcoming
         val ok = if (genericReserve) {
-            com.hgtv.star.shared.content.ContentService.reserve(
+            uiContent.reserve(
                 series.platformId,
                 series.id,
                 target,

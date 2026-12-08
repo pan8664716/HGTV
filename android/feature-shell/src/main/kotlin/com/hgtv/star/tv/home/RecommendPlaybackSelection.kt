@@ -2,6 +2,7 @@
 package com.hgtv.star.tv
 
 import com.hgtv.star.shell.BuildConfig
+import com.hgtv.star.shared.content.uiContent
 import android.view.View
 import com.hgtv.star.core.Series
 import com.hgtv.star.core.libraryKey
@@ -107,7 +108,7 @@ fun TvMainActivity.playRecommendAt(index: Int,position: Long=0L,direction: Int=0
         val result=runCatching {
             StageDeadline("recommend.detail",StartupBudgets.DETAIL_MS).use { deadline ->
                 deadline.run {
-                    com.hgtv.star.shared.content.ContentService.detail(
+                    uiContent.detail(
                         series.platformId, series.id, cached=true, includeAuthor=false,
                     )
                 }

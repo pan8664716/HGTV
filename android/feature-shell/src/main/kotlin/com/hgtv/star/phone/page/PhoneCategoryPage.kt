@@ -250,7 +250,7 @@ class PhoneCategoryPage(
                             uiContent.supports(sourceId, PlatformCapabilities.FILTERS)
                         ) {
                             loadedPanel = runCatching {
-                                ContentService.filters(sourceId, snapshot.genre.orEmpty())
+                                uiContent.filters(sourceId, snapshot.genre.orEmpty())
                                     .takeIf { it.rows.isNotEmpty() }
                             }.getOrNull()?.also { fetched ->
                                 CategoryPanelCache.save(snapshot.genre, fetched, sourceId)
@@ -394,14 +394,14 @@ class PhoneCategoryPage(
      */
     private fun catalogPage(snapshot: CategorySelection, page: Int): CatalogPage =
         if (uiContent.supports(sourceId, PlatformCapabilities.CATALOG)) {
-            ContentService.catalog(
+            uiContent.catalog(
                 sourceId = sourceId,
                 catalogId = snapshot.genre.orEmpty(),
                 page = page,
                 filters = snapshot.toCatalogFilters(),
             )
         } else {
-            val home = ContentService.home(page = page)
+            val home = uiContent.home(page = page)
             CatalogPage(home.shelves.flatMap { it.value.items }, false)
         }
 

@@ -73,7 +73,7 @@ internal fun PhoneFeedView.scheduleRecommendBatchModels(anchor: Int) {
             }.map { it.id }
             if(missingDetails.isNotEmpty()) {
                 runCatching {
-                    com.hgtv.star.shared.content.ContentService.prefetchDetails(
+                    uiContent.prefetchDetails(
                         candidates.firstOrNull()?.platformId
                             ?: uiContent.activeSourceId(),
                         missingDetails,
@@ -85,7 +85,7 @@ internal fun PhoneFeedView.scheduleRecommendBatchModels(anchor: Int) {
                 if (models.values.sumOf { it.size } >= target) break
                 val item = runCatching { DetailCache.load(series.id, series.platformId) }.getOrNull()
                     ?: runCatching {
-                        com.hgtv.star.shared.content.ContentService.detail(
+                        uiContent.detail(
                             series.platformId, series.id, includeAuthor = false,
                         )
                     }
@@ -100,7 +100,7 @@ internal fun PhoneFeedView.scheduleRecommendBatchModels(anchor: Int) {
             models.forEach { (playback, ids) ->
                 if (ids.isNotEmpty()) {
                     runCatching {
-                        com.hgtv.star.shared.content.ContentService.prefetchModels(
+                        uiContent.prefetchModels(
                             sourceId = candidates.firstOrNull()?.platformId
                                 ?: uiContent.activeSourceId(),
                             episodeIds = ids.distinct(),

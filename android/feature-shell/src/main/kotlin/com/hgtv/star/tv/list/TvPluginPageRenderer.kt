@@ -91,7 +91,7 @@ internal fun TvMainActivity.openPluginPage(
     fun handleAction(action: PluginActionSpec) {
         appScope.launch {
             val outcome = withContext(Dispatchers.IO) {
-                ContentService.dispatchPluginPageAction(sourceId, action)
+                uiContent.dispatchPluginPageAction(sourceId, action)
             }
             if (isDestroyed || screen != "plugin_page") return@launch
             when (outcome) {
@@ -143,7 +143,7 @@ internal fun TvMainActivity.openPluginPage(
             val cursor = if (reset) "" else nextCursor
             appScope.launch {
                 val spec = withContext(Dispatchers.IO) {
-                    ContentService.loadPluginPage(
+                    uiContent.loadPluginPage(
                         sourceId = sourceId,
                         pageId = pageId,
                         formFactor = PageRequest.FORM_TV,
@@ -407,7 +407,7 @@ internal fun TvMainActivity.mountDetailPluginExtensions(
     val targetPlatform = series.platformId.ifBlank { uiContent.activeSourceId() }
     appScope.launch {
         val blocks = withContext(Dispatchers.IO) {
-            ContentService.detailExtensions(targetPlatform, targetSeriesId)
+            uiContent.detailExtensions(targetPlatform, targetSeriesId)
         }
         if (isDestroyed || screen != "detail" || detail?.series?.id != targetSeriesId) return@launch
         if (blocks.isEmpty()) return@launch
@@ -420,7 +420,7 @@ internal fun TvMainActivity.mountDetailPluginExtensions(
         ) { action ->
             appScope.launch {
                 val outcome = withContext(Dispatchers.IO) {
-                    ContentService.dispatchPluginPageAction(targetPlatform, action)
+                    uiContent.dispatchPluginPageAction(targetPlatform, action)
                 }
                 if (isDestroyed) return@launch
                 when (outcome) {
@@ -450,7 +450,7 @@ internal fun TvMainActivity.mountDetailPluginExtensions(
 /** 「我的」页签里的插件挂载界面入口行：无挂载页时完全不占布局。 */
 internal fun TvMainActivity.renderProfilePluginShortcuts(container: LinearLayout) {
     val sourceId = uiContent.activeSourceId()
-    val pages = ContentService.mountedPages(sourceId = sourceId, forTv = true)
+    val pages = uiContent.mountedPages(sourceId = sourceId, forTv = true)
     if (pages.isEmpty()) return
     val shortcutRow = row().apply {
         setPadding(pageBleed(), dp(AppConfig.Ui.Tv.PAD_XXS), pageBleed(), dp(AppConfig.Ui.Tv.PAD_SM))

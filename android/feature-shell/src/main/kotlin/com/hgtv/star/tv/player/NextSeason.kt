@@ -4,6 +4,7 @@
 package com.hgtv.star.tv
 
 import android.app.Activity
+import com.hgtv.star.shared.content.uiContent
 import android.view.*
 import android.widget.*
 import com.hgtv.star.core.*
@@ -59,7 +60,7 @@ private fun TvMainActivity.ensureNextSeason(series: Series) {
     hideNextSeasonNotice()
     nextSeasonJob=io.submit {
         val result=runCatching {
-            com.hgtv.star.shared.content.ContentService.related(
+            uiContent.related(
                 series.platformId, series.id, series.title,
             ).seasons
         }
@@ -122,7 +123,7 @@ private fun TvMainActivity.ensureNextSeasonDetail(target: Series) {
     nextSeasonDetailLoading=true
     nextSeasonDetailJob=io.submit {
         val result=runCatching {
-            com.hgtv.star.shared.content.ContentService.detail(
+            uiContent.detail(
                 target.platformId, target.id, includeAuthor = false,
             )
         }
@@ -204,7 +205,7 @@ private fun TvMainActivity.openNextSeason(target: Series) {
     nextSeasonJob?.cancel(true)
     nextSeasonJob=io.submit {
         val result=runCatching {
-            com.hgtv.star.shared.content.ContentService.detail(
+            uiContent.detail(
                 target.platformId, target.id, includeAuthor = false,
             )
         }

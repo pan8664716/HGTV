@@ -2,6 +2,7 @@
 package com.hgtv.star.phone
 
 import com.hgtv.star.shared.ui.UiText
+import com.hgtv.star.shared.content.uiContent
 import android.graphics.BitmapFactory
 import android.text.Editable
 import android.text.InputType
@@ -32,7 +33,7 @@ import kotlinx.coroutines.withContext
 
 /** 当前插件声明的登录方式；宿主不再写死扫码 / 手机号。 */
 internal fun PhoneAccountActivity.loginMethods(): List<LoginMethod> =
-    ContentService.loginMethods()
+    uiContent.loginMethods()
 
 internal fun PhoneAccountActivity.renderQr(method: LoginMethod? = null) {
     stopQr()
@@ -43,7 +44,7 @@ internal fun PhoneAccountActivity.renderQr(method: LoginMethod? = null) {
         body.addView(note("当前内容源没有提供扫码登录"))
         return
     }
-    val session = ContentService.beginLogin(methodId = selected.id)
+    val session = uiContent.beginLogin(methodId = selected.id)
     if (session == null) {
         body.addView(note("登录方式暂时不可用，请稍后重试"))
         return
@@ -234,7 +235,7 @@ internal fun PhoneAccountActivity.renderPhoneLogin(method: LoginMethod? = null) 
         body.addView(note("当前内容源没有提供手机号登录"))
         return
     }
-    val session = ContentService.beginLogin(methodId = selected.id)
+    val session = uiContent.beginLogin(methodId = selected.id)
     if (session == null) {
         body.addView(note("登录方式暂时不可用，请稍后重试"))
         return

@@ -778,7 +778,7 @@ class PhoneMinePage(
 
     private fun buildPluginShortcutRow(): View? {
         val sourceId = uiContent.activeSourceId()
-        val pages = com.hgtv.star.shared.content.ContentService.mountedPages(
+        val pages = uiContent.mountedPages(
             sourceId = sourceId,
             forTv = false,
         )

@@ -38,7 +38,7 @@ fun TvMainActivity.loadGenderOptions(onReady: (List<CategoryFilterOption>) -> Un
         val options=runCatching {
             // 性别选项来自分类面板（SPI filters）；红果面板与内容同一次返回，
             // 这里单独取面板，行为与原直连一致。
-            com.hgtv.star.shared.content.ContentService.filters(
+            uiContent.filters(
                 uiContent.activeSourceId(),
             ).row(CategorySelection.TYPE_GENDER)?.options
         }.getOrNull()

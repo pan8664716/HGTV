@@ -192,7 +192,7 @@ class PhoneCastService : Service() {
         }
         val resolver = CastStreamResolver { request ->
             DeviceRegistration.ensureBound(library)
-            val info = com.hgtv.star.shared.content.ContentService.stream(
+            val info = uiContent.stream(
                 sourceId = uiContent.activeSourceId(),
                 mediaId = request.videoId,
                 episodeId = request.videoId,

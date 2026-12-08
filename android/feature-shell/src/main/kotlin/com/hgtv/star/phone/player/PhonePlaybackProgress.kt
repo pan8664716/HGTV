@@ -142,7 +142,7 @@ internal fun PhonePlayerActivity.maybePrefetchNext(position: Long) {
         // 下一集已经可播后，再在后台补 preload 模型；已有缓存会被仓库跳过。
         scope.launch(Dispatchers.IO) {
             runCatching {
-                com.hgtv.star.shared.content.ContentService.prefetchModels(
+                uiContent.prefetchModels(
                     sourceId = uiContent.activeSourceId(),
                     episodeIds = d.episodes.drop(nextIndex).take(12),
                     playbackExtras = mapOf(

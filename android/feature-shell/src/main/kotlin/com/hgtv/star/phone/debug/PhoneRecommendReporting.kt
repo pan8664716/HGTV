@@ -2,6 +2,7 @@
 package com.hgtv.star.phone
 
 import android.content.Context
+import com.hgtv.star.shared.content.uiContent
 import com.hgtv.star.core.RecommendBehavior
 
 /**
@@ -31,7 +32,7 @@ internal fun reportRecommendBehavior(
     }
     runCatching {
         RecommendBehavior.record(
-            repository=com.hgtv.star.shared.content.ContentService.recommendReportSink(),
+            repository=uiContent.recommendReportSink(),
             series=series,
             event=event,
             episodeId=resolvedEpisodeId,

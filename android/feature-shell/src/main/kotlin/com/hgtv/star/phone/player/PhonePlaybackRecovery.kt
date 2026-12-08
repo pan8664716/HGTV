@@ -2,6 +2,7 @@
 package com.hgtv.star.phone
 
 import com.hgtv.star.shared.ui.UiText
+import com.hgtv.star.shared.content.uiContent
 import android.graphics.Color
 import android.view.Gravity
 import android.view.View
@@ -561,7 +562,7 @@ private fun PhonePlayerActivity.prepareFreshRetrySource() {
     if (episodeId != null) {
         playbackSource.invalidate(episodeId, staleInfo)
     } else {
-        runCatching { com.hgtv.star.shared.content.ContentService.clearModelCaches() }
+        runCatching { uiContent.clearModelCaches() }
     }
 }
 

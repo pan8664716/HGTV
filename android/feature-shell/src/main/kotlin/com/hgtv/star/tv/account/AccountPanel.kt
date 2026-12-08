@@ -2,6 +2,7 @@
 package com.hgtv.star.tv
 
 import com.hgtv.star.shared.ui.UiText
+import com.hgtv.star.shared.content.uiContent
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -52,7 +53,7 @@ private val accountLoginLabels = mapOf(
  * 旧插件没有 LoginProvider 时退回 AppConfig 的内置顺序。
  */
 val ACCOUNT_LOGIN_MODES: List<Pair<String, String>> = runCatching {
-    com.hgtv.star.shared.content.ContentService.loginMethods().mapNotNull { method ->
+    uiContent.loginMethods().mapNotNull { method ->
         when (method.kind) {
             com.hgtv.star.content.api.LoginMethod.QR ->
                 ACCOUNT_PANEL_QR to method.title.ifBlank { accountLoginLabels[ACCOUNT_PANEL_QR].orEmpty() }
@@ -239,8 +240,8 @@ private fun TvMainActivity.buildQrLoginPanel(
 
     // SPI 登录会话：协议（Passport / TGS / 二维码续期）全部在插件里，
     // 宿主只按 LoginState 的 phase 渲染。设备身份已经由 IdentityBinder 灌进会话。
-    val session=com.hgtv.star.shared.content.ContentService.beginLogin(
-        methodId = com.hgtv.star.shared.content.ContentService.loginMethodId(
+    val session=uiContent.beginLogin(
+        methodId = uiContent.loginMethodId(
             kind = com.hgtv.star.content.api.LoginMethod.QR,
         ).orEmpty(),
     )
@@ -496,8 +497,8 @@ private fun TvMainActivity.buildPhoneLoginPanel(
         accountPanelHost?.visibility==View.VISIBLE
 
     // SPI 登录会话（手机号方式）；设备身份由 IdentityBinder 灌进会话，协议全在插件里。
-    val session=com.hgtv.star.shared.content.ContentService.beginLogin(
-        methodId = com.hgtv.star.shared.content.ContentService.loginMethodId(
+    val session=uiContent.beginLogin(
+        methodId = uiContent.loginMethodId(
             kind = com.hgtv.star.content.api.LoginMethod.PHONE,
         ).orEmpty(),
     )

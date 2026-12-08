@@ -63,7 +63,7 @@ object PhoneAccountSync {
         if (series.platformId != Series.PLATFORM_HONGGUO) {
             Thread({
                 val ok = runCatching {
-                    com.hgtv.star.shared.content.ContentService.reserve(
+                    uiContent.reserve(
                         series.platformId,
                         series.id,
                         reserved,

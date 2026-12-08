@@ -2,6 +2,7 @@
 package com.hgtv.star.phone
 
 import com.hgtv.star.shared.ui.UiText
+import com.hgtv.star.shared.content.uiContent
 import com.hgtv.star.core.Series
 import com.hgtv.star.shared.content.ContentService
 import kotlinx.coroutines.Dispatchers
@@ -39,7 +40,7 @@ internal fun PhonePlayerActivity.load(seriesId: String) {
         } else null
         val d = cached ?: fromDisk ?: withContext(Dispatchers.IO) {
             runCatching {
-                ContentService.detail(sourceId, seriesId, includeAuthor = false)
+                uiContent.detail(sourceId, seriesId, includeAuthor = false)
             }.getOrNull()
         }
         if (d == null) {

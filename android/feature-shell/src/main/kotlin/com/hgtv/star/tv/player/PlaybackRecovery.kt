@@ -4,6 +4,7 @@
 package com.hgtv.star.tv
 
 import com.hgtv.star.shared.ui.UiText
+import com.hgtv.star.shared.content.uiContent
 import com.hgtv.star.shared.compat.hasInternet
 import com.hgtv.star.shared.compat.isMeteredConnection
 
@@ -149,7 +150,7 @@ internal fun TvMainActivity.prepareFreshPlaybackRetry() {
     if(episodeId!=null) {
         playbackSource.forSeries(detail?.series).invalidate(episodeId, staleInfo)
     } else {
-        runCatching { com.hgtv.star.shared.content.ContentService.clearModelCaches() }
+        runCatching { uiContent.clearModelCaches() }
     }
 }
 /**

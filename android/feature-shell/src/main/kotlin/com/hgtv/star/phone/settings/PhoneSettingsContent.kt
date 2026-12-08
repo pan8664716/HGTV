@@ -2,6 +2,7 @@
 package com.hgtv.star.phone
 
 import android.text.InputFilter
+import com.hgtv.star.shared.content.uiContent
 import android.text.InputType
 import android.view.Gravity
 import android.widget.EditText
@@ -58,7 +59,7 @@ private fun PhoneSettingsActivity.showLocalSourceSwitcherNow() {
 private fun PhoneSettingsActivity.selectContentPlatform(option: ContentPlatformOption) {
     // 这里必须走 ContentService，否则旧的“聚合模式”不会被退出；
     // 表现就是：选中 Huangguo，但首页仍然合并/显示 Hongguo。
-    if (!com.hgtv.star.shared.content.ContentService.selectSource(option.id)) {
+    if (!uiContent.selectSource(option.id)) {
         toastImpl("切换失败：平台未注册")
         return
     }
@@ -223,7 +224,7 @@ private fun PhoneSettingsActivity.showContentPlatformActions(option: ContentPlat
     }
     if (option.installed && option.loaded) {
         dialog.button("切换来源", primary = true) {
-            if (com.hgtv.star.shared.content.ContentService.selectSource(option.id)) {
+            if (uiContent.selectSource(option.id)) {
                 toastImpl("内容来源：${option.name}")
                 renderSettings()
             } else {
