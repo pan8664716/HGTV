@@ -22,11 +22,11 @@ dependencies {
     // 红果协议实现（ContentRepository / 账号 / 加密 / 网络）就在本模块；core 只提供 UI 模型。
     api(project(":core"))
     // 红果登录协议（QrLogin / PhoneLogin）的构造函数直接引用 OkHttp 类型。
-    implementation("com.squareup.okhttp3:okhttp:3.12.13")
-    implementation("org.json:json:20240303")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.1")
-    testImplementation("junit:junit:4.13.2")
-    testImplementation("com.squareup.okhttp3:okhttp:3.12.13")
+    implementation(libs.okhttp)
+    implementation(libs.json)
+    implementation(libs.coroutines.core)
+    testImplementation(libs.junit)
+    testImplementation(libs.okhttp)
 }
 
 application { mainClass.set("com.hgtv.star.core.ProbeKt") }

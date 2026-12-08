@@ -11,11 +11,11 @@ dependencies {
     api(project(":content-api"))
     // 与 app 模块同一版本：`core` 的网关/模型仍被 app 直接复用，两条版本线会在
     // `checkDebugDuplicateClasses` 上撞车。
-    implementation("com.squareup.okhttp3:okhttp:3.12.13")
-    compileOnly("org.json:json:20240303")
+    implementation(libs.okhttp)
+    compileOnly(libs.json)
     // 状态机与调度器抽象只用 `coroutines-core`（纯 JVM），不依赖 Android。
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.1")
-    testImplementation("junit:junit:4.13.2")
-    testImplementation("org.json:json:20240303")
-    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
+    implementation(libs.coroutines.core)
+    testImplementation(libs.junit)
+    testImplementation(libs.json)
+    testImplementation(libs.coroutines.test)
 }

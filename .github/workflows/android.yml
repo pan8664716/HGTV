@@ -21,6 +21,7 @@ jobs:
         run: |
           ./android/gradlew -p android \
             checkDependencyDirection \
+            checkSourceHeaders \
             :app:verifyNoExoImports \
             test \
             :app:lintRelease \

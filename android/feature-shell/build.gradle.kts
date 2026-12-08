@@ -26,11 +26,11 @@ dependencies {
     api(project(":shared"))
     // P2-01：shared 的 OkHttp / ZXing / Coroutines 降为 implementation 后，
     // 这里需要显式声明自己直接 import 的库。
-    implementation("com.squareup.okhttp3:okhttp:3.12.13")
-    implementation("com.google.zxing:core:3.4.1")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    implementation(libs.okhttp)
+    implementation(libs.zxing.core)
+    implementation(libs.coroutines.android)
     // TV 网格 / 首页剧架；手机推荐流与剧场网格。
-    implementation("androidx.recyclerview:recyclerview:1.3.1")
-    implementation("androidx.viewpager2:viewpager2:1.1.0")
-    implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
+    implementation(libs.androidx.recyclerview)
+    implementation(libs.androidx.viewpager2)
+    implementation(libs.androidx.swiperefreshlayout)
 }

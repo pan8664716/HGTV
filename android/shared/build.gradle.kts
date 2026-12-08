@@ -40,22 +40,22 @@ dependencies {
     // core 是纯 JVM（网络协议 / 签名 / 解析 / 状态机），shared 把它原样转出去，
     // 两端页面都直接用到里面的类型。
     api(project(":core"))
-    api("androidx.core:core:1.8.0")
+    api(libs.androidx.core)
     // 兼容层的 VectorDrawableCompat（API 21 以下要它才能解矢量图）。
-    api("androidx.vectordrawable:vectordrawable:1.1.0")
-    implementation("com.squareup.okhttp3:okhttp:3.12.13")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    api(libs.androidx.vectordrawable)
+    implementation(libs.okhttp)
+    implementation(libs.coroutines.android)
     // 扫码登录的二维码生成。
-    implementation("com.google.zxing:core:3.4.1")
+    implementation(libs.zxing.core)
     // MediaSession（TV 端的媒体键 / 手机的锁屏控制）都走这一层。
-    api("androidx.media:media:1.6.0")
+    api(libs.androidx.media)
 
     // 公共层自己的单测。这里只放**不碰 Android 框架**的纯逻辑（颜色 / 文本压缩 /
     // 触摸判定这类），因此跑在普通 JVM 上即可，不需要 Robolectric。
     // 碰框架的那部分由两端的真机回归覆盖（见 docs/多端重构-差异矩阵与迁移.md 的验证清单）。
-    testImplementation("junit:junit:4.13.2")
+    testImplementation(libs.junit)
     // P2-04 假内核契约测试：SessionPlaybackPlayer 依赖 Android Context 与 Handler，
     // Robolectric 在 JVM 上提供这两者，不需要真机。
-    testImplementation("org.robolectric:robolectric:4.13")
-    testImplementation("androidx.test:core:1.6.1")
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
 }

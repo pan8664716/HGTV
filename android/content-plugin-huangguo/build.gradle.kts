@@ -22,8 +22,8 @@ dependencies {
     if (androidJar != null && file(androidJar).isFile) {
         add("compileOnly", files(androidJar))
     }
-    add("compileOnly", "com.squareup.okhttp3:okhttp:3.12.13")
-    testImplementation("junit:junit:4.13.2")
-    testImplementation("org.json:json:20231013")
-    testImplementation("com.squareup.okhttp3:okhttp:3.12.13")
+    add("compileOnly", libs.okhttp)
+    testImplementation(libs.junit)
+    testImplementation(libs.json)
+    testImplementation(libs.okhttp)
 }

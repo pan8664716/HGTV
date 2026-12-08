@@ -19,7 +19,14 @@ if [[ -z "${ANDROID_HOME:-}" && -d "$HOME/.cache/hgtv/android-sdk" ]]; then
   export ANDROID_HOME="$HOME/.cache/hgtv/android-sdk"
 fi
 
-"$repo_dir/android/gradlew" -p "$repo_dir/android" :core:test :app:lintRelease :app:assembleRelease --console=plain
+"$repo_dir/android/gradlew" -p "$repo_dir/android" \
+  checkDependencyDirection \
+  checkSourceHeaders \
+  :app:verifyNoExoImports \
+  :core:test \
+  :app:lintRelease \
+  :app:assembleRelease \
+  --console=plain
 
 apk_name="$("$repo_dir/tools/version.sh" apk)"
 mkdir -p "$repo_dir/outputs"
