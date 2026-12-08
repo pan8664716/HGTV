@@ -168,44 +168,72 @@ internal fun PhonePlayerActivity.ensureAdjacentEpisode(target: Int) {
                         playbackSource.prepare(episodeId, info)
                     }
                 }.getOrNull()
-            } ?: return@launch
+            } ?: run {
+                playerAdjacentState.warming.remove(target)
+                return@launch
+            }
             if (generation != playerAdjacentState.generation ||
                 isFinishing || isDestroyed || detail?.series?.id != seriesId ||
                 target !in d.episodes.indices || abs(target - index) != 1
             ) {
                 prepared.close()
+                playerAdjacentState.warming.remove(target)
                 return@launch
             }
 
-            val exo = PhoneServices.newPlayer(
-                this@ensureAdjacentEpisode,
-                playbackDecoderMode,
-                handleAudioFocus = false,
-            )
-                        exo.swapMediaItem(episodeId, prepared)
-            exo.setPlaybackSpeed(sessionUserSpeed)
-            exo.volume = 0f
-            exo.playWhenReady = false
-            val slot = PhonePlayerAdjacentSlot(target, episodeId, prepared, exo)
-            slot.detail = d
-            slot.episodeIndex = target
-            attachAdjacentPlayerListener(slot)
-            playerAdjacentState.slots[target] = slot
-            trimAdjacentSlots()
-            if (runCatching { exo.prepare() }.isFailure) {
-                releaseAdjacentSlot(target)
-                return@launch
-            }
-            slot.preparedAt = SystemClock.elapsedRealtime()
-            attachAdjacentToPagerPage(target)
-            if (com.hgtv.star.shared.BuildConfig.DEBUG) {
-                android.util.Log.i(
-                    "HGTV-PHONE",
-                    "player adjacent ready index=${target + 1} current=${index + 1}",
-                )
+            runCatching {
+                PhoneServices.newPlayerAsync(
+                    this@ensureAdjacentEpisode,
+                    playbackDecoderMode,
+                    handleAudioFocus = false,
+                ) { result ->
+                    val exo = result.getOrNull()
+                    if (exo == null) {
+                        prepared.close()
+                        playerAdjacentState.warming.remove(target)
+                        return@newPlayerAsync
+                    }
+                    if (generation != playerAdjacentState.generation ||
+                        isFinishing || isDestroyed || detail?.series?.id != seriesId ||
+                        target !in d.episodes.indices || abs(target - index) != 1
+                    ) {
+                        prepared.close()
+                        runCatching { exo.release() }
+                        playerAdjacentState.warming.remove(target)
+                        return@newPlayerAsync
+                    }
+
+                    exo.swapMediaItem(episodeId, prepared)
+                    exo.setPlaybackSpeed(sessionUserSpeed)
+                    exo.volume = 0f
+                    exo.playWhenReady = false
+                    val slot = PhonePlayerAdjacentSlot(target, episodeId, prepared, exo)
+                    slot.detail = d
+                    slot.episodeIndex = target
+                    attachAdjacentPlayerListener(slot)
+                    playerAdjacentState.slots[target] = slot
+                    trimAdjacentSlots()
+                    if (runCatching { exo.prepare() }.isFailure) {
+                        releaseAdjacentSlot(target)
+                    } else {
+                        slot.preparedAt = SystemClock.elapsedRealtime()
+                        attachAdjacentToPagerPage(target)
+                        if (com.hgtv.star.shared.BuildConfig.DEBUG) {
+                            android.util.Log.i(
+                                "HGTV-PHONE",
+                                "player adjacent ready index=${target + 1} current=${index + 1}",
+                            )
+                        }
+                    }
+                    playerAdjacentState.warming.remove(target)
+                }
+            }.onFailure { problem ->
+                prepared.close()
+                android.util.Log.w("HGTV-PHONE", "adjacent player creation failed", problem)
+                playerAdjacentState.warming.remove(target)
             }
         } finally {
-            playerAdjacentState.warming.remove(target)
+            // newPlayerAsync 回调负责最终释放 warming；这里不再提前清掉，避免回调期间重复建。
         }
     }
 }
@@ -246,7 +274,11 @@ internal fun PhonePlayerActivity.ensureNextSeasonEpisode(targetDetail: Detail) {
                     )
                     playbackSource.warm(episodeId, info) { it.warm() }
                 }.getOrNull()
-            } ?: return@launch
+            } ?: run {
+                playerAdjacentState.warming.remove(key)
+                nextSeasonState.nextSeasonPoolLoading = false
+                return@launch
+            }
             if (generation != playerAdjacentState.generation ||
                 isFinishing || isDestroyed ||
                 detail?.series?.id != currentSeriesId ||
@@ -254,6 +286,8 @@ internal fun PhonePlayerActivity.ensureNextSeasonEpisode(targetDetail: Detail) {
                 index != currentEpisodeCount - 1
             ) {
                 prepared.close()
+                playerAdjacentState.warming.remove(key)
+                nextSeasonState.nextSeasonPoolLoading = false
                 return@launch
             }
 
@@ -263,40 +297,68 @@ internal fun PhonePlayerActivity.ensureNextSeasonEpisode(targetDetail: Detail) {
                 runCatching { old.player.release() }
                 runCatching { old.remote.close() }
             }
-            val exo = PhoneServices.newPlayer(
-                this@ensureNextSeasonEpisode,
-                playbackDecoderMode,
-                handleAudioFocus = false,
-            )
-                        exo.swapMediaItem(episodeId, prepared)
-            exo.setPlaybackSpeed(sessionUserSpeed)
-            exo.volume = 0f
-            exo.playWhenReady = false
-            val slot = PhonePlayerAdjacentSlot(key, episodeId, prepared, exo).apply {
-                detail = targetDetail
-                episodeIndex = 0
-            }
-            attachAdjacentPlayerListener(slot)
-            playerAdjacentState.slots[key] = slot
-            if (runCatching { exo.prepare() }.isFailure) {
-                releaseAdjacentSlot(key)
-                return@launch
-            }
-            slot.preparedAt = SystemClock.elapsedRealtime()
-            nextSeasonState.nextSeasonPoolLoading = false
-            android.util.Log.i(
-                "HGTV-PHONE",
-                "next season pooled series=${targetDetail.series.id} episode=${episodeId.takeLast(6)}",
-            )
-            if (nextSeasonState.autoNextSeasonPending &&
-                detail?.episodes?.lastIndex == index
-            ) {
-                activateNextSeasonPool(targetDetail)
+            runCatching {
+                PhoneServices.newPlayerAsync(
+                    this@ensureNextSeasonEpisode,
+                    playbackDecoderMode,
+                    handleAudioFocus = false,
+                ) { result ->
+                    val exo = result.getOrNull()
+                    if (exo == null) {
+                        prepared.close()
+                        playerAdjacentState.warming.remove(key)
+                        nextSeasonState.nextSeasonPoolLoading = false
+                        return@newPlayerAsync
+                    }
+                    if (generation != playerAdjacentState.generation ||
+                        isFinishing || isDestroyed ||
+                        detail?.series?.id != currentSeriesId ||
+                        detail?.episodes?.size != currentEpisodeCount ||
+                        index != currentEpisodeCount - 1
+                    ) {
+                        prepared.close()
+                        runCatching { exo.release() }
+                        playerAdjacentState.warming.remove(key)
+                        nextSeasonState.nextSeasonPoolLoading = false
+                        return@newPlayerAsync
+                    }
+
+                    exo.swapMediaItem(episodeId, prepared)
+                    exo.setPlaybackSpeed(sessionUserSpeed)
+                    exo.volume = 0f
+                    exo.playWhenReady = false
+                    val slot = PhonePlayerAdjacentSlot(key, episodeId, prepared, exo).apply {
+                        detail = targetDetail
+                        episodeIndex = 0
+                    }
+                    attachAdjacentPlayerListener(slot)
+                    playerAdjacentState.slots[key] = slot
+                    if (runCatching { exo.prepare() }.isFailure) {
+                        releaseAdjacentSlot(key)
+                    } else {
+                        slot.preparedAt = SystemClock.elapsedRealtime()
+                        android.util.Log.i(
+                            "HGTV-PHONE",
+                            "next season pooled series=${targetDetail.series.id} episode=${episodeId.takeLast(6)}",
+                        )
+                        if (nextSeasonState.autoNextSeasonPending &&
+                            detail?.episodes?.lastIndex == index
+                        ) {
+                            activateNextSeasonPool(targetDetail)
+                        }
+                    }
+                    playerAdjacentState.warming.remove(key)
+                    nextSeasonState.nextSeasonPoolLoading = false
+                }
+            }.onFailure { problem ->
+                prepared.close()
+                android.util.Log.w("HGTV-PHONE", "next season player creation failed", problem)
+                playerAdjacentState.warming.remove(key)
+                nextSeasonState.nextSeasonPoolLoading = false
             }
         } finally {
-            playerAdjacentState.warming.remove(key)
             if (nextSeasonState.nextSeasonPoolFor == targetDetail.series.id) {
-                nextSeasonState.nextSeasonPoolLoading = false
+                // 回调还在路上时保持 loading；回调成功/失败都会收口。
             }
         }
     }

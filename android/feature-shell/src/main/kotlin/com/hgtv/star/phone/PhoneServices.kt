@@ -168,6 +168,20 @@ object PhoneServices {
         callback: (Result<PlaybackPlayer>) -> Unit,
     ) {
         val selected = desiredKernel(context, decoder)
+        if (!PlayerKernels.supportsConcurrentInstances(context, selected)) {
+            synchronized(this) {
+                val idleWarm = exo
+                if (idleWarm != null &&
+                    (idleWarm as? SessionPlaybackPlayer)?.isReleased != true &&
+                    idleWarm.mediaItemCount == 0 &&
+                    idleWarm.playbackState == com.hgtv.star.player.api.Player.STATE_IDLE
+                ) {
+                    exo = null
+                    runCatching { idleWarm.release() }
+                    metrics.reset()
+                }
+            }
+        }
         createPlayerWithFallbackAsync(
             context = context,
             kernelId = selected.id,
