@@ -17,15 +17,15 @@
 
 | 编号 | 问题 | 修复方向 | 状态 |
 | --- | --- | --- | --- |
-| P0-01 | `SessionPlaybackPlayer.prepareInternal()` 在内核真正 READY 前置位 `prepared` | `prepared` 只能由 `KernelState.READY` 置位，错误/停止/释放时复位 | 进行中 |
-| P0-02 | `SessionPlaybackPlayer.onError()` 后未完整复位源级状态 | 错误后复位 prepared、首帧、缓冲、视频尺寸等状态 | 进行中 |
-| P0-03 | 内核回调线程没有强制切主线程 | `PlaybackEngine.SessionBridge` 与 standby 桥接统一投递主线程 | 待改 |
+| P0-01 | `SessionPlaybackPlayer.prepareInternal()` 在内核真正 READY 前置位 `prepared` | `prepared` 只能由 `KernelState.READY` 置位，错误/停止/释放时复位 | 已完成 |
+| P0-02 | `SessionPlaybackPlayer.onError()` 后未完整复位源级状态 | 错误后复位 prepared、首帧、缓冲、视频尺寸等状态 | 已完成 |
+| P0-03 | 内核回调线程没有强制切主线程 | `PlaybackEngine.SessionBridge` 与 standby 桥接统一投递主线程 | 已完成 |
 | P0-04 | `KernelHost.create()` 在主线程等待 bundled 内核安装 | 内核创建异步化，页面保持 PREPARING，避免主线程阻塞 | 待改 |
-| P0-05 | `DynamicKernelLoader.load()` 可能并发重复创建 ClassLoader | 查询、创建、校验、写入缓存整体原子化 | 进行中 |
-| P0-06 | MPV `clearSurface()` 在 attachedSurface 有效时不真正解绑 | override clear surface，强制 detach 并清空 attached | 进行中 |
-| P0-07 | MPV 下一集 8 秒超时后晚到的 FILE_LOADED 会丢失 transition | END 超时保留 next 元数据，晚到 FILE_LOADED 可补发 transition | 进行中 |
-| P0-08 | System 内核错误后 firstFrame/尺寸状态未复位 | 错误清理时统一复位渲染与首帧状态 | 进行中 |
-| P0-09 | `KernelSwitchCoordinator` 超时任务不取消 | 提交/失败时移除 timeout callback | 进行中 |
+| P0-05 | `DynamicKernelLoader.load()` 可能并发重复创建 ClassLoader | 查询、创建、校验、写入缓存整体原子化 | 已完成 |
+| P0-06 | MPV `clearSurface()` 在 attachedSurface 有效时不真正解绑 | override clear surface，强制 detach 并清空 attached | 已完成 |
+| P0-07 | MPV 下一集 8 秒超时后晚到的 FILE_LOADED 会丢失 transition | END 超时保留 next 元数据，晚到 FILE_LOADED 可补发 transition | 已完成 |
+| P0-08 | System 内核错误后 firstFrame/尺寸状态未复位 | 错误清理时统一复位渲染与首帧状态 | 已完成 |
+| P0-09 | `KernelSwitchCoordinator` 超时任务不取消 | 提交/失败时移除 timeout callback | 已完成 |
 
 ## P1：播放控制面收敛
 
@@ -66,3 +66,10 @@
    - MPV END 超时后晚到 FILE_LOADED 能派发 transition；
    - Surface clear 语义真实生效。
 5. 真机回归：起播、暂停恢复、拖动、自动连播、手动换集、后台返回、内核切换、MPV/IJK/System/Exo。
+
+## 当前进度
+
+- P0 已完成 8 项；`P0-04` 因涉及内核创建 API 从同步改为异步，需要单独改造和回归，保持待改。
+- `./android/gradlew -p android test` 已通过。
+- `./android/gradlew -p android :app:lintRelease` 已通过。
+- `./android/gradlew -p android :app:assembleDebug` 已通过。
