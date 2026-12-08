@@ -384,19 +384,20 @@ private fun PhonePlayerActivity.decideAndRun(error: PlaybackException, attr: Fai
         // 手机这一条路径永远是「播放页」：推荐页有自己的一套（`PhoneFeedView` 换下一部）。
         onRecommend = false,
     )
-    when (val action = playbackCoordinator.decideFailure(facts, attr)) {
-        is FailureAction.RefetchStream -> refetchAndReplay(action, attr)
-        FailureAction.RecoverQueuedCurrent -> {
+    when (val action = playbackCoordinator.decideUnifiedFailure(facts, attr).action) {
+        is com.hgtv.star.core.RecoveryAction.RefetchStream -> refetchAndReplay(action, attr)
+        com.hgtv.star.core.RecoveryAction.RecoverQueuedCurrent -> {
             if (!recoverQueuedCurrent(position)) {
                 // 接不回来（额度用尽 / 重开没成功）：队列已经清掉，按「当前这一集自己坏了」再判一次。
                 decideAndRun(error, attr)
             }
         }
-        is FailureAction.Replay -> replayWithPlan(action.plan)
-        is FailureAction.ShowError -> showPlaybackError(attr, action.reason, action.autoRetryDelayMs)
+        is com.hgtv.star.core.RecoveryAction.ReplayWithPlan -> replayWithPlan(action.plan)
+        is com.hgtv.star.core.RecoveryAction.ShowError -> showPlaybackError(attr, action.reason, action.autoRetryDelayMs)
         // 推荐页的两条分支在手机上由 `PhoneFeedView` 自己处理（换下一部 / 停在提示上），
         // 走不到这里。
-        FailureAction.SkipRecommend, FailureAction.GiveUpRecommend -> Unit
+        com.hgtv.star.core.RecoveryAction.SkipRecommend, com.hgtv.star.core.RecoveryAction.GiveUpRecommend -> Unit
+        else -> Unit
     }
 }
 
@@ -409,7 +410,7 @@ private fun PhonePlayerActivity.decideAndRun(error: PlaybackException, attr: Fai
  * 视频域名的解析结果与进程级连接池一起清掉。
  */
 private fun PhonePlayerActivity.refetchAndReplay(
-    action: FailureAction.RefetchStream,
+    action: com.hgtv.star.core.RecoveryAction.RefetchStream,
     attr: FailureAttribution,
 ) {
     val d = detail ?: return

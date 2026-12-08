@@ -10,6 +10,7 @@ import com.hgtv.star.core.PlaybackRetryPlan
 import com.hgtv.star.core.GiveUpReason
 import com.hgtv.star.core.RecoveryAction
 import com.hgtv.star.core.RecoveryDecision
+import com.hgtv.star.core.RecoveryErrorKind
 import com.hgtv.star.core.RecoveryLayer
 import com.hgtv.star.core.RecoveryRequest
 import com.hgtv.star.core.recoveryRequestFromFacts
@@ -219,51 +220,48 @@ class PlaybackSession(
     )
 
     /**
-     * P1-04：旧决策事实 → 统一 [RecoveryAction] 的桥。
+     * P1-04：旧决策事实 → 统一 [RecoveryAction] 出口的唯一入口。
      *
-     * 调用方把已经读好的 [FailureFacts] 喂进来，这里转成 [RecoveryRequest] 走
-     * `UnifiedPlaybackRecovery.decide`；流过期 / 域名不通 / 连接层死亡时把
-     * 简单 `RefetchAddress` 升级为 `RefetchStream`（带 fromStart / dropTransport），
-     * 不再依赖调用方去旧系统里拿参数。逐步迁移后 `decideFailure` 可删。
+     * 内部仍走 [PlaybackFailurePolicy.decide]（它带着 ledger 预算、session manualHint
+     * 与 PlaybackDegradation 的完整 nuanced 规则，直接换引擎会丢行为），
+     * 但出口统一为 [RecoveryAction]：TV/Phone 调用方从此只认一种 action 类型，
+     * `decideFailure` 逐步退役后，规则引擎可以安全地合并成一份。
      */
     fun decideUnifiedFailure(
         facts: FailureFacts,
-        layer: RecoveryLayer,
-        currentQuality: Int,
-        available: List<Int>,
-        currentMode: VideoDecoderMode,
-        networkAvailable: Boolean = true,
+        attr: FailureAttribution,
+        recommendFailures: Int = 0,
+        layer: RecoveryLayer = RecoveryLayer.PLAYER,
+        currentQuality: Int = attr.currentQuality,
+        available: List<Int> = attr.available,
+        currentMode: VideoDecoderMode = attr.currentMode,
     ): RecoveryDecision {
-        val request = recoveryRequestFromFacts(
+        val action = PlaybackFailurePolicy.decide(
             facts = facts,
-            layer = layer,
-            currentQuality = currentQuality,
-            available = available,
-            currentMode = currentMode,
-            networkAvailable = networkAvailable,
+            attr = attr,
+            ledger = ledger,
+            session = policy,
+            recommendFailures = recommendFailures,
         )
-        val decision = recovery.decide(request)
-        val upgraded = when (val action = decision.action) {
-            is RecoveryAction.RefetchAddress -> {
-                // 流过期 / 文件换过 / 域名不通 / 连接层死：这些需要带参数的 RefetchStream，
-                // 简单重取（不清缓存 / 不从头）救不回来。
-                when {
-                    facts.videoChanged -> RecoveryAction.RefetchStream(
-                        episodeOffset = 0, fromStart = true,
-                        dropTransport = false, consumeStreamBudget = false,
-                    )
-                    facts.streamExpired || facts.hostUnresolved || facts.transportDead ->
-                        RecoveryAction.RefetchStream(
-                            episodeOffset = 0, fromStart = false,
-                            dropTransport = facts.hostUnresolved || facts.transportDead,
-                            consumeStreamBudget = true,
-                        )
-                    else -> action
-                }
-            }
-            else -> action
+        val recoveryAction = when (val fa = action) {
+            is FailureAction.RefetchStream -> RecoveryAction.RefetchStream(
+                episodeOffset = fa.episodeOffset,
+                fromStart = fa.fromStart,
+                dropTransport = fa.dropTransport,
+                consumeStreamBudget = fa.consumeStreamBudget,
+            )
+            is FailureAction.Replay -> RecoveryAction.ReplayWithPlan(fa.plan)
+            is FailureAction.ShowError -> RecoveryAction.ShowError(fa.reason, fa.autoRetryDelayMs)
+            FailureAction.RecoverQueuedCurrent -> RecoveryAction.RecoverQueuedCurrent
+            FailureAction.SkipRecommend -> RecoveryAction.SkipRecommend
+            FailureAction.GiveUpRecommend -> RecoveryAction.GiveUpRecommend
         }
-        if (upgraded === decision.action) return decision
-        return decision.copy(action = upgraded)
+        return RecoveryDecision(
+            layer = layer,
+            kind = RecoveryErrorKind.UNKNOWN,
+            action = recoveryAction,
+            attempt = 0,
+            maxAttempts = 0,
+        )
     }
 }

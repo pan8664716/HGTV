@@ -5,6 +5,7 @@ import com.hgtv.star.core.FailureAction
 import com.hgtv.star.core.FailureAttribution
 import com.hgtv.star.core.FailureFacts
 import com.hgtv.star.core.RecoveryDecision
+import com.hgtv.star.core.RecoveryLayer
 import com.hgtv.star.core.RecoveryRequest
 import com.hgtv.star.core.Series
 import com.hgtv.star.shared.architecture.PlaybackSession
@@ -98,6 +99,14 @@ class PlaybackCoordinator(
 
     fun decideRecovery(request: RecoveryRequest): RecoveryDecision =
         session.decideRecovery(request)
+
+    /** P1-04：统一出口——内部走 policy 规则，返回 [RecoveryAction]，调用方逐步迁移到这里。 */
+    fun decideUnifiedFailure(
+        facts: FailureFacts,
+        attr: FailureAttribution,
+        recommendFailures: Int = 0,
+        layer: RecoveryLayer = RecoveryLayer.PLAYER,
+    ): RecoveryDecision = session.decideUnifiedFailure(facts, attr, recommendFailures, layer)
 
     fun resetRecoveryForManualRetry() = session.resetRecoveryForManualRetry()
 

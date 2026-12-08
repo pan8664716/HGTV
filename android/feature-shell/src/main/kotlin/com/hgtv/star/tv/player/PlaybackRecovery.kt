@@ -557,10 +557,11 @@ private fun TvMainActivity.legacyPlayerFailure(problem: Throwable) {
         }
     }
     // 队列项接不回来时要按「当前这一集自己坏了」再判一次：决策函数是纯的，重入安全。
-    fun decideFailure(queued: Boolean)=playbackCoordinator.decideFailure(
+    fun decideFailure(queued: Boolean)=playbackCoordinator.decideUnifiedFailure(
         facts.copy(queued=queued),attr,recommendPlaybackFailures
     )
-    var failureAction=decideFailure(facts.queued)
+    var failureDecision=decideFailure(facts.queued)
+    var failureAction=failureDecision.action
     if(failureAction==FailureAction.RecoverQueuedCurrent) {
         // 队列里那一集坏了、当前这一集还在正常播：原地把当前集接回来。
         // PlaybackPlayer 对队列项的加载失败同样报致命错误，并且一报错就把**整台**播放器推到
@@ -568,18 +569,19 @@ private fun TvMainActivity.legacyPlayerFailure(problem: Throwable) {
         dropQueuedEpisode(); restoreBufferingUi(); retirePreviousEpisode()
         if(recoverQueuedCurrent()) return
         android.util.Log.w("HGTV","Queued episode failed; giving up automatic advance")
-        failureAction=decideFailure(false)
+        failureDecision=decideFailure(false)
+        failureAction=failureDecision.action
     }
     // 自愈路径（`RefetchStream`）救回来就不该记一条故障，否则诊断面板里会出现
     // 「刚报错、其实画面正常」的记录——因此上报放在它之后。
-    if(failureAction !is FailureAction.RefetchStream) {
+    if(failureAction !is RecoveryAction.RefetchStream) {
         disarmPlaybackWatchdog(); disarmFrameStallWatchdog()
         reportPlaybackFailure(problem,playbackStage(problem))
     }
     // 放弃自动处置时**为什么**放弃：错误页据此决定给哪几颗按钮。
     var giveUp: GiveUpReason?=null
     when(failureAction) {
-        is FailureAction.RefetchStream -> {
+        is RecoveryAction.RefetchStream -> {
             // 落盘地址过期（403 / 404）/ 文件换过 / 域名解析不出来 / 连接层假死：
             // **换一条新地址原地重来一次**，不给用户看错误页。
             //
@@ -612,18 +614,18 @@ private fun TvMainActivity.legacyPlayerFailure(problem: Throwable) {
                 val staleInfo=if(queuedEpisodeId!=null) queuedVideo?.info ?: video?.info else video?.info
                 playbackSource.forSeries(detail?.series).invalidate(failingEpisode, staleInfo)
                 // 地址之外的那两层：视频域名的解析结果、连接池里的空闲连接。
-                if(failureAction.dropTransport) dropDeadTransport()
+                if((failureAction as RecoveryAction.RefetchStream).dropTransport) dropDeadTransport()
                 val at=currentPosition().coerceAtLeast(0)
                 disarmPlaybackWatchdog(); disarmFrameStallWatchdog()
                 cancelRecovery(); cancelPrefetch(); dropQueuedEpisode()
                 restoreBufferingUi(); retirePreviousEpisode()
-                if(queuedTargetDetail!=null && failureAction.fromStart) {
+                if(queuedTargetDetail!=null && (failureAction as RecoveryAction.RefetchStream).fromStart) {
                     main.post { if(!isDestroyed) enterNextSeason(queuedTargetDetail) }
                     return
                 }
                 // 队首那一集失败：从它的开头重来，而不是重放当前这一集（见 `queuedNearEnd`）。
-                val retryIndex=if(failureAction.fromStart) episodeIndex+failureAction.episodeOffset else episodeIndex
-                val retryAt=if(failureAction.fromStart) 0L else at
+                val retryIndex=if((failureAction as RecoveryAction.RefetchStream).fromStart) episodeIndex+(failureAction as RecoveryAction.RefetchStream).episodeOffset else episodeIndex
+                val retryAt=if((failureAction as RecoveryAction.RefetchStream).fromStart) 0L else at
                 if(retryIndex in (detail?.episodes?.indices ?: IntRange.EMPTY)) {
                     // 换了集就走 [restartAnotherEpisode]：按集计的额度必须跟着换，否则新一集
                     // 会继承上一集的自动重试 / 画面重建次数，一个都不会再有。
@@ -634,7 +636,7 @@ private fun TvMainActivity.legacyPlayerFailure(problem: Throwable) {
                 return
             }
         }
-        FailureAction.SkipRecommend, FailureAction.GiveUpRecommend -> {
+        RecoveryAction.SkipRecommend, RecoveryAction.GiveUpRecommend -> {
             // 推荐页出错：不摆播放页那套「重试 / 返回选集」的错误界面（那里没有选集、
             // 也没有详情页可回），直接换下一部。连换几部都放不了才停在一句提示上。
             val failed=detail?.series?.title ?: recommendItems.getOrNull(recommendIndex)?.title
@@ -647,7 +649,7 @@ private fun TvMainActivity.legacyPlayerFailure(problem: Throwable) {
                 return
             }
             recommendPlaybackFailures++
-            if(failureAction==FailureAction.GiveUpRecommend) {
+            if(failureAction==RecoveryAction.GiveUpRecommend) {
                 // 连续几部都放不了：把这一层收干净（画面 / 传输 / 弹幕），只留一句提示。
                 // 不写历史（推荐页本来就不写），也不改 `screen`——返回键仍然是回主页面。
                 player?.pause()
@@ -679,19 +681,23 @@ private fun TvMainActivity.legacyPlayerFailure(problem: Throwable) {
             }
             return
         }
-        FailureAction.RecoverQueuedCurrent -> {
+        RecoveryAction.RecoverQueuedCurrent -> {
             // 上面已经处理过（接回当前集）；走到这里说明状态已经变了，直接落错误页。
             android.util.Log.w("HGTV","Queued recovery requested but no longer applicable")
         }
-        is FailureAction.Replay -> {
+        is RecoveryAction.ReplayWithPlan -> {
             // 解码类：同档重建 / 降一档。决策在 `:core` 的 `PlaybackDegradation` 里。
-            replayWithPlan(failureAction.plan)
+            replayWithPlan((failureAction as RecoveryAction.ReplayWithPlan).plan)
             return
         }
-        is FailureAction.ShowError -> {
+        is RecoveryAction.ShowError -> {
             giveUp=failureAction.reason
             // 错误页上要不要排自动重试：决策层已经按 `retryable` / 额度 / 前台状态算过，
             // 这里只负责执行（下面 `if(retryable && !sleepStopped)` 那段仍由本页决定按钮文案）。
+        }
+        else -> {
+            // 统一引擎可能返回的简单动作（RefetchAddress / RebuildPlayer / SwitchSoftware 等）
+            // 在 policy 决策里已经折算成上面的带参数动作；走到这里直接落错误页。
         }
     }
     retryPosition=currentPosition().coerceAtLeast(0); retryAutoplay=requestedAutoplay && !sleepStopped
