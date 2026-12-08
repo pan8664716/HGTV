@@ -214,8 +214,10 @@ class SystemPlaybackKernel(private val context: Context) : PlayerKernel {
         bufferPercent = 0
         if (prepared) {
             val wasEnded = state == KernelState.ENDED
-            seek.startMs = if (playWhenReadyFlag) 0L else target
-            seek.target = if (state == KernelState.ENDED) target else 0L
+            // 目标和补偿起点使用同一个值。播放中 seek 不再把 target 归零：
+            // 否则 OnSeekComplete 后无法校验落点，暂停恢复时也无法识别这次 seek 的目标。
+            seek.startMs = target
+            seek.target = target
             seek.inFlight = true
             mediaPlayer?.let { seekPlayer(it, target) }
             if (state == KernelState.ENDED && (durationMs <= 0L || target < durationMs)) {
@@ -614,7 +616,11 @@ class SystemPlaybackKernel(private val context: Context) : PlayerKernel {
                 if (released || firstFrameDispatched || token != firstFramePollToken) return
                 if (!prepared || !playWhenReadyFlag) return
                 val elapsed = SystemClock.elapsedRealtime() - startedAt
-                if (isPlaying() && (getCurrentPosition() >= 60L || elapsed >= 800L)) {
+                val player = mediaPlayer
+                val realFrames = player?.let(::readDecodedFrames)?.takeIf { it > 0L } != null
+                val hasVideoTrack = videoWidth > 0 && videoHeight > 0
+                val positionAdvanced = getCurrentPosition() >= 60L || elapsed >= 800L
+                if ((realFrames || hasVideoTrack) && isPlaying() && positionAdvanced) {
                     dispatchFirstFrame()
                     return
                 }
