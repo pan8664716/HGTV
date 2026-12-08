@@ -52,6 +52,7 @@ public final class ExoKernelFactory implements PlayerKernelFactory {
                         PlayerKernelCapabilities.AUDIO_FOCUS
                 ))
                 .behavior(PlayerKernelBehavior.builder()
+                        .supportsDirectStreamProvider(true)
                         .seamlessMode(PlayerSeamlessMode.NATIVE)
                         .build())
                 .builtIn(true)

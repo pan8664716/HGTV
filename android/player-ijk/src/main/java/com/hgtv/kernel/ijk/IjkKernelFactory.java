@@ -41,6 +41,7 @@ public final class IjkKernelFactory implements PlayerKernelFactory {
                         PlayerKernelCapabilities.AUDIO_FOCUS
                 ))
                 .behavior(PlayerKernelBehavior.builder()
+                        .supportsDirectStreamProvider(true)
                         .seamlessMode(PlayerSeamlessMode.HOST_DUAL)
                         .build())
                 .builtIn(false)

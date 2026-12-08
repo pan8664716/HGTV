@@ -2,6 +2,7 @@
 package com.hgtv.kernel.system
 
 import android.content.Context
+import android.os.Build
 import com.hgtv.star.player.api.PlayerApi
 import com.hgtv.star.player.api.PlayerKernelBehavior
 import com.hgtv.star.player.api.PlayerKernel
@@ -35,6 +36,7 @@ class SystemKernelFactory : PlayerKernelFactory {
                 ),
             )
             .behavior(PlayerKernelBehavior.builder()
+                .supportsDirectStreamProvider(Build.VERSION.SDK_INT >= Build.VERSION_CODES.M)
                 .seamlessMode(PlayerSeamlessMode.HOST_DUAL)
                 .build())
             .builtIn(true)

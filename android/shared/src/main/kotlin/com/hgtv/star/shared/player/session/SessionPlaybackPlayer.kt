@@ -1164,11 +1164,7 @@ class SessionPlaybackPlayer(
                 .headers(remote.info.requestHeaders)
                 .build()
         }
-        val useDirectStreamProvider =
-            kernelId == "exo" ||
-                kernelId == "media3" ||
-                kernelId == "ijk" ||
-                (kernelId == "system" && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M)
+        val useDirectStreamProvider = activeHandle.descriptor.behavior().supportsDirectStreamProvider()
         if (useDirectStreamProvider) {
             val provider = RemoteVideoStreamProvider(remote)
             onProxyCreated(item.mediaId, AutoCloseable { provider.close() })

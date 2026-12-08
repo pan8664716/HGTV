@@ -18,6 +18,7 @@ public final class PlayerKernelBehavior {
     private final boolean selfManagedWakeLock;
     private final boolean emitsEndedOnStop;
     private final PlayerSeamlessMode seamlessMode;
+    private final boolean supportsDirectStreamProvider;
 
     private PlayerKernelBehavior(Builder builder) {
         this.usesFactEvents = builder.usesFactEvents;
@@ -30,6 +31,7 @@ public final class PlayerKernelBehavior {
         this.selfManagedWakeLock = builder.selfManagedWakeLock;
         this.emitsEndedOnStop = builder.emitsEndedOnStop;
         this.seamlessMode = builder.seamlessMode;
+        this.supportsDirectStreamProvider = builder.supportsDirectStreamProvider;
     }
 
     public static PlayerKernelBehavior defaults() {
@@ -76,6 +78,10 @@ public final class PlayerKernelBehavior {
         return emitsEndedOnStop;
     }
 
+    public boolean supportsDirectStreamProvider() {
+        return supportsDirectStreamProvider;
+    }
+
     public PlayerSeamlessMode seamlessMode() {
         return seamlessMode;
     }
@@ -91,6 +97,7 @@ public final class PlayerKernelBehavior {
         private boolean selfManagedWakeLock = true;
         private boolean emitsEndedOnStop;
         private PlayerSeamlessMode seamlessMode = PlayerSeamlessMode.UNSPECIFIED;
+        private boolean supportsDirectStreamProvider = false;
 
         public Builder usesFactEvents(boolean value) {
             this.usesFactEvents = value;
@@ -134,6 +141,11 @@ public final class PlayerKernelBehavior {
 
         public Builder emitsEndedOnStop(boolean value) {
             this.emitsEndedOnStop = value;
+            return this;
+        }
+
+        public Builder supportsDirectStreamProvider(boolean value) {
+            this.supportsDirectStreamProvider = value;
             return this;
         }
 
