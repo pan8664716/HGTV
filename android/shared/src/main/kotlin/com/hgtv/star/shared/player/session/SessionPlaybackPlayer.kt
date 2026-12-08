@@ -41,7 +41,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 class SessionPlaybackPlayer(
     private val context: Context,
     initialHandle: KernelHandle,
-    private val config: PlayerKernelConfig = PlayerKernelConfig.builder().build(),
+    internal val config: PlayerKernelConfig = PlayerKernelConfig.builder().build(),
 ) : PlaybackPlayer, KernelListener {
     interface SeamlessFrameListener {
         fun onBeforeSeamlessAdvance(proceed: () -> Unit)
@@ -54,30 +54,30 @@ class SessionPlaybackPlayer(
         fun releaseStandbySurface()
     }
 
-    private var activeHandle: KernelHandle = initialHandle
-    private val kernel get() = activeHandle.kernel
-    private val main = Handler(Looper.getMainLooper())
+    internal var activeHandle: KernelHandle = initialHandle
+    internal val kernel get() = activeHandle.kernel
+    internal val main = Handler(Looper.getMainLooper())
     private val listeners = CopyOnWriteArrayList<Player.Listener>()
-    private val analytics = CopyOnWriteArrayList<AnalyticsListener>()
-    private val mediaItems = ArrayList<MediaItem>()
-    private val proxyLifecycle = ProxyLifecycle()
+    internal val analytics = CopyOnWriteArrayList<AnalyticsListener>()
+    internal val mediaItems = ArrayList<MediaItem>()
+    internal val proxyLifecycle = ProxyLifecycle()
 
-    private var currentIndex = -1
+    internal var currentIndex = -1
     private var state = Player.STATE_IDLE
-    private var playWhenReadyFlag = false
-    private var volume = 1f
-    private var speed = 1f
-    private var repeatMode = Player.REPEAT_MODE_OFF
-    private val surfaceCoordinator = SurfaceCoordinator()
-    private var videoWidth = 0
-    private var videoHeight = 0
-    private var videoFormat: Format = Format("", "", "", 0, 0, 0f, 0, 0)
-    private var bufferedMs = 0L
-    private var durationMs = 0L
-    private var lastError: PlaybackException? = null
-    private var firstFrameSeen = false
-    private var prepared = false
-    private var released = false
+    internal var playWhenReadyFlag = false
+    internal var volume = 1f
+    internal var speed = 1f
+    internal var repeatMode = Player.REPEAT_MODE_OFF
+    internal val surfaceCoordinator = SurfaceCoordinator()
+    internal var videoWidth = 0
+    internal var videoHeight = 0
+    internal var videoFormat: Format = Format("", "", "", 0, 0, 0f, 0, 0)
+    internal var bufferedMs = 0L
+    internal var durationMs = 0L
+    internal var lastError: PlaybackException? = null
+    internal var firstFrameSeen = false
+    internal var prepared = false
+    internal var released = false
     val isReleased: Boolean get() = released
     private var frameListener: VideoFrameMetadataListener? = null
     private var frameHeartbeat: Runnable? = null
@@ -85,25 +85,28 @@ class SessionPlaybackPlayer(
     private var kernelReportsVideoFrames = false
     var seamlessFrameListener: SeamlessFrameListener? = null
     private var pendingAdvance = false
-    private var nextQueuedMediaId: String? = null
+    internal var nextQueuedMediaId: String? = null
     private var pendingSeekTransitionIndex = -1
 
-    private var standbySurfaceHost: StandbySurfaceHost? = null
+    internal var standbySurfaceHost: StandbySurfaceHost? = null
 
-    /** P1-01：无缝换集全部瞬态状态归拢到一个对象。 */
-    private val seamless = SeamlessState()
-    private var audioFocusEnabledFlag = config.audioFocus()
-    private var wakeLockEnabledFlag = config.wakeLock()
-    private var videoScalingModeFlag: Int? = null
+    /** P1-01：无缝换集状态机（拥有 SeamlessState + 六个方法）。 */
+    internal val seamlessCoordinator = SeamlessCoordinator(this)
+
+    /** 兼容别名：现有引用点直接读 `seamless.xxx`。 */
+    internal val seamless get() = seamlessCoordinator.state
+    internal var audioFocusEnabledFlag = config.audioFocus()
+    internal var wakeLockEnabledFlag = config.wakeLock()
+    internal var videoScalingModeFlag: Int? = null
     private val isTvDevice = context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
     private val audioPolicy = AudioPolicy()
 
     val kernelId: String get() = activeHandle.descriptor.id()
     val kernelLabel: String get() = activeHandle.descriptor.displayName()
     val hasRenderedFirstFrame: Boolean get() = firstFrameSeen
-    private val seamlessMode: PlayerSeamlessMode
+    internal val seamlessMode: PlayerSeamlessMode
         get() = activeHandle.descriptor.behavior().seamlessMode()
-    private val useHostDualSeamless: Boolean
+    internal val useHostDualSeamless: Boolean
         get() {
             if (!activeHandle.descriptor.behavior().supportsConcurrentInstances()) return false
             return when (seamlessMode) {
@@ -112,7 +115,7 @@ class SessionPlaybackPlayer(
                 else -> false
             }
         }
-    private val legacyUseHostDualSeamless: Boolean
+    internal val legacyUseHostDualSeamless: Boolean
         get() = activeHandle.descriptor.behavior().legacyHostDualSeamless() && standbySurfaceHost != null
 
     /** 内核或宿主双实例是否能把下一集无缝接上。 */
@@ -795,300 +798,6 @@ class SessionPlaybackPlayer(
         videoFormat = Format("", "", "", 0, 0, 0f, 0, 0)
     }
 
-    private fun syncNextSource() {
-        if (released) return
-        if (useHostDualSeamless) {
-            syncStandbyNextSource()
-            return
-        }
-        if (!kernel.supportsSeamlessNext()) return
-        val nextItem = mediaItems.getOrNull(currentIndex + 1)
-        if (nextItem == null) {
-            if (nextQueuedMediaId != null) {
-                nextQueuedMediaId = null
-                runCatching { kernel.clearNextSource() }
-            }
-            return
-        }
-        if (nextQueuedMediaId == nextItem.mediaId) return
-        nextQueuedMediaId = nextItem.mediaId
-        runCatching { kernel.setNextSource(buildSource(nextItem, 0L)) }
-    }
-
-    private fun syncStandbyNextSource() {
-        val nextItem = mediaItems.getOrNull(currentIndex + 1)
-        if (nextItem == null) {
-            disposeStandby()
-            return
-        }
-        // createAsync 回调可能尚未返回；只要已经为同一集排队，就不能再次创建。
-        if (seamless.standbyMediaId == nextItem.mediaId) return
-        disposeStandby()
-        val bridge = StandbyBridge(this)
-        val targetMediaId = nextItem.mediaId
-        seamless.standbyMediaId = targetMediaId
-        seamless.standbyPrepared = false
-        seamless.standbyReady = false
-        seamless.standbyDurationMs = 0L
-        seamless.standbyBufferedMs = 0L
-        seamless.standbyVideoWidth = 0
-        seamless.standbyVideoHeight = 0
-        seamless.standbyVideoFormat = Format("", "", "", 0, 0, 0f, 0, 0)
-        seamless.standbyFirstFrameSeen = false
-        seamless.standbyDecoderName = null
-        seamless.standbyDecoderInitMs = 0L
-        seamless.standbyAudioSessionId = 0
-        KernelHost.createAsync(kernelId, config, bridge) { result ->
-            val nextHandle = result.getOrNull()
-            if (released) {
-                nextHandle?.release()
-                return@createAsync
-            }
-            if (nextHandle == null) {
-                disposeStandby()
-                return@createAsync
-            }
-            if (seamless.standbyMediaId != targetMediaId || seamless.standbyHandle != null) {
-                nextHandle.release()
-                return@createAsync
-            }
-            bridge.attach(nextHandle)
-            seamless.standbyHandle = nextHandle
-            runCatching {
-                nextHandle.kernel.setAudioFocusEnabled(false)
-                nextHandle.kernel.setWakeLockEnabled(false)
-                nextHandle.kernel.setVolume(volume)
-                nextHandle.kernel.setSpeed(speed)
-                nextHandle.kernel.setLooping(false)
-                videoScalingModeFlag?.let { nextHandle.kernel.setVideoScalingMode(it) }
-                nextHandle.kernel.setPlayWhenReady(false)
-                nextHandle.kernel.setSource(buildStandbySource(nextItem, 0L))
-            }.onFailure {
-                disposeStandby()
-                return@createAsync
-            }
-            prepareStandbyHandle(nextHandle)
-        }
-    }
-
-    private fun prepareStandbyHandle(nextHandle: KernelHandle) {
-        if (released || seamless.standbyHandle !== nextHandle || seamless.standbyPrepared) return
-        val host = standbySurfaceHost
-        if (host != null) {
-            host.acquireStandbySurface { readySurface ->
-                if (released || seamless.standbyHandle !== nextHandle || seamless.standbyPrepared) return@acquireStandbySurface
-                seamless.standbySurface = readySurface
-                seamless.standbyPrepared = true
-                runCatching {
-                    nextHandle.kernel.setSurface(readySurface)
-                    nextHandle.kernel.prepare()
-                }.onFailure {
-                    disposeStandby()
-                }
-            }
-            return
-        }
-        // SurfaceView（TV）单一输出面：不在 surface == null 时提前 prepare，
-        // 避免 MediaPlayer / IjkMediaPlayer(MediaCodec) 在无 Surface 状态下配错解码器；
-        // 仅保活 Handle 与代理源，切集摘旧面后再绑 Surface 并 prepare。
-    }
-
-    private fun promoteStandbyIfReady(reason: Int): Boolean {
-        val nextItem = mediaItems.getOrNull(currentIndex + 1) ?: return false
-        val nextHandle = seamless.standbyHandle ?: return false
-        if (seamless.standbyMediaId != nextItem.mediaId) return false
-
-        finishPendingStandbyCommit(commitView = false)
-        val oldHandle = activeHandle
-        val oldMediaId = mediaItems.getOrNull(currentIndex)?.mediaId
-        val oldProxy = oldMediaId?.let { proxyLifecycle.take(it) }
-        val nextSurface = seamless.standbySurface?.takeIf { it.isValid }
-        val useTextureDualSurface = standbySurfaceHost != null && nextSurface != null
-        val wasPrepared = seamless.standbyPrepared
-
-        seamless.standbyHandle = null
-        seamless.standbyMediaId = null
-        seamless.standbySurface = null
-        seamless.standbyPrepared = false
-        val readyNow = seamless.standbyReady
-        val decodedFirstFrame = seamless.standbyFirstFrameSeen
-        val nextDuration = seamless.standbyDurationMs
-        val nextBuffered = seamless.standbyBufferedMs
-        val nextWidth = seamless.standbyVideoWidth
-        val nextHeight = seamless.standbyVideoHeight
-        val nextFormat = seamless.standbyVideoFormat
-        val decoderName = seamless.standbyDecoderName
-        val decoderInitMs = seamless.standbyDecoderInitMs
-        val nextAudioSessionId = seamless.standbyAudioSessionId
-
-        seamless.standbyReady = false
-        seamless.standbyFirstFrameSeen = false
-        seamless.standbyDurationMs = 0L
-        seamless.standbyBufferedMs = 0L
-        seamless.standbyVideoWidth = 0
-        seamless.standbyVideoHeight = 0
-        seamless.standbyVideoFormat = Format("", "", "", 0, 0, 0f, 0, 0)
-        seamless.standbyDecoderName = null
-        seamless.standbyDecoderInitMs = 0L
-        seamless.standbyAudioSessionId = 0
-
-        proxyLifecycle.promoteStandby(nextItem.mediaId)
-
-        currentIndex++
-        activeHandle = nextHandle
-        prepared = readyNow
-        lastError = null
-        nextQueuedMediaId = null
-        durationMs = nextDuration.takeIf { it > 0L }
-            ?: runCatching { nextHandle.kernel.getDuration() }.getOrDefault(0L)
-        bufferedMs = nextBuffered
-        videoWidth = nextWidth
-        videoHeight = nextHeight
-        videoFormat = nextFormat
-
-        if (useTextureDualSurface) {
-            runCatching {
-                oldHandle.kernel.setAudioFocusEnabled(false)
-                oldHandle.kernel.setWakeLockEnabled(false)
-                oldHandle.kernel.pause()
-            }
-            seamless.retiringHandle = oldHandle
-            proxyLifecycle.setRetiring(oldProxy)
-            seamless.pendingStandbySwap = true
-            seamless.pendingCommitSurface = nextSurface
-            firstFrameSeen = false
-        } else {
-            runCatching { oldHandle.kernel.clearSurface() }
-            runCatching { oldHandle.kernel.stop() }
-            oldProxy?.let { runCatching { it.close() } }
-            oldHandle.release()
-            standbySurfaceHost?.releaseStandbySurface()
-            surfaceCoordinator.surface?.takeIf { it.isValid }?.let { runCatching { nextHandle.kernel.setSurface(it) } }
-            if (!wasPrepared) {
-                runCatching { nextHandle.kernel.prepare() }
-            }
-            firstFrameSeen = false
-        }
-
-        runCatching {
-            nextHandle.kernel.setAudioFocusEnabled(audioFocusEnabledFlag)
-            nextHandle.kernel.setWakeLockEnabled(wakeLockEnabledFlag)
-            nextHandle.kernel.setVolume(volume)
-            nextHandle.kernel.setSpeed(speed)
-            nextHandle.kernel.setLooping(repeatMode == Player.REPEAT_MODE_ONE)
-            videoScalingModeFlag?.let { nextHandle.kernel.setVideoScalingMode(it) }
-            nextHandle.kernel.setPlayWhenReady(playWhenReadyFlag)
-        }
-        onHandleAudioSessionId(nextHandle, nextAudioSessionId)
-
-        if (!readyNow) {
-            setState(Player.STATE_BUFFERING)
-        } else {
-            setState(Player.STATE_READY)
-        }
-        if (videoWidth > 0 && videoHeight > 0) {
-            val size = VideoSize(videoWidth, videoHeight)
-            dispatch { it.onVideoSizeChanged(size) }
-            analytics.forEach { runCatching { it.onVideoSizeChanged(AnalyticsListener.EventTime(now()), size) } }
-        }
-        if (!decoderName.isNullOrBlank()) {
-            val event = AnalyticsListener.EventTime(now())
-            analytics.forEach {
-                runCatching { it.onVideoDecoderInitialized(event, decoderName, now(), decoderInitMs) }
-            }
-        }
-        dispatch { it.onMediaItemTransition(nextItem, reason) }
-
-        if (useTextureDualSurface) {
-            if (!playWhenReadyFlag) {
-                finishPendingStandbyCommit(commitView = true)
-            } else {
-                val timeoutMs = if (decodedFirstFrame && readyNow) 120L else 700L
-                val timeout = Runnable {
-                    if (!released && seamless.pendingStandbySwap) {
-                        finishPendingStandbyCommit(commitView = true)
-                    }
-                }
-                seamless.standbySwapTimeout?.let { main.removeCallbacks(it) }
-                seamless.standbySwapTimeout = timeout
-                main.postDelayed(timeout, timeoutMs)
-            }
-            // 双 TextureView 切换完成前不能预热下一集，否则会抢占刚激活的 seamless.standbySurface。
-            return true
-        }
-        if (decodedFirstFrame && readyNow && !firstFrameSeen) {
-            main.postDelayed(
-                {
-                    if (!released && activeHandle === nextHandle && !firstFrameSeen) {
-                        firstFrameSeen = true
-                        dispatch { it.onRenderedFirstFrame() }
-                        seamlessFrameListener?.onSeamlessFirstFrame()
-                    }
-                },
-                80L,
-            )
-        }
-        syncNextSource()
-        return true
-    }
-
-    private fun finishPendingStandbyCommit(commitView: Boolean) {
-        seamless.standbySwapTimeout?.let { main.removeCallbacks(it) }
-        seamless.standbySwapTimeout = null
-        val wasPending = seamless.pendingStandbySwap
-        seamless.pendingStandbySwap = false
-        val newSurface = seamless.pendingCommitSurface
-        seamless.pendingCommitSurface = null
-        val committed = commitView && wasPending
-        if (committed) {
-            standbySurfaceHost?.commitStandbySurface()
-            if (newSurface != null && newSurface.isValid) {
-                surfaceCoordinator.commit(newSurface)
-            }
-            if (!firstFrameSeen) {
-                firstFrameSeen = true
-                dispatch { it.onRenderedFirstFrame() }
-                seamlessFrameListener?.onSeamlessFirstFrame()
-            }
-        }
-        val old = seamless.retiringHandle
-        seamless.retiringHandle = null
-        if (old != null) {
-            runCatching { old.kernel.clearSurface() }
-            runCatching { old.kernel.stop() }
-            old.release()
-        }
-        proxyLifecycle.flushRetiring()
-        if (committed && !released) {
-            syncNextSource()
-        }
-    }
-
-    private fun disposeStandby() {
-        finishPendingStandbyCommit(commitView = false)
-        val pending = seamless.standbyHandle
-        seamless.standbyHandle = null
-        seamless.standbyMediaId = null
-        seamless.standbySurface = null
-        seamless.standbyPrepared = false
-        seamless.standbyReady = false
-        seamless.standbyFirstFrameSeen = false
-        seamless.standbyDurationMs = 0L
-        seamless.standbyBufferedMs = 0L
-        seamless.standbyVideoWidth = 0
-        seamless.standbyVideoHeight = 0
-        seamless.standbyVideoFormat = Format("", "", "", 0, 0, 0f, 0, 0)
-        seamless.standbyDecoderName = null
-        seamless.standbyDecoderInitMs = 0L
-        seamless.standbyAudioSessionId = 0
-        if (pending != null) {
-            runCatching { pending.kernel.clearSurface() }
-            runCatching { pending.kernel.stop() }
-            pending.release()
-        }
-        proxyLifecycle.setStandby(null)
-        standbySurfaceHost?.releaseStandbySurface()
-    }
 
     private fun applySource(item: MediaItem, startPositionMs: Long) {
         android.util.Log.i(
@@ -1112,15 +821,24 @@ class SessionPlaybackPlayer(
         setState(Player.STATE_IDLE)
     }
 
-    private fun buildSource(item: MediaItem, startPositionMs: Long): PlaybackSource =
+
+    // P1-01：无缝换集方法委托给 SeamlessCoordinator（方法体已搬入）。
+    private fun syncNextSource() = seamlessCoordinator.syncNextSource()
+    private fun syncStandbyNextSource() = seamlessCoordinator.syncStandbyNextSource()
+    private fun prepareStandbyHandle(handle: com.hgtv.star.player.host.KernelHandle) = seamlessCoordinator.prepareStandbyHandle(handle)
+    private fun promoteStandbyIfReady(reason: Int) = seamlessCoordinator.promoteIfReady(reason)
+    private fun finishPendingStandbyCommit(commitView: Boolean) = seamlessCoordinator.finishPendingCommit(commitView)
+    private fun disposeStandby() = seamlessCoordinator.dispose()
+
+    internal fun buildSource(item: MediaItem, startPositionMs: Long): PlaybackSource =
         buildSource(item, startPositionMs) { id, proxy -> proxyLifecycle.put(id, proxy) }
 
-    private fun buildStandbySource(item: MediaItem, startPositionMs: Long): PlaybackSource =
+    internal fun buildStandbySource(item: MediaItem, startPositionMs: Long): PlaybackSource =
         buildSource(item, startPositionMs) { _, proxy ->
             proxyLifecycle.setStandby(proxy)
         }
 
-    private fun buildSource(
+    internal fun buildSource(
         item: MediaItem,
         startPositionMs: Long,
         onProxyCreated: (String, AutoCloseable) -> Unit,
@@ -1230,13 +948,13 @@ class SessionPlaybackPlayer(
         pendingAdvance = false
     }
 
-    private fun setState(next: Int) {
+    internal fun setState(next: Int) {
         if (state == next) return
         state = next
         dispatch { it.onPlaybackStateChanged(next) }
     }
 
-    private fun dispatch(block: (Player.Listener) -> Unit) {
+    internal fun dispatch(block: (Player.Listener) -> Unit) {
         listeners.forEach { runCatching { block(it) } }
     }
 
@@ -1274,5 +992,5 @@ class SessionPlaybackPlayer(
         frameHeartbeat = null
     }
 
-    private fun now(): Long = android.os.SystemClock.elapsedRealtime()
+    internal fun now(): Long = android.os.SystemClock.elapsedRealtime()
 }

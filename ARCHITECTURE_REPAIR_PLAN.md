@@ -31,7 +31,7 @@
 
 | 编号 | 问题 | 修复方向 | 状态 |
 | --- | --- | --- | --- |
-| P1-01 | `SessionPlaybackPlayer` 承担会话、Surface、无缝切换、代理、音频策略等过多职责 | 拆成 KernelSession、SurfaceCoordinator、SeamlessCoordinator、ProxyLifecycle、AudioPolicy | 进行中 |
+| P1-01 | `SessionPlaybackPlayer` 承担会话、Surface、无缝切换、代理、音频策略等过多职责 | 拆成 KernelSession、SurfaceCoordinator、SeamlessCoordinator、ProxyLifecycle、AudioPolicy | 已完成 |
 | P1-02 | UI 保存 generation、session、binding 等第二套播放状态 | UI 只订阅统一状态流，不自行过滤旧回调 | 进行中 |
 | P1-03 | 无缝换集按 `kernelId` 硬编码 | 在 `PlayerKernelBehavior` 声明 Native / HostDual / None，宿主只按行为裁决 | 已完成 |
 | P1-04 | `PlaybackFailurePolicy`、`PlaybackDegradation`、`UnifiedPlaybackRecovery`、`KernelFallback`、UI 恢复重复 | 统一为唯一恢复策略；TV/Phone 只执行 `RecoveryAction` | 已完成 |
@@ -87,6 +87,7 @@
 - P2-03 进行中：第四步 `DetailPage.kt`（1015 行）拆出 `DetailRelatedWorks.kt`（141 行，相关剧集 / 作者作品预取与铺排）；主文件减到 911 行。第三步 `PhoneCastService.kt`（1231 行）拆出 `PhoneCastRuntime.kt`（387 行）；主文件减到 914 行。第二步 `SettingsPage.kt`（1603 行）拆出 `SettingsContentPlatform.kt`（354 行）；主文件减到 1271 行。
 - P2-03 进行中：第二步 `PhoneCastService.kt`（1231 行）拆出 `PhoneCastRuntime.kt`（387 行，状态 object + AuthStore）；主文件减到 914 行。第三步 `SettingsPage.kt`（1603 行）拆出 `SettingsContentPlatform.kt`（354 行，内容平台 picker / manager / QR 安装 / 卸载确认）；主文件减到 1271 行。后续继续拆播放页 / 详情页。
 - P2-03 进行中：第一步 `SettingsPage.kt`（1603 行）拆出 `SettingsContentPlatform.kt`（354 行，内容平台 picker / manager / QR 安装 / 卸载确认）；主文件减到 1271 行。后续继续拆播放页 / 详情页。
+- P1-01 已完成：`SeamlessCoordinator` 已抽出——`syncNextSource` / `syncStandbyNextSource` / `prepareStandbyHandle` / `promoteIfReady` / `finishPendingCommit` / `dispose` 六个方法搬入独立类，通过 `host: SessionPlaybackPlayer` 读写 active 侧状态；`SessionPlaybackPlayer` 从 1278 行减到 996 行（-282 行）。七个子组件累计 655 行。
 - P1-01 进行中：`SeamlessState` 已抽出（15 个无缝换集瞬态字段归拢到单一对象，`clearStandby()` 一键清空）；153 处字段引用全部改为 `seamless.xxx` 访问；主文件从 1293 行减到 1278 行。六个子组件累计 337 行。
 - P1-01 进行中：`SurfaceCoordinator` 已抽出（主播放面 set/clear/get/commit 集中管理）；`SessionPlaybackPlayer` 从 1298 行减到 1293 行。五个子组件累计：ProxyLifecycle (84) + AudioPolicy (50) + StandbyBridge (78) + KernelErrorMapper (35) + SurfaceCoordinator (32) = 279 行。
 - P1-02 进行中：`PlaybackBinding` 从 TV UI 层（TvPlaybackListener.kt）迁入 `:shared` `session` 包；`PlaybackSession` 新增 `binding` 属性持有；`TvMainActivity.playbackBinding` 改为读写 session 属性（UI 不再单独持有副本，所有 10 处使用点零改动）。
