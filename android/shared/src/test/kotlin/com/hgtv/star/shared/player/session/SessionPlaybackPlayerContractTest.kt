@@ -131,4 +131,42 @@ class SessionPlaybackPlayerContractTest {
         assertFalse(freshFake.prepareCalled)
         assertEquals(Player.STATE_IDLE, freshSession.playbackState)
     }
+
+    @Test
+    fun removeCurrentMediaItem_rebindsNextEpisode() {
+        session.setMediaItem(
+            MediaItem.builder().setMediaId("ep-1").build(),
+        )
+        session.addMediaItem(MediaItem.builder().setMediaId("ep-2").build())
+        session.addMediaItem(MediaItem.builder().setMediaId("ep-3").build())
+        session.prepare()
+        fake.emitReady()
+        idle()
+
+        session.removeMediaItem(0)
+        idle()
+
+        assertEquals("ep-2", session.currentMediaItem?.mediaId)
+        assertEquals(0, session.currentMediaItemIndex)
+        assertTrue(fake.prepareCalled)
+    }
+
+    @Test
+    fun removeCurrentMediaItems_rebindsRemainingEpisode() {
+        session.setMediaItem(
+            MediaItem.builder().setMediaId("ep-1").build(),
+        )
+        session.addMediaItem(MediaItem.builder().setMediaId("ep-2").build())
+        session.addMediaItem(MediaItem.builder().setMediaId("ep-3").build())
+        session.prepare()
+        fake.emitReady()
+        idle()
+
+        session.removeMediaItems(0, 2)
+        idle()
+
+        assertEquals("ep-3", session.currentMediaItem?.mediaId)
+        assertEquals(0, session.currentMediaItemIndex)
+        assertTrue(fake.prepareCalled)
+    }
 }

@@ -379,7 +379,11 @@ class SessionPlaybackPlayer(
         val removed = mediaItems.removeAt(index)
         closeProxy(removed.mediaId)
         if (index < currentIndex) currentIndex--
-        if (currentIndex >= mediaItems.size) currentIndex = mediaItems.lastIndex
+        if (removedWasCurrent(index, removed.mediaId)) {
+            bindCurrentAfterRemoval()
+        } else if (currentIndex >= mediaItems.size) {
+            currentIndex = mediaItems.lastIndex
+        }
         syncNextSource()
         dispatch { it.onPlaylistChanged(Player.PLAYLIST_CHANGE_REASON_SOURCE_UPDATE) }
     }
@@ -391,7 +395,12 @@ class SessionPlaybackPlayer(
         removed.forEach { closeProxy(it.mediaId) }
         mediaItems.subList(fromIndex, end).clear()
         if (currentIndex >= end) currentIndex -= end - fromIndex
-        if (currentIndex >= mediaItems.size) currentIndex = mediaItems.lastIndex
+        val removedCurrent = fromIndex <= currentIndex && currentIndex < end
+        if (removedCurrent) {
+            bindCurrentAfterRemoval()
+        } else if (currentIndex >= mediaItems.size) {
+            currentIndex = mediaItems.lastIndex
+        }
         syncNextSource()
         dispatch { it.onPlaylistChanged(Player.PLAYLIST_CHANGE_REASON_SOURCE_UPDATE) }
     }
@@ -783,6 +792,44 @@ class SessionPlaybackPlayer(
     }
 
     // ---------------------------------------------------------------- internals
+
+    /**
+     * 判断被移除的项是否就是内核正在播放的那一项。`index` 已经指向移除后的新位置：
+     * 删除当前项后它要么还是同一个下标（后面项补位），要么越界（删除的是最后一项）。
+     */
+    private fun removedWasCurrent(index: Int, removedMediaId: String): Boolean =
+        index == currentIndex || (currentIndex >= mediaItems.size && index == mediaItems.size)
+
+    private fun bindCurrentAfterRemoval() {
+        if (mediaItems.isEmpty()) {
+            currentIndex = -1
+            nextQueuedMediaId = null
+            pendingSeekTransitionIndex = -1
+            disposeStandby()
+            runCatching { kernel.stop() }
+            prepared = false
+            firstFrameSeen = false
+            kernelReportsVideoFrames = false
+            durationMs = 0L
+            bufferedMs = 0L
+            videoWidth = 0
+            videoHeight = 0
+            videoFormat = Format("", "", "", 0, 0, 0f, 0, 0)
+            lastError = null
+            setState(Player.STATE_IDLE)
+            closeProxies()
+            return
+        }
+        currentIndex = currentIndex.coerceIn(0, mediaItems.lastIndex)
+        val nextCurrent = mediaItems[currentIndex]
+        nextQueuedMediaId = null
+        pendingSeekTransitionIndex = -1
+        applySource(nextCurrent, 0L)
+        prepareInternal()
+        kernel.setPlayWhenReady(playWhenReadyFlag)
+        syncNextSource()
+        dispatch { it.onMediaItemTransition(nextCurrent, Player.MEDIA_ITEM_TRANSITION_REASON_SEEK) }
+    }
 
     private fun prepareInternal() {
         kernel.prepare()
