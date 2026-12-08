@@ -113,10 +113,12 @@ object KernelSwitchCoordinator {
 
         var finished = false
         var seekRetries = 0
+        var timeout: Runnable? = null
 
         fun fail(problem: Throwable) {
             if (finished) return
             finished = true
+            timeout?.let(main::removeCallbacks)
             runCatching { candidate.release() }
             onFailed(problem, oldReleased)
         }
@@ -124,6 +126,7 @@ object KernelSwitchCoordinator {
         fun commit() {
             if (finished) return
             finished = true
+            timeout?.let(main::removeCallbacks)
             runCatching {
                 candidate.setVolume(volume)
                 candidate.setPlaybackSpeed(speed)
@@ -170,8 +173,10 @@ object KernelSwitchCoordinator {
             }
         })
 
-        main.postDelayed({
+        val timeoutTask = Runnable {
             fail(IllegalStateException("切换内核超时"))
-        }, TIMEOUT_MS)
+        }
+        timeout = timeoutTask
+        main.postDelayed(timeoutTask, TIMEOUT_MS)
     }
 }
