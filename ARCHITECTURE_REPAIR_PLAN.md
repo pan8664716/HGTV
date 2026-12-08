@@ -35,7 +35,7 @@
 | P1-02 | UI 保存 generation、session、binding 等第二套播放状态 | UI 只订阅统一状态流，不自行过滤旧回调 | 待改 |
 | P1-03 | 无缝换集按 `kernelId` 硬编码 | 在 `PlayerKernelBehavior` 声明 Native / HostDual / None，宿主只按行为裁决 | 已完成 |
 | P1-04 | `PlaybackFailurePolicy`、`PlaybackDegradation`、`UnifiedPlaybackRecovery`、`KernelFallback`、UI 恢复重复 | 统一为唯一恢复策略；TV/Phone 只执行 `RecoveryAction` | 已完成 |
-| P1-05 | Exo 与 Media3 主体代码几乎复制 | 抽取共享内核组件，或只保留一个宿主内置引擎 | 待改 |
+| P1-05 | Exo 与 Media3 主体代码几乎复制 | 抽取共享内核组件，或只保留一个宿主内置引擎 | 已完成 |
 | P1-06 | `Player` API 过度模仿 Exo，Tracks/Timeline/Events 语义不完整 | 重新定义窄接口，移除合成 Tracks 和恒真 Events | 已完成 |
 | P1-07 | IJK `stop()` 实际销毁实例，且 stop 后 proxy 释放存在竞态 | 明确 stop/reset/release 行为；内核停止完成后再关闭 provider | 已完成 |
 | P1-08 | System seek 补偿逻辑散落多个字段 | 建立 SeekSession：目标、token、完成回调、失败重试 | 已完成 |
@@ -77,6 +77,7 @@
 - P1-07 已完成：IJK `stop()` 不再销毁实例，改为同步 `reset()` 保留实例复用；只有 `release()` 才异步释放 native 实例，消除 stop→closeProxies 的 provider 读取竞态。
 - P1-08 已完成：System 内核 seek 补偿字段（`pendingSeek` / `startSeekMs` / `seekVerifyToken` / `seekingInFlight`）收敛到 `SeekSession`，`reset()` 一次性复位全部状态。
 - P1-09 已完成：MPV `setNextSource()` 不再提前改全局 `http-header-fields`；header 兼容时入队原生 next，不兼容时由 END_FILE 手动 `setSource()` 切集（先 applyHeaders 再 loadfile）。
+- P1-05 已完成：`Media3PlaybackKernel.java` 由 `tools/player-kernels/build.sh` 从 `ExoPlaybackKernel.java` 生成（只换 import 前缀 / 类名 / 一个常量引用），逻辑永远不漂移；`Media3KernelFactory.java` 描述符仍手写（不同元数据）。后续 Exo 内核改动只需改一份，Media3 在构建时自动同步。
 - P1-04 已完成调用点迁移：`decideUnifiedFailure` 现在内部走 `PlaybackFailurePolicy.decide`（保留 ledger 预算 / manualHint / PlaybackDegradation 的完整 nuanced 规则），出口统一为 `RecoveryAction`；TV `playerFailure` 与 Phone `decideAndRun` 均已切到统一出口，`FailureAction` 不再出现在 UI 层 `when` 分支中。
 - P1-04 进行中：`RecoveryAction` 补齐 `RefetchStream(episodeOffset, fromStart, dropTransport, consumeStreamBudget)`；`PlaybackSession.decideUnifiedFailure` 新增——把 `FailureFacts` 转 `RecoveryRequest` 走统一引擎，流过期 / 域名不通 / 连接层死时自动升级为带参数的 `RefetchStream`；TV/Phone/Feed 三处 `when` 已覆盖新分支。
 - P1-04 进行中：`RecoveryAction` 已补齐 `ShowError` / `SkipRecommend` / `GiveUpRecommend` / `ReplayWithPlan` 四种动作；新增 `recoveryRequestFromFacts` 把旧 `FailureFacts` 桥接到 `RecoveryRequest`；TV/Phone/Feed 三处 `when(RecoveryAction)` 已覆盖新分支。调用点迁移（`decideFailure` → `decideRecovery`）待后续迭代。

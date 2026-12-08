@@ -268,6 +268,65 @@ unzip -j -o "$IJK_SO_AAR" 'jni/arm64-v8a/*.so' -d "$WORK/build/ijk/native/lib/ar
 unzip -j -o "$IJK_SO_AAR" 'jni/armeabi-v7a/*.so' -d "$WORK/build/ijk/native/lib/armeabi-v7a" >/dev/null
 package_kernel ijk "$IJK_VERSION" 19 '"armeabi-v7a","arm64-v8a"' '"mp4","hls","hevc","speed","surface","audio_focus"'
 
+# Media3：内核逻辑 100% 复用 ExoPlaybackKernel（P1-05），
+# 这里从 Exo 源码生成，只换 import 前缀 / 类名 / 一个常量引用，
+# 保证两个内核永远不会漂移；描述符与元数据仍在 Media3KernelFactory.java 手写。
+generate_media3_kernel() {
+  local src="$ROOT/android/player-exo/src/main/java/com/hgtv/kernel/exo/ExoPlaybackKernel.java"
+  local dst="$ROOT/android/player-media3/src/main/java/com/hgtv/kernel/media3/Media3PlaybackKernel.java"
+  mkdir -p "$(dirname "$dst")"
+  python3 - "$src" "$dst" <<'GENEOF'
+import sys
+
+src, dst = sys.argv[1], sys.argv[2]
+with open(src, 'r') as f:
+    content = f.read()
+
+# import 替换：从最具体的路径开始，避免部分前缀误匹配
+replacements = [
+    ('com.google.android.exoplayer2.analytics.', 'androidx.media3.exoplayer.analytics.'),
+    ('com.google.android.exoplayer2.audio.AudioAttributes', 'androidx.media3.common.AudioAttributes'),
+    ('com.google.android.exoplayer2.decoder.', 'androidx.media3.exoplayer.'),
+    ('com.google.android.exoplayer2.mediacodec.', 'androidx.media3.exoplayer.mediacodec.'),
+    ('com.google.android.exoplayer2.source.', 'androidx.media3.exoplayer.source.'),
+    ('com.google.android.exoplayer2.upstream.', 'androidx.media3.datasource.'),
+    ('com.google.android.exoplayer2.util.MimeTypes', 'androidx.media3.common.MimeTypes'),
+    ('com.google.android.exoplayer2.video.', 'androidx.media3.exoplayer.video.'),
+    ('com.google.android.exoplayer2.DefaultLoadControl', 'androidx.media3.exoplayer.DefaultLoadControl'),
+    ('com.google.android.exoplayer2.DefaultRenderersFactory', 'androidx.media3.exoplayer.DefaultRenderersFactory'),
+    ('com.google.android.exoplayer2.ExoPlayer', 'androidx.media3.exoplayer.ExoPlayer'),
+    ('com.google.android.exoplayer2.SeekParameters', 'androidx.media3.exoplayer.SeekParameters'),
+    ('com.google.android.exoplayer2.C;', 'androidx.media3.common.C;'),
+    ('com.google.android.exoplayer2.Format', 'androidx.media3.common.Format'),
+    ('com.google.android.exoplayer2.MediaItem', 'androidx.media3.common.MediaItem'),
+    ('com.google.android.exoplayer2.PlaybackException', 'androidx.media3.common.PlaybackException'),
+    ('com.google.android.exoplayer2.PlaybackParameters', 'androidx.media3.common.PlaybackParameters'),
+    ('com.google.android.exoplayer2.Player;', 'androidx.media3.common.Player;'),
+]
+
+for old, new in replacements:
+    content = content.replace(old, new)
+
+# 类名 / 包名 / 常量
+content = content.replace('package com.hgtv.kernel.exo;', 'package com.hgtv.kernel.media3;')
+content = content.replace('ExoPlaybackKernel', 'Media3PlaybackKernel')
+content = content.replace(
+    'DataSourceException.POSITION_OUT_OF_RANGE',
+    'PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE',
+)
+content = content.replace(
+    'ExoPlayer 2.19.1 播放内核实现',
+    'Media3 1.4.1 播放内核实现',
+)
+
+with open(dst, 'w') as f:
+    f.write(content)
+print(f"Generated {dst} from {src}")
+GENEOF
+}
+
+generate_media3_kernel
+
 # Media3
 MEDIA3_CP="$(IFS=:; echo "${MEDIA3_JARS[*]}")"
 compile_plugin media3 21 "$MEDIA3_CP"
