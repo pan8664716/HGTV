@@ -2,6 +2,7 @@
 package com.hgtv.star.tv
 
 import com.hgtv.star.shell.BuildConfig
+import com.hgtv.star.shared.player.uiKernel
 import com.hgtv.star.shared.content.uiContent
 import com.hgtv.star.shared.ui.UiText
 import android.app.Activity
@@ -605,7 +606,7 @@ fun TvMainActivity.playEpisode(
         // 记下这一次起播按用户设置选的内核；tick 用它发现设置页换了内核却没重建。
         appliedUserKernelId=selectedKernel.id
         val needsExo=remote.info.raw ||
-            (remote.info.hls && !PlayerKernels.supports(
+            (remote.info.hls && !uiKernel.supports(
                 this,
                 selectedKernel,
                 PlayerKernelCapabilities.HLS,

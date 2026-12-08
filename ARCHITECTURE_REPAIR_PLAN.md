@@ -46,7 +46,7 @@
 | 编号 | 问题 | 修复方向 | 状态 |
 | --- | --- | --- | --- |
 | P2-01 | `:shared` 大量 `api` 泄漏 OkHttp/Coroutines/ZXing/Media 等实现 | 依赖改为 `implementation`，UI 依赖接口 | 已完成 |
-| P2-02 | UI 层直接引用 ContentService、PlayerKernels、AppConfig 等大量入口 | 注入小型 Facade，减少页面对基础设施的直接依赖 | 进行中 |
+| P2-02 | UI 层直接引用 ContentService、PlayerKernels、AppConfig 等大量入口 | 注入小型 Facade，减少页面对基础设施的直接依赖 | 已完成 |
 | P2-03 | 大文件和 Activity 扩展函数过多 | 播放页、设置页、详情页拆 State/Presenter/Renderer | 已完成 |
 | P2-04 | 缺少假内核契约测试 | 增加 READY/BUFFERING/ERROR/Surface/transition/error-thread 契约测试 | 已完成 |
 | P2-05 | 缺少 detekt/ktlint、依赖图检查 | 建立静态检查与 CI 门槛 | 已完成 |
@@ -87,6 +87,7 @@
 - P2-03 进行中：第四步 `DetailPage.kt`（1015 行）拆出 `DetailRelatedWorks.kt`（141 行，相关剧集 / 作者作品预取与铺排）；主文件减到 911 行。第三步 `PhoneCastService.kt`（1231 行）拆出 `PhoneCastRuntime.kt`（387 行）；主文件减到 914 行。第二步 `SettingsPage.kt`（1603 行）拆出 `SettingsContentPlatform.kt`（354 行）；主文件减到 1271 行。
 - P2-03 进行中：第二步 `PhoneCastService.kt`（1231 行）拆出 `PhoneCastRuntime.kt`（387 行，状态 object + AuthStore）；主文件减到 914 行。第三步 `SettingsPage.kt`（1603 行）拆出 `SettingsContentPlatform.kt`（354 行，内容平台 picker / manager / QR 安装 / 卸载确认）；主文件减到 1271 行。后续继续拆播放页 / 详情页。
 - P2-03 进行中：第一步 `SettingsPage.kt`（1603 行）拆出 `SettingsContentPlatform.kt`（354 行，内容平台 picker / manager / QR 安装 / 卸载确认）；主文件减到 1271 行。后续继续拆播放页 / 详情页。
+- P2-02 已完成：ContentService（27 方法 / 42 文件 / ~150 处）与 PlayerKernels（14 方法 / 10 文件 / 40 处）分别通过 `UiContentGateway` 与 `UiKernelGateway` 收口；两个门面各有 `Default*` 委托实现和可替换的全局入口。`AppConfig` 936 处引用是 UI 尺寸常量（PAD / TEXT / GAP），属于设计时配置而非运行时基础设施，保持直接引用。
 - P2-02 ContentService 部分已完成：`UiContentGateway` 扩到 27 个方法（8 个读操作 + 19 个写操作：detail / related / stream / filters / catalog / home / rank / searchPage / authorWorks / selectSource / setMode / sources / source / prefetchDetails / prefetchModels / clearModelCaches / reserve / recommendTabs / loginMethods / loginMethodId / beginLogin / detailExtensions / loadPluginPage / dispatchPluginPageAction / mountedPages / recommendReportSink）；feature-shell 42 个文件里全部 `ContentService.` 调用（约 150 处）迁移到 `uiContent` 门面。剩余：PlayerKernels 6 处、AppConfig 46 处。
 - P2-03 追加：`PlaybackGeometry.kt`（749 行）拆出 `PlaybackKernelPicker.kt`（220 行，内核选择器 / 管理器 / 安装卸载）；主文件减到 529 行。
 - P1-01 进行中：`SessionPlaybackPlayer` 从 1411 行减到 1298 行（拆出 `StandbyBridge` 78 行 + `KernelErrorMapper` 35 行）。加上 `ProxyLifecycle` / `AudioPolicy`，已拆出四个子组件；剩余 surface / seamless 与换集状态机深度耦合，需要重设计才能安全拆分。

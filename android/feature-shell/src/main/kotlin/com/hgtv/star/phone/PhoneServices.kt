@@ -2,6 +2,7 @@
 package com.hgtv.star.phone
 
 import android.content.Context
+import com.hgtv.star.shared.player.uiKernel
 import android.os.Looper
 import android.os.Handler
 import com.hgtv.star.core.PlayerKernel
@@ -86,7 +87,7 @@ object PhoneServices {
         callback: (Result<PlaybackPlayer>) -> Unit,
     ) {
         val selected = desiredKernel(context, decoder)
-        if (!PlayerKernels.supportsConcurrentInstances(context, selected)) {
+        if (!uiKernel.supportsConcurrentInstances(context, selected)) {
             synchronized(this) {
                 val idleWarm = exo
                 if (idleWarm != null &&
@@ -237,7 +238,7 @@ object PhoneServices {
 
     /** 当前设置的内核是否允许相邻集预热 / 多实例并存。 */
     fun supportsConcurrentPlayers(context: Context): Boolean =
-        PlayerKernels.supportsConcurrentInstances(context, desiredKernel(context))
+        uiKernel.supportsConcurrentInstances(context, desiredKernel(context))
 
     private fun desiredKernel(
         context: Context,

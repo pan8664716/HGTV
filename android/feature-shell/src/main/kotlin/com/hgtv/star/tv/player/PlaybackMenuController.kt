@@ -2,6 +2,7 @@
 package com.hgtv.star.tv
 
 import com.hgtv.star.shared.ui.UiText
+import com.hgtv.star.shared.player.uiKernel
 import android.app.Activity
 import android.view.*
 import android.widget.*
@@ -221,7 +222,7 @@ private fun TvMainActivity.buildPlaybackMenu(showsStyle: Boolean): PlaybackMenu 
     menu.addRow(UiText.get(com.hgtv.star.shared.R.string.ui_0059),sleepChoices(menu))
     // 播放内核：只列已安装且兼容的内核（下载 / 卸载仍在设置页）。
     // 正在播放页里切换会走 KernelSwitchCoordinator，按当前位置原子换实例。
-    val kernels = com.hgtv.star.shared.player.PlayerKernels.localOptions(this)
+    val kernels = uiKernel.localOptions(this)
         .distinctBy { it.id }
     if(kernels.size>1) {
         menu.addRow("播放内核",kernels.map { option ->
@@ -267,7 +268,7 @@ private fun TvMainActivity.obtainPlaybackMenu(): PlaybackMenu {
 /** 面板行结构的指纹：`style` = 有弹幕外观三行。 */
 private fun TvMainActivity.menuShape(showsStyle: Boolean): String {
     // 内核行只在「装了两个以上内核」时存在；装上 / 卸掉一个就要重建面板。
-    val kernels = com.hgtv.star.shared.player.PlayerKernels.localOptions(this)
+    val kernels = uiKernel.localOptions(this)
         .distinctBy { it.id }
         .joinToString(",") { it.id }
     return "s${if(showsStyle) 1 else 0}-k$kernels"
@@ -286,7 +287,7 @@ private fun TvMainActivity.syncPlaybackMenu(menu: PlaybackMenu,showsStyle: Boole
         menu.sliderValue(MENU_ROW_ALPHA,library.danmakuAlpha)
     }
     menu.sliderValue(videoScaleRow(showsStyle),library.videoScale)
-    val kernels = com.hgtv.star.shared.player.PlayerKernels.localOptions(this)
+    val kernels = uiKernel.localOptions(this)
         .distinctBy { it.id }
     if(kernels.size>1) {
         menu.sync(kernelRow(showsStyle),kernels.indexOfFirst { it.id==library.playerKernel.id })

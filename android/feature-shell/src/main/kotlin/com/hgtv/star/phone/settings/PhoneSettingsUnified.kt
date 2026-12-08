@@ -2,6 +2,7 @@
 package com.hgtv.star.phone
 
 import com.hgtv.star.shared.ui.UiText
+import com.hgtv.star.shared.player.uiKernel
 import com.hgtv.star.core.DANMAKU_MERGE_MIN_RANGE
 import com.hgtv.star.core.DanmakuMode
 import com.hgtv.star.core.DanmakuSpeed
@@ -211,17 +212,17 @@ internal fun PhoneSettingsActivity.renderUnifiedPlayback() {
             SettingRowSpec.Action(
                 SettingsController.ID_KERNEL,
                 "播放内核",
-                com.hgtv.star.shared.player.PlayerKernels.label(this, settingsLibrary.playerKernel),
+                uiKernel.label(this, settingsLibrary.playerKernel),
             ),
             SettingRowSpec.Action(
                 "kernel.manager",
                 "内核管理",
-                if (com.hgtv.star.shared.player.PlayerKernels.hasUpdates(this)) {
+                if (uiKernel.hasUpdates(this)) {
                     "有内核可更新"
                 } else {
                     "安装、更新或卸载内核"
                 },
-                badge = com.hgtv.star.shared.player.PlayerKernels.hasUpdates(this),
+                badge = uiKernel.hasUpdates(this),
             ),
             SettingRowSpec.Slider(
                 SettingsController.ID_VIDEO_SCALE,

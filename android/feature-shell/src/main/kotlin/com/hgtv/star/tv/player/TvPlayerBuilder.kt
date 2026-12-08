@@ -2,6 +2,7 @@
 package com.hgtv.star.tv
 
 import com.hgtv.star.player.api.C
+import com.hgtv.star.shared.player.uiKernel
 import com.hgtv.star.player.api.PlaybackPlayer
 import com.hgtv.star.player.api.AudioAttributes
 import com.hgtv.star.core.AppConfig
@@ -94,7 +95,7 @@ internal fun TvMainActivity.setTvPlayerAudioFocus(player: PlaybackPlayer, enable
  * 单次回落，不影响普通剧集。
  */
 internal fun TvMainActivity.effectivePlayerKernel(): PlayerKernel =
-    PlayerKernels.resolve(this, library.playerKernel)
+    uiKernel.resolve(this, library.playerKernel)
 
 /**
  * 真正要拿来建播放器的引擎。
@@ -214,7 +215,7 @@ internal fun TvMainActivity.buildPlayer(
     forceExo: Boolean = false,
 ): BuiltPlayer {
     val selected = effectiveEngineKernel(mode, needsExo = forceExo)
-    val target = if (selected.id == PlayerKernel.EXO_ID && !PlayerKernels.isInstalled(this, PlayerKernel.EXO_ID)) {
+    val target = if (selected.id == PlayerKernel.EXO_ID && !uiKernel.isInstalled(this, PlayerKernel.EXO_ID)) {
         PlayerKernel.SYSTEM
     } else {
         selected
@@ -224,7 +225,7 @@ internal fun TvMainActivity.buildPlayer(
             this,
             target.id,
             mode,
-            PlayerKernels.bufferProfile(profile.name),
+            uiKernel.bufferProfile(profile.name),
             audioFocus = handleAudioFocus,
             wakeLock = true,
         )
@@ -234,7 +235,7 @@ internal fun TvMainActivity.buildPlayer(
             this,
             PlayerKernel.SYSTEM_ID,
             mode,
-            PlayerKernels.bufferProfile(profile.name),
+            uiKernel.bufferProfile(profile.name),
             audioFocus = handleAudioFocus,
             wakeLock = true,
         )
@@ -257,12 +258,12 @@ internal fun TvMainActivity.createPlayerAsync(
     callback: (Result<BuiltPlayer>) -> Unit,
 ) {
     val selected = effectiveEngineKernel(mode, needsExo = forceExo)
-    val target = if (selected.id == PlayerKernel.EXO_ID && !PlayerKernels.isInstalled(this, PlayerKernel.EXO_ID)) {
+    val target = if (selected.id == PlayerKernel.EXO_ID && !uiKernel.isInstalled(this, PlayerKernel.EXO_ID)) {
         PlayerKernel.SYSTEM
     } else {
         selected
     }
-    val bufferProfile = PlayerKernels.bufferProfile(profile.name)
+    val bufferProfile = uiKernel.bufferProfile(profile.name)
     PlaybackEngine.createAsync(
         this,
         target.id,

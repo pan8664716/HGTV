@@ -2,6 +2,7 @@
 package com.hgtv.star.tv
 
 import com.hgtv.star.shared.ui.UiText
+import com.hgtv.star.shared.player.uiKernel
 import com.hgtv.star.shared.content.uiContent
 import android.app.Activity
 import android.graphics.Typeface
@@ -479,13 +480,13 @@ fun TvMainActivity.settings(parent: LinearLayout) {
             SettingRowSpec.Choice(
                 "playback.kernel",
                 "播放内核",
-                com.hgtv.star.shared.player.PlayerKernels.label(this, library.playerKernel),
-                listOf(com.hgtv.star.shared.player.PlayerKernels.label(this, library.playerKernel)),
+                uiKernel.label(this, library.playerKernel),
+                listOf(uiKernel.label(this, library.playerKernel)),
             ),
             SettingRowSpec.Action(
                 "kernel.manager",
                 "内核管理",
-                badge = com.hgtv.star.shared.player.PlayerKernels.hasUpdates(this),
+                badge = uiKernel.hasUpdates(this),
             ),
             SettingRowSpec.Switch(
                 "playback.autoNext",
@@ -539,9 +540,9 @@ fun TvMainActivity.settings(parent: LinearLayout) {
     playback.findViewWithTag<TvSettingButton>("settings-schema-kernel.manager")?.postDelayed({
         val cell = playback.findViewWithTag<TvSettingButton>("settings-schema-kernel.manager")
         if (cell != null && cell.isAttachedToWindow) {
-            com.hgtv.star.shared.player.PlayerKernels.refreshCatalog(this) { result ->
+            uiKernel.refreshCatalog(this) { result ->
                 if (result.isSuccess) {
-                    cell.setBadge(com.hgtv.star.shared.player.PlayerKernels.hasUpdates(this))
+                    cell.setBadge(uiKernel.hasUpdates(this))
                 }
             }
         }

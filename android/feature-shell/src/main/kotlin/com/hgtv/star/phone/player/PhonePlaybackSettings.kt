@@ -2,6 +2,7 @@
 package com.hgtv.star.phone
 
 import com.hgtv.star.shared.ui.UiText
+import com.hgtv.star.shared.player.uiKernel
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -226,7 +227,7 @@ fun buildPlaybackSettingsRows(
     // 播放内核：只列已安装且兼容的内核（下载 / 卸载仍在设置页）。
     // 换内核会重建当前这一集，位置由调用方续上。
     if (onKernel != null) {
-        val kernels = PlayerKernels.localOptions(host.context)
+        val kernels = uiKernel.localOptions(host.context)
             .distinctBy { it.id }
         if (kernels.size > 1) {
             panel.addView(

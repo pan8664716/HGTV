@@ -2,6 +2,7 @@
 package com.hgtv.star.phone
 
 import com.hgtv.star.core.PlayerKernel
+import com.hgtv.star.shared.player.uiKernel
 import com.hgtv.star.phone.ui.PhoneDialog
 import com.hgtv.star.player.host.KernelOption
 import com.hgtv.star.shared.player.PlayerKernels
@@ -9,7 +10,7 @@ import com.hgtv.star.shared.player.PlayerKernels
 /**
  * 手机端内核选择。
  *
- * 与电视端共用 `PlayerKernels.localOptions()`：这里只列本机现在就能起播的内核。
+ * 与电视端共用 `uiKernel.localOptions()`：这里只列本机现在就能起播的内核。
  * 下载 / 更新 / 卸载统一在「内核管理」里完成，选择器不要求用户先更新。
  */
 internal fun PhoneSettingsActivity.showPhoneKernelPicker() {
@@ -17,7 +18,7 @@ internal fun PhoneSettingsActivity.showPhoneKernelPicker() {
 }
 
 private fun PhoneSettingsActivity.showPhoneKernelPickerNow() {
-    val options = PlayerKernels.localOptions(this)
+    val options = uiKernel.localOptions(this)
     if (options.isEmpty()) {
         toastImpl("没有可用的播放内核")
         return
@@ -61,9 +62,9 @@ private fun PhoneSettingsActivity.selectKernel(option: KernelOption) {
  * 内置 exo / system 的“卸载”只会移除更高版本的动态插件，随后自动回到随包代码。
  */
 internal fun PhoneSettingsActivity.showPhoneKernelManager() {
-    if (!PlayerKernels.hasCatalog(this)) {
+    if (!uiKernel.hasCatalog(this)) {
         toastImpl("正在获取在线内核…")
-        PlayerKernels.refreshCatalog(this) { result ->
+        uiKernel.refreshCatalog(this) { result ->
             if (isDestroyed) return@refreshCatalog
             result.onFailure { problem ->
                 toastImpl("获取内核目录失败：${problem.message ?: "请稍后重试"}")
@@ -76,7 +77,7 @@ internal fun PhoneSettingsActivity.showPhoneKernelManager() {
 }
 
 private fun PhoneSettingsActivity.showPhoneKernelManagerNow() {
-    val options = PlayerKernels.manageOptions(this)
+    val options = uiKernel.manageOptions(this)
     if (options.isEmpty()) {
         toastImpl("没有可用的播放内核")
         return
@@ -144,7 +145,7 @@ private fun PhoneSettingsActivity.showPhoneKernelActions(option: KernelOption) {
 
 private fun PhoneSettingsActivity.installPhoneKernelFromManager(option: KernelOption) {
     toastImpl("正在下载 ${option.label}…")
-    PlayerKernels.installFromUrl(this, option) { result ->
+    uiKernel.installFromUrl(this, option) { result ->
         if (isDestroyed) return@installFromUrl
         result.onSuccess { installed ->
             toastImpl("已安装 ${installed.label} ${installed.installedVersionName}")
@@ -158,7 +159,7 @@ private fun PhoneSettingsActivity.installPhoneKernelFromManager(option: KernelOp
 }
 
 private fun PhoneSettingsActivity.uninstallPhoneKernelFromManager(option: KernelOption) {
-    PlayerKernels.uninstall(this, option.id) { result ->
+    uiKernel.uninstall(this, option.id) { result ->
         if (isDestroyed) return@uninstall
         result.onSuccess {
             if (!option.hasBuiltIn && settingsLibrary.playerKernel.id == option.id) {

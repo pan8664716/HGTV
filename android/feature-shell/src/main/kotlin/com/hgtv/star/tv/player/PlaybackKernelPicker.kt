@@ -4,6 +4,7 @@
 package com.hgtv.star.tv
 
 import com.hgtv.star.shared.ui.UiText
+import com.hgtv.star.shared.player.uiKernel
 import com.hgtv.star.shared.compat.hasInternet
 import com.hgtv.star.shared.compat.isMeteredConnection
 
@@ -39,7 +40,7 @@ fun TvMainActivity.showPlayerKernelPicker(anchor: TextView,inPlayer: Boolean) {
 }
 
 private fun TvMainActivity.showPlayerKernelPickerNow(anchor: TextView,inPlayer: Boolean) {
-    val options=PlayerKernels.localOptions(this)
+    val options=uiKernel.localOptions(this)
     if(options.isEmpty()) {
         showHint("没有可用的播放内核")
         return
@@ -135,9 +136,9 @@ internal fun TvMainActivity.selectPlayerKernel(option: KernelOption,anchor: Text
  * 卸载后自动回到随包代码。
  */
 fun TvMainActivity.showKernelManager(anchor: TextView? = null) {
-    if (!PlayerKernels.hasCatalog(this)) {
+    if (!uiKernel.hasCatalog(this)) {
         showHint("正在获取在线内核…")
-        PlayerKernels.refreshCatalog(this) { result ->
+        uiKernel.refreshCatalog(this) { result ->
             if (isDestroyed) return@refreshCatalog
             result.onFailure { problem ->
                 showHint("获取内核目录失败：${problem.message ?: "请稍后重试"}")
@@ -150,7 +151,7 @@ fun TvMainActivity.showKernelManager(anchor: TextView? = null) {
 }
 
 private fun TvMainActivity.showKernelManagerNow(anchor: TextView?) {
-    val options = PlayerKernels.manageOptions(this)
+    val options = uiKernel.manageOptions(this)
     if (options.isEmpty()) {
         showHint("没有可用的播放内核")
         return
@@ -219,11 +220,11 @@ private fun TvMainActivity.showKernelActions(option: KernelOption, anchor: TextV
 
 private fun TvMainActivity.installKernelFromManager(option: KernelOption, anchor: TextView?) {
     showHint("正在下载 ${option.label}…")
-    PlayerKernels.installFromUrl(this, option) { result ->
+    uiKernel.installFromUrl(this, option) { result ->
         if (isDestroyed) return@installFromUrl
         result.onSuccess { installed ->
             showHint("已安装 ${installed.label} ${installed.installedVersionName}")
-            anchor?.let { if (it is TvSettingButton) it.setBadge(PlayerKernels.hasUpdates(this)) }
+            anchor?.let { if (it is TvSettingButton) it.setBadge(uiKernel.hasUpdates(this)) }
         }.onFailure { problem ->
             showHint("内核安装失败：${problem.message ?: "请稍后重试"}")
         }
@@ -231,7 +232,7 @@ private fun TvMainActivity.installKernelFromManager(option: KernelOption, anchor
 }
 
 private fun TvMainActivity.uninstallKernelFromManager(option: KernelOption, anchor: TextView?) {
-    PlayerKernels.uninstall(this, option.id) { result ->
+    uiKernel.uninstall(this, option.id) { result ->
         if (isDestroyed) return@uninstall
         result.onSuccess {
             if (!option.hasBuiltIn && library.playerKernel.id == option.id) {
@@ -240,7 +241,7 @@ private fun TvMainActivity.uninstallKernelFromManager(option: KernelOption, anch
                 forceExoForSession = false
             }
             showHint("已卸载 ${option.label}")
-            anchor?.let { if (it is TvSettingButton) it.setBadge(PlayerKernels.hasUpdates(this)) }
+            anchor?.let { if (it is TvSettingButton) it.setBadge(uiKernel.hasUpdates(this)) }
         }.onFailure { problem ->
             showHint("卸载失败：${problem.message ?: "请稍后重试"}")
         }
