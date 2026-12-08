@@ -117,6 +117,7 @@ import com.hgtv.star.tv.work
 import com.hgtv.star.tv.error
 import com.hgtv.star.tv.bindUpdateEntry
 import com.hgtv.star.tv.showUpdateDialog
+import com.hgtv.star.shared.content.uiContent
 
 
 internal fun equalChipWidths(chips: List<View>) {
@@ -147,9 +148,9 @@ fun TvMainActivity.showCatalog(
     val home=tab==TAB_HOME && collection==null && page==1
     if(load) {
         if(home) {
-            val genericHome = com.hgtv.star.shared.content.ContentService.mode() ==
+            val genericHome = uiContent.mode() ==
                 com.hgtv.star.shared.content.SourceMode.ALL ||
-                com.hgtv.star.shared.content.ContentService.activeSourceId() != Series.PLATFORM_HONGGUO
+                uiContent.activeSourceId() != Series.PLATFORM_HONGGUO
             if (genericHome) {
                 homeFeed = LinkedHashMap()
                 homeFromCache = false
@@ -211,9 +212,9 @@ fun TvMainActivity.showCatalog(
     if(collection=="history") {
         historyClearButton(top,ButtonSize.COMPACT,gap=TvStyle.GAP_BLOCK)
     }
-    val activeSourceId = com.hgtv.star.shared.content.ContentService.activeSourceId()
+    val activeSourceId = uiContent.activeSourceId()
     val recommendShown = !library.navHidden(NAV_KEY_RECOMMEND) &&
-        com.hgtv.star.shared.content.ContentService.supports(
+        uiContent.supports(
             activeSourceId,
             com.hgtv.star.content.api.PlatformCapabilities.RECOMMEND,
         )
@@ -242,12 +243,12 @@ fun TvMainActivity.showCatalog(
     val hiddenNav=library.hiddenNav
     entries.forEach { (page,def) ->
         val key=page.key
-        if (key == "rank" && !com.hgtv.star.shared.content.ContentService.supports(
+        if (key == "rank" && !uiContent.supports(
                 activeSourceId,
                 com.hgtv.star.content.api.PlatformCapabilities.RANK,
             )
         ) return@forEach
-        if (key == "profile" && !com.hgtv.star.shared.content.ContentService.supports(
+        if (key == "profile" && !uiContent.supports(
                 activeSourceId,
                 com.hgtv.star.content.api.PlatformCapabilities.ACCOUNT,
             )
@@ -516,7 +517,7 @@ fun TvMainActivity.showCatalog(
             val genreGroup=row()
             val buttons=categoryFilterButtons.getOrPut(CategorySelection.TYPE_GENRE) { mutableMapOf() }
             buttons.clear()
-            com.hgtv.star.shared.content.ContentService.catalogTabs(activeSourceId).forEach { tabItem ->
+            ContentService.catalogTabs(activeSourceId).forEach { tabItem ->
                 val tabGenre=tabItem.catalogId.ifBlank { null }
                 val chip=ToggleChip(this,tabItem.label,categorySelection.genre==tabGenre,ButtonSize.NORMAL) {
                     selectCategoryFilter(CategorySelection.TYPE_GENRE,tabGenre)
@@ -705,10 +706,10 @@ fun TvMainActivity.showCatalog(
         work({
             when(requestTab) {
                 TAB_HOME -> {
-                    val generic = com.hgtv.star.shared.content.ContentService.mode() ==
+                    val generic = uiContent.mode() ==
                         com.hgtv.star.shared.content.SourceMode.ALL ||
-                        com.hgtv.star.shared.content.ContentService.activeSourceId() != Series.PLATFORM_HONGGUO
-                    val home = com.hgtv.star.shared.content.ContentService.home()
+                        uiContent.activeSourceId() != Series.PLATFORM_HONGGUO
+                    val home = ContentService.home()
                     contentHomeFailures = home.failures
                     if (generic) {
                         genericHomeShelves = home.shelves
@@ -749,14 +750,14 @@ fun TvMainActivity.showCatalog(
                     }
                 }
                 TAB_CATEGORY -> {
-                    val sourceId = com.hgtv.star.shared.content.ContentService.activeSourceId()
+                    val sourceId = uiContent.activeSourceId()
                     val catalogId = requestCategory.genre.orEmpty()
                     // 面板优先读按平台隔离的缓存，缺失时向插件请求 filters(catalogId)。
                     var loadedPanel = if (needPanel) {
                         com.hgtv.star.core.CategoryPanelCache.load(requestCategory.genre, sourceId)
                     } else null
                     if (needPanel && loadedPanel == null &&
-                        com.hgtv.star.shared.content.ContentService.supports(
+                        uiContent.supports(
                             sourceId,
                             com.hgtv.star.content.api.PlatformCapabilities.FILTERS,
                         )
@@ -768,7 +769,7 @@ fun TvMainActivity.showCatalog(
                             com.hgtv.star.core.CategoryPanelCache.save(requestCategory.genre, fetched, sourceId)
                         } ?: com.hgtv.star.core.CategoryPanelCache.load(requestCategory.genre, sourceId)
                     }
-                    val page = if (com.hgtv.star.shared.content.ContentService.supports(
+                    val page = if (uiContent.supports(
                             sourceId,
                             com.hgtv.star.content.api.PlatformCapabilities.CATALOG,
                         )
