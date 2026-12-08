@@ -69,7 +69,7 @@
 
 ## 当前进度
 
-- P0 已完成 8 项；`P0-04` 已接入 standby 预备内核、播放中内核切换、TV 预热、Phone 预热、Phone 首播 attach 与 Phone 恢复重建。TV 起播兜底、接手复用和播放器池的同步创建路径还需继续迁移。
+- P0 已完成 8 项；`P0-04` 已接入 standby 预备内核、播放中内核切换、TV 预热、Phone 预热、Phone 首播 attach、Phone 恢复重建与相邻集/下一季预热。TV 起播兜底、接手复用和推荐页播放器池的同步创建路径还需继续迁移。
 - `./android/gradlew -p android test` 已通过。
 - `./android/gradlew -p android :app:lintRelease` 已通过。
 - `./android/gradlew -p android :app:assembleDebug` 已通过。
