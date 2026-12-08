@@ -17,6 +17,7 @@ API_JAR="$ROOT/android/content-api/build/libs/content-api.jar"
 PLUGIN_JAR="$ROOT/android/content-plugin-hongguo/build/libs/content-plugin-hongguo.jar"
 SIGN_JAR="$ROOT/android/hongguo-sign/build/libs/hongguo-sign.jar"
 CORE_JAR="$ROOT/android/core/build/libs/core.jar"
+PLUGIN_SIGNING_PROPERTIES="$PROOT/plugin-signing.properties"
 
 if [[ ! -f "$ANDROID_JAR" ]]; then
   echo "android.jar not found: $ANDROID_JAR" >&2
@@ -94,6 +95,36 @@ VERSION_CODE="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["
 PKG="$WORK/pkg"
 mkdir -p "$PKG"
 cp "$WORK/dex/classes.dex" "$PKG/classes.dex"
+SIGNING_KEY_B64="${HGTV_CONTENT_PLUGIN_PRIVATE_KEY:-}"
+if [[ -z "$SIGNING_KEY_B64" && -f "$PLUGIN_SIGNING_PROPERTIES" ]]; then
+  SIGNING_KEY_B64="$(python3 - "$PLUGIN_SIGNING_PROPERTIES" <<'PY'
+import pathlib
+import sys
+for line in pathlib.Path(sys.argv[1]).read_text().splitlines():
+    if line.startswith('privateKey='):
+        print(line.split('=', 1)[1].strip())
+        break
+PY
+)"
+fi
+if [[ -n "$SIGNING_KEY_B64" ]]; then
+  SIGNING_KEY_PEM="$WORK/content-plugin-signing.pem"
+  python3 - "$SIGNING_KEY_PEM" "$SIGNING_KEY_B64" <<'PY'
+import base64, pathlib, sys
+path = pathlib.Path(sys.argv[1])
+der = base64.b64decode(sys.argv[2])
+path.write_bytes(
+    b"-----BEGIN PRIVATE KEY-----\n" +
+    base64.encodebytes(der).replace(b"\n", b"") +
+    b"\n-----END PRIVATE KEY-----\n"
+)
+PY
+  openssl dgst -sha256 -sign "$SIGNING_KEY_PEM" \
+    -out "$PKG/plugin.sig" "$PKG/classes.dex"
+  rm -f "$SIGNING_KEY_PEM"
+else
+  echo "WARNING: HGTV_CONTENT_PLUGIN_PRIVATE_KEY / plugin-signing.properties 未配置，插件将按 untrusted 加载" >&2
+fi
 python3 - "$PKG/plugin.json" "$VERSION" "$VERSION_CODE" <<'PY'
 import json, sys
 path, version, code = sys.argv[1:4]
@@ -121,7 +152,11 @@ with open(path, "w", encoding="utf-8") as f:
 PY
 
 PACKAGE="$OUT/hongguo-$VERSION.hgtvc"
-(cd "$PKG" && zip -qr "$PACKAGE" plugin.json classes.dex)
+if [[ -f "$PKG/plugin.sig" ]]; then
+  (cd "$PKG" && zip -qr "$PACKAGE" plugin.json classes.dex plugin.sig)
+else
+  (cd "$PKG" && zip -qr "$PACKAGE" plugin.json classes.dex)
+fi
 
 # 构建黄果短剧线上插件包（不随包内置，仅进仓库输出目录）。
 bash "$ROOT/tools/huangguo-content-plugin/build.sh"

@@ -40,7 +40,13 @@ object PluginStore {
             require(manifestFile.isFile && manifestFile.length() <= MAX_MANIFEST_BYTES) {
                 "插件包缺少 plugin.json"
             }
-            val manifest = PluginManifest.parse(manifestFile.readText(Charsets.UTF_8))
+            val parsedManifest = PluginManifest.parse(manifestFile.readText(Charsets.UTF_8))
+            // plugin.json 是攻击者可控输入；trusted 只有通过内置公钥验签后才能生效。
+            val manifest = parsedManifest.copy(
+                trusted = ZipFile(packageFile).use { artifact ->
+                    PluginTrust.resolveTrusted(artifact, parsedManifest.trusted)
+                },
+            )
             require(File(temp, "classes.dex").isFile) { "插件包缺少 classes.dex" }
             require(SAFE_VERSION.matches(manifest.version)) { "插件 version 非法" }
             val target = File(File(root, manifest.id), manifest.version)

@@ -37,3 +37,4 @@ android/keystore.properties
 *.keystore
 *.p12
 *.pem
+/tools/content-plugins/plugin-signing.properties
