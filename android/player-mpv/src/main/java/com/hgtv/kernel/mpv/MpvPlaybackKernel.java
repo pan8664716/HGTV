@@ -570,7 +570,7 @@ public final class MpvPlaybackKernel implements PlayerKernel {
         // 只有 header 与当前一致时才入队原生 next；不一致时留给 END_FILE 手动切集。
         if (initialized && prepared && headersCompatible(currentSource, source)) {
             if (!source.uri().equals(nextAppliedUri)) {
-                appendNext(source.uri());
+                appendNext(source);
             }
         } else {
             pendingNextSource = source;
@@ -590,14 +590,16 @@ public final class MpvPlaybackKernel implements PlayerKernel {
         return currentHeaders.equals(nextHeaders);
     }
 
-    private void appendNext(String uri) {
+    private void appendNext(PlaybackSource source) {
+        String uri = source.uri();
         try {
             MPVLib.command(new String[]{"loadfile", uri, "append"});
             nextAppliedUri = uri;
             pendingNextSource = null;
         } catch (Throwable problem) {
-            pendingNextSource = null;
-            nextQueued = false;
+            // append 失败不能丢掉下一集：保留 pending source，END_FILE 后走手动 setSource。
+            pendingNextSource = source;
+            nextAppliedUri = null;
             android.util.Log.w("HGTV-MPV", "append next failed", problem);
         }
     }
@@ -1082,7 +1084,7 @@ public final class MpvPlaybackKernel implements PlayerKernel {
                 pendingSeekMs = 0L;
             }
             if (nextQueued && pendingNextSource != null) {
-                appendNext(pendingNextSource.uri());
+                appendNext(pendingNextSource);
             }
             reportMediaDiagnostics();
             if (listener != null) {
