@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.hgtv.star.tv
 
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import com.hgtv.star.player.api.C
 import com.hgtv.star.player.api.PlaybackPlayer
 
@@ -49,35 +51,52 @@ internal fun TvMainActivity.warmPlayer() {
     val epoch=playerBuildEpoch
     val mode=playerDecoderMode()
     val profile=resolveTvBufferProfile()
-    // 见 [playerBuildLock]：并发的第二条路只等一次，不会建出第二个播放器。
-    val built=synchronized(playerBuildLock) {
-        if(player!=null || playerDisposed || epoch!=playerBuildEpoch) null
-        else buildPlayer(mode,profile).let { built ->
+    val reserved=synchronized(playerBuildLock) {
+        if(player!=null || playerDisposed || epoch!=playerBuildEpoch || playerBuildPending) false
+        else {
+            playerBuildPending=true
+            true
+        }
+    }
+    if(!reserved) return
+
+    val builtLatch=CountDownLatch(1)
+    createPlayerAsync(mode, profile) { result ->
+        result.onSuccess { built ->
             val candidate=built.player
-            if(player==null && !playerDisposed && epoch==playerBuildEpoch &&
-                mode==playerDecoderMode() && built.kernel.id==effectiveEngineKernel(mode).id) {
-                player=candidate
-                builtPlayerDecoderMode=mode
-                builtPlayerKernel=built.kernel
-                builtPlayerBufferProfile=profile
-                candidate
-            } else {
+            val committed=synchronized(playerBuildLock) {
+                if(player==null && !playerDisposed && epoch==playerBuildEpoch &&
+                    mode==playerDecoderMode() && built.kernel.id==effectiveEngineKernel(mode).id) {
+                    player=candidate
+                    builtPlayerDecoderMode=mode
+                    builtPlayerKernel=built.kernel
+                    builtPlayerBufferProfile=profile
+                    true
+                } else {
+                    false
+                }
+            }
+            if(!committed) {
                 // 旧档位的构建可能刚在切档前跑完。PlaybackPlayer 只能在应用线程 release，
-                // 这里先交给主线程；绝不能把它装回 [player]，否则新设置也会继续用旧渲染器。
+                // 现在回调就在主线程，直接放掉，绝不能把它装回 [player]。
                 android.util.Log.w(
                     "HGTV",
                     "Discarding stale player build mode=$mode kernel=${built.kernel.id} epoch=$epoch"+
                         " currentMode=${playerDecoderMode()} currentKernel=${effectiveEngineKernel()}"+
                         " currentEpoch=$playerBuildEpoch",
                 )
-                main.post { runCatching { candidate.release() } }
-                null
+                runCatching { candidate.release() }
+            } else {
+                // 配置必须在主线程。这里本来就在主线程，直接执行即可。
+                runCatching { if(!playerDisposed) configurePlayer(candidate) }
             }
         }
-    } ?: return
-    // 配置必须在主线程（见 [configurePlayer]）。这里只是扔回主线程，不等结果：
-    // 起播回调本身在主线程，那边会再调一次（幂等），配置不会丢。
-    main.post { runCatching { if(!playerDisposed) configurePlayer(built) } }
+        synchronized(playerBuildLock) { playerBuildPending=false }
+        builtLatch.countDown()
+    }
+    // 调用方（player 车道 / 起播 work 线程）只等待“回调是否已经回到主线程”。
+    // 主线程不再等待 bundled 安装或内核工厂，页面继续维持 PREPARING。
+    builtLatch.await(8L, TimeUnit.SECONDS)
 }
 
 /**

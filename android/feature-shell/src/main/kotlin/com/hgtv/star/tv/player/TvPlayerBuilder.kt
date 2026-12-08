@@ -242,3 +242,59 @@ internal fun TvMainActivity.buildPlayer(
     PlaybackStartupTrace.point("player.built", "tv-${target.id}")
     return BuiltPlayer(player, target)
 }
+
+/**
+ * 异步创建 TV 播放器；回调固定在主线程。
+ *
+ * bundled 内核等待与 ClassLoader 工作在 [com.hgtv.star.player.host.KernelHost] 专用线程上，
+ * 真正的内核工厂创建回主线程，避免主线程等待 bundled 安装。
+ */
+internal fun TvMainActivity.createPlayerAsync(
+    mode: com.hgtv.star.core.VideoDecoderMode = playerDecoderMode(),
+    profile: TvBufferProfile = resolveTvBufferProfile(),
+    handleAudioFocus: Boolean = true,
+    forceExo: Boolean = false,
+    callback: (Result<BuiltPlayer>) -> Unit,
+) {
+    val selected = effectiveEngineKernel(mode, needsExo = forceExo)
+    val target = if (selected.id == PlayerKernel.EXO_ID && !PlayerKernels.isInstalled(this, PlayerKernel.EXO_ID)) {
+        PlayerKernel.SYSTEM
+    } else {
+        selected
+    }
+    val bufferProfile = PlayerKernels.bufferProfile(profile.name)
+    PlaybackEngine.createAsync(
+        this,
+        target.id,
+        mode,
+        bufferProfile,
+        audioFocus = handleAudioFocus,
+        wakeLock = true,
+    ) { result ->
+        result.fold(
+            onSuccess = { player ->
+                PlaybackStartupTrace.point("player.built", "tv-${target.id}")
+                callback(Result.success(BuiltPlayer(player, target)))
+            },
+            onFailure = { problem ->
+                KernelLog.error("Kernel ${target.id} failed to load, async fallback to system", problem)
+                PlaybackEngine.createAsync(
+                    this,
+                    PlayerKernel.SYSTEM_ID,
+                    mode,
+                    bufferProfile,
+                    audioFocus = handleAudioFocus,
+                    wakeLock = true,
+                ) { fallbackResult ->
+                    fallbackResult.fold(
+                        onSuccess = { player ->
+                            PlaybackStartupTrace.point("player.built", "tv-system")
+                            callback(Result.success(BuiltPlayer(player, PlayerKernel.SYSTEM)))
+                        },
+                        onFailure = { callback(Result.failure(it)) },
+                    )
+                }
+            },
+        )
+    }
+}

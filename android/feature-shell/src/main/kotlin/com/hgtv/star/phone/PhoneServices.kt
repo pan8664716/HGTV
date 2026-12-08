@@ -23,6 +23,7 @@ import kotlin.coroutines.resume
  * 本对象只保留手机端独有的播放器、解码器与网络日志接线。
  */
 object PhoneServices {
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     init {
         PhoneNetDebug.install()
@@ -154,6 +155,124 @@ object PhoneServices {
         return player
     }
 
+    /**
+     * 异步创建一台不接管进程主播放器的实例；回调固定在主线程。
+     *
+     * 相邻集预热和播放器池都应使用这条路径，避免推荐页滚动时在主线程等待
+     * bundled 内核安装 / DexClassLoader / MediaCodec 扫描。
+     */
+    fun newPlayerAsync(
+        context: Context,
+        decoder: com.hgtv.star.core.VideoDecoderMode? = null,
+        handleAudioFocus: Boolean = true,
+        callback: (Result<PlaybackPlayer>) -> Unit,
+    ) {
+        val selected = desiredKernel(context, decoder)
+        createPlayerWithFallbackAsync(
+            context = context,
+            kernelId = selected.id,
+            decoder = decoder,
+            handleAudioFocus = handleAudioFocus,
+            allowFallback = selected.id != PlayerKernel.SYSTEM_ID,
+        ) { result ->
+            result.onSuccess { player ->
+                runCatching { metrics.attach(player) }
+                PlaybackStartupTrace.point("player.built", "phone-${selected.id}")
+            }
+            callback(result)
+        }
+    }
+
+    /**
+     * 异步获取/创建正式播放页主播放器；回调固定在主线程。
+     *
+     * 如果进程里已有目标内核实例，直接复用；否则走 [newPlayerAsync] 并登记到 [exo]。
+     */
+    fun playerAsync(
+        context: Context,
+        decoder: com.hgtv.star.core.VideoDecoderMode? = null,
+        callback: (Result<PlaybackPlayer>) -> Unit,
+    ) {
+        val deliver: (Result<PlaybackPlayer>) -> Unit = { result ->
+            mainHandler.post { callback(result) }
+        }
+        val desired = desiredKernel(context, decoder)
+        val reusable = synchronized(this) { exo?.takeIf { kernelIdOf(it) == desired.id } }
+        if (reusable != null) {
+            deliver(Result.success(reusable))
+            return
+        }
+        val stale = synchronized(this) { exo }
+        if (stale != null) {
+            android.util.Log.i(
+                "HGTV-PHONE",
+                "kernel changed ${kernelIdOf(stale)} -> ${desired.id}; async rebuild player",
+            )
+            runCatching { stale.release() }
+            synchronized(this) { exo = null; metrics.reset() }
+        }
+        newPlayerAsync(context, decoder, handleAudioFocus = true) { result ->
+            result.onSuccess { player ->
+                synchronized(this) {
+                    if (exo == null && kernelIdOf(player) == desired.id) exo = player
+                }
+            }
+            deliver(result)
+        }
+    }
+
+    private fun createPlayerWithFallbackAsync(
+        context: Context,
+        kernelId: String,
+        decoder: com.hgtv.star.core.VideoDecoderMode?,
+        handleAudioFocus: Boolean,
+        allowFallback: Boolean,
+        callback: (Result<PlaybackPlayer>) -> Unit,
+    ) {
+        val mode = decoder ?: PhoneDecoder.mode
+        val bufferProfile = com.hgtv.star.shared.player.session.KernelSelectionPolicy
+            .resolveBufferTier(context)
+            .apiBufferProfile
+        PlaybackEngine.createAsync(
+            context,
+            kernelId,
+            mode,
+            bufferProfile = bufferProfile,
+            audioFocus = handleAudioFocus,
+        ) { result ->
+            result.fold(
+                onSuccess = { callback(Result.success(it)) },
+                onFailure = { problem ->
+                    if (!allowFallback) {
+                        callback(Result.failure(problem))
+                        return@createAsync
+                    }
+                    android.util.Log.e(
+                        "HGTV",
+                        "Kernel $kernelId unavailable, async fallback to system",
+                        problem,
+                    )
+                    PlaybackEngine.createAsync(
+                        context,
+                        PlayerKernel.SYSTEM_ID,
+                        mode,
+                        bufferProfile = bufferProfile,
+                        audioFocus = handleAudioFocus,
+                    ) { fallbackResult ->
+                        fallbackResult.onFailure { fallbackProblem ->
+                            android.util.Log.e(
+                                "HGTV",
+                                "System kernel fallback unavailable",
+                                fallbackProblem,
+                            )
+                        }
+                        callback(fallbackResult)
+                    }
+                },
+            )
+        }
+    }
+
     /** 设置页换了内核后调用：丢掉进程级实例，下一次起播按新设置重建。 */
     fun invalidateKernel() {
         synchronized(this) {
@@ -263,10 +382,15 @@ object PhoneServices {
                 shouldBuild=exo==null
             }
             if(shouldBuild) {
-                runCatching { player(app,decoder) }
-                    .onFailure { problem ->
-                        android.util.Log.w("HGTV-PHONE","播放器预热失败 ${problem.javaClass.simpleName}",problem)
+                playerAsync(app, decoder) { result ->
+                    result.onFailure { problem ->
+                        android.util.Log.w(
+                            "HGTV-PHONE",
+                            "播放器预热失败 ${problem.javaClass.simpleName}",
+                            problem,
+                        )
                     }
+                }
             }
         },delayMs.coerceAtLeast(0L))
     }
