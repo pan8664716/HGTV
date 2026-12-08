@@ -71,7 +71,30 @@ subprojects {
     afterEvaluate {
         tasks.matching { it.name == "check" }.configureEach {
             dependsOn(rootProject.tasks.named("checkDependencyDirection"))
+            dependsOn(rootProject.tasks.named("checkSourceHeaders"))
         }
+    }
+}
+
+/**
+ * AGENTS.md 要求所有 `.kt` / `.java` 源文件第一行是同一句 SPDX 声明。
+ * 这里扫描 `src/main` 与 `src/test`，防止动态插件或内核源码漏加。
+ */
+tasks.register("checkSourceHeaders") {
+    group = "verification"
+    description = "校验源文件第一行包含 GPL-3.0-only SPDX 声明"
+    doLast {
+        val expected = "// SPDX-License-Identifier: GPL-3.0-only"
+        val problems = rootDir.walkTopDown()
+            .filter { it.isFile && it.extension in setOf("kt", "java") }
+            .filter { "src${File.separator}main" in it.path || "src${File.separator}test" in it.path }
+            .filter { it.useLines { lines -> lines.firstOrNull() != expected } }
+            .map { it.relativeTo(rootDir).path }
+            .toList()
+        check(problems.isEmpty()) {
+            "缺少第一行 SPDX 声明：\n" + problems.joinToString("\n") { "  $it" }
+        }
+        println("SPDX 源文件头检查通过。")
     }
 }
 
