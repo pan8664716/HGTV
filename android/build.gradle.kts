@@ -23,12 +23,15 @@ plugins {
  */
 val moduleLayers = mapOf(
     "core" to 0,
-    "content-api" to 0,
+    "content-api" to -1,
     "player-api" to 0,
     "content-host" to 1,
     "player-host" to 1,
     "player-exo" to 1,
     "player-system" to 1,
+    "content-plugin-hongguo" to 1,
+    "content-plugin-huangguo" to 1,
+    "hongguo-sign" to 1,
     "shared" to 2,
     "feature-shell" to 3,
     "app" to 4,
@@ -40,7 +43,8 @@ tasks.register("checkDependencyDirection") {
     doLast {
         val problems = mutableListOf<String>()
         for ((module, layer) in moduleLayers) {
-            val gradleFile = file("android/$module/build.gradle.kts")
+            // rootProject 就是 `android/`，这里不能再拼一层 `android/`。
+            val gradleFile = file("$module/build.gradle.kts")
             if (!gradleFile.exists()) continue
             val text = gradleFile.readText()
             val regex = Regex("""project\(":([a-zA-Z0-9_-]+)"\)""")
@@ -59,6 +63,15 @@ tasks.register("checkDependencyDirection") {
             )
         }
         println("模块依赖方向检查通过：${moduleLayers.size} 个模块全部单向。")
+    }
+}
+
+// 让所有子项目的 `check` 都带上模块依赖方向护栏，避免只在手动执行时才发现越界依赖。
+subprojects {
+    afterEvaluate {
+        tasks.matching { it.name == "check" }.configureEach {
+            dependsOn(rootProject.tasks.named("checkDependencyDirection"))
+        }
     }
 }
 
