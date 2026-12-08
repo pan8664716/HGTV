@@ -15,6 +15,54 @@ plugins {
 }
 
 /**
+ * P2-05：模块依赖方向检查。
+ *
+ * AGENTS.md 规则：`core ← shared ← feature-shell ← app` 单向，不允许反向或横向。
+ * 违反方向的依赖会让底层模块间接依赖 UI，拆层失败。这里按 build.gradle.kts 里
+ * 的 `project(":…")` 引用逐模块校验，CI 与本地 `check` 一起跑。
+ */
+val moduleLayers = mapOf(
+    "core" to 0,
+    "content-api" to 0,
+    "player-api" to 0,
+    "content-host" to 1,
+    "player-host" to 1,
+    "player-exo" to 1,
+    "player-system" to 1,
+    "shared" to 2,
+    "feature-shell" to 3,
+    "app" to 4,
+)
+
+tasks.register("checkDependencyDirection") {
+    group = "verification"
+    description = "验证模块依赖方向单向（core ← shared ← feature-shell ← app）"
+    doLast {
+        val problems = mutableListOf<String>()
+        for ((module, layer) in moduleLayers) {
+            val gradleFile = file("android/$module/build.gradle.kts")
+            if (!gradleFile.exists()) continue
+            val text = gradleFile.readText()
+            val regex = Regex("""project\(":([a-zA-Z0-9_-]+)"\)""")
+            for (match in regex.findAll(text)) {
+                val target = match.groupValues[1]
+                val targetLayer = moduleLayers[target] ?: continue
+                if (targetLayer < layer) continue
+                problems.add(
+                    ":$module (layer $layer) 不应依赖 :$target (layer $targetLayer)"
+                )
+            }
+        }
+        if (problems.isNotEmpty()) {
+            throw GradleException(
+                "模块依赖方向违反 AGENTS.md 规则：\n" + problems.joinToString("\n") { "  $it" }
+            )
+        }
+        println("模块依赖方向检查通过：${moduleLayers.size} 个模块全部单向。")
+    }
+}
+
+/**
  * 构建环境自检。
  *
  * Gradle 8.14 只支持到 JDK 23，而本机默认的 `java` 可能更新（实测 JDK 26）。

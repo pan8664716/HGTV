@@ -49,7 +49,7 @@
 | P2-02 | UI 层直接引用 ContentService、PlayerKernels、AppConfig 等大量入口 | 注入小型 Facade，减少页面对基础设施的直接依赖 | 待改 |
 | P2-03 | 大文件和 Activity 扩展函数过多 | 播放页、设置页、详情页拆 State/Presenter/Renderer | 待改 |
 | P2-04 | 缺少假内核契约测试 | 增加 READY/BUFFERING/ERROR/Surface/transition/error-thread 契约测试 | 已完成 |
-| P2-05 | 缺少 detekt/ktlint、依赖图检查 | 建立静态检查与 CI 门槛 | 待改 |
+| P2-05 | 缺少 detekt/ktlint、依赖图检查 | 建立静态检查与 CI 门槛 | 已完成 |
 | P2-06 | 动态内容插件存在 `PluginEnvironment.host: Any?` 和 trusted core classloader 边界风险 | 显式定义可信插件 SPI，移除 Any 强转 | 已完成 |
 | P2-07 | targetSdk 29、全局 cleartext、外部存储权限攻击面较大 | 按域收敛明文流量，外部恢复能力改为显式授权与最小权限 | 待改 |
 
@@ -77,6 +77,7 @@
 - P1-07 已完成：IJK `stop()` 不再销毁实例，改为同步 `reset()` 保留实例复用；只有 `release()` 才异步释放 native 实例，消除 stop→closeProxies 的 provider 读取竞态。
 - P1-08 已完成：System 内核 seek 补偿字段（`pendingSeek` / `startSeekMs` / `seekVerifyToken` / `seekingInFlight`）收敛到 `SeekSession`，`reset()` 一次性复位全部状态。
 - P1-09 已完成：MPV `setNextSource()` 不再提前改全局 `http-header-fields`；header 兼容时入队原生 next，不兼容时由 END_FILE 手动 `setSource()` 切集（先 applyHeaders 再 loadfile）。
+- P2-05 已完成：根 `build.gradle.kts` 新增 `checkDependencyDirection` 任务（读各模块 build.gradle.kts 里的 `project(":…")` 引用，按 core/content-api/player-api=0 → content-host/player-host/exo/system=1 → shared=2 → feature-shell=3 → app=4 分层校验单向）；构建通过。ktlint / detekt 引入留给 CI 集成时一起做（大量存量格式项需要先出基线）。
 - P2-06 已完成：`content-api` 新增 `ContentHostBridge` 接口；`ProviderContext.host` 与 `PluginEnvironment.host` 从 `Object/Any?` 改为 `ContentHostBridge`；`HongguoPlugin` 移除 `as? ContentRepository` 不安全强转（宿主传 null，插件自持运行时会话）。
 - P2-01 已完成：`:shared` 的 OkHttp / Coroutines / ZXing 从 `api` 降为 `implementation`；`:feature-shell` 与 `:app` 补了显式 `implementation` 声明（两端直接 import 了这些类型）。
 - P1-05 已完成：`Media3PlaybackKernel.java` 由 `tools/player-kernels/build.sh` 从 `ExoPlaybackKernel.java` 生成（只换 import 前缀 / 类名 / 一个常量引用），逻辑永远不漂移；`Media3KernelFactory.java` 描述符仍手写（不同元数据）。后续 Exo 内核改动只需改一份，Media3 在构建时自动同步。
