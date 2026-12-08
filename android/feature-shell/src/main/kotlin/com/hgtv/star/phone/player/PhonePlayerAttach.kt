@@ -15,8 +15,43 @@ internal fun PhonePlayerActivity.attach(
     val d = detail
     val episodeIndex = index
     val session = playbackSessionState.sessionId
-    val exo = PhoneServices.player(this, playbackDecoderMode)
     val episodeId = d?.episodes?.getOrNull(index).orEmpty()
+    setBufferingLabel("正在准备播放内核…")
+    PhoneServices.playerAsync(this, playbackDecoderMode) { result ->
+        if (isFinishing || isDestroyed) {
+            return@playerAsync
+        }
+        if (playbackSessionState.sessionId != session || index != episodeIndex) {
+            if (remote === video) runCatching { video.close() }
+            return@playerAsync
+        }
+        val exo = result.getOrElse { problem ->
+            handleUnifiedPlaybackFailure(problem, com.hgtv.star.core.RecoveryLayer.PLAYER)
+            return@playerAsync
+        }
+        continueAttach(
+            video = video,
+            startAt = startAt,
+            rebindSurface = rebindSurface,
+            session = session,
+            detail = d,
+            episodeIndex = episodeIndex,
+            episodeId = episodeId,
+            exo = exo,
+        )
+    }
+}
+
+private fun PhonePlayerActivity.continueAttach(
+    video: RemoteVideo,
+    startAt: Long,
+    rebindSurface: Boolean,
+    session: Long,
+    detail: com.hgtv.star.core.Detail?,
+    episodeIndex: Int,
+    episodeId: String,
+    exo: com.hgtv.star.player.api.PlaybackPlayer,
+) {
     holdFirstFrameAspectRatio()
     exo.swapMediaItem(episodeId, video)
     // 新源已经替换整条播放列表：旧的“下一集已排队”标志不能跨到这一集，
@@ -31,8 +66,8 @@ internal fun PhonePlayerActivity.attach(
     exo.playWhenReady = true
     attachPlayerListener(exo)
     playerSeamlessFrameHold.bind(exo)
-    if (d != null) {
-        PhoneSession.publish(d, index, video, video.info.quality, PhoneSession.Owner.PLAYER)
+    if (detail != null) {
+        PhoneSession.publish(detail, index, video, video.info.quality, PhoneSession.Owner.PLAYER)
     }
 
     player = exo
