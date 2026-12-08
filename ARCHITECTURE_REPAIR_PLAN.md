@@ -1,0 +1,68 @@
+# 架构与播放修复计划
+
+## 目标
+
+1. 先修复会直接造成播放状态错乱、Surface 生命周期错乱、内核加载竞态、无缝换集失败的问题。
+2. 再把播放状态、恢复决策、内核切换收敛到单一控制面。
+3. 最后治理模块依赖、UI 规模与测试覆盖。
+
+执行规则：
+
+- 所有代码改动在 `dev` 分支进行。
+- 每个可独立验证的改动单独本地提交。
+- 调试不使用截图；使用日志、单测、假内核、ADB 输出和真机路径。
+- 修复不得以新增功能为理由引入回归；每一步先保持既有行为稳定。
+
+## P0：播放立即止血
+
+| 编号 | 问题 | 修复方向 | 状态 |
+| --- | --- | --- | --- |
+| P0-01 | `SessionPlaybackPlayer.prepareInternal()` 在内核真正 READY 前置位 `prepared` | `prepared` 只能由 `KernelState.READY` 置位，错误/停止/释放时复位 | 进行中 |
+| P0-02 | `SessionPlaybackPlayer.onError()` 后未完整复位源级状态 | 错误后复位 prepared、首帧、缓冲、视频尺寸等状态 | 进行中 |
+| P0-03 | 内核回调线程没有强制切主线程 | `PlaybackEngine.SessionBridge` 与 standby 桥接统一投递主线程 | 待改 |
+| P0-04 | `KernelHost.create()` 在主线程等待 bundled 内核安装 | 内核创建异步化，页面保持 PREPARING，避免主线程阻塞 | 待改 |
+| P0-05 | `DynamicKernelLoader.load()` 可能并发重复创建 ClassLoader | 查询、创建、校验、写入缓存整体原子化 | 进行中 |
+| P0-06 | MPV `clearSurface()` 在 attachedSurface 有效时不真正解绑 | override clear surface，强制 detach 并清空 attached | 进行中 |
+| P0-07 | MPV 下一集 8 秒超时后晚到的 FILE_LOADED 会丢失 transition | END 超时保留 next 元数据，晚到 FILE_LOADED 可补发 transition | 进行中 |
+| P0-08 | System 内核错误后 firstFrame/尺寸状态未复位 | 错误清理时统一复位渲染与首帧状态 | 进行中 |
+| P0-09 | `KernelSwitchCoordinator` 超时任务不取消 | 提交/失败时移除 timeout callback | 进行中 |
+
+## P1：播放控制面收敛
+
+| 编号 | 问题 | 修复方向 | 状态 |
+| --- | --- | --- | --- |
+| P1-01 | `SessionPlaybackPlayer` 承担会话、Surface、无缝切换、代理、音频策略等过多职责 | 拆成 KernelSession、SurfaceCoordinator、SeamlessCoordinator、ProxyLifecycle、AudioPolicy | 待改 |
+| P1-02 | UI 保存 generation、session、binding 等第二套播放状态 | UI 只订阅统一状态流，不自行过滤旧回调 | 待改 |
+| P1-03 | 无缝换集按 `kernelId` 硬编码 | 在 `PlayerKernelBehavior` 声明 Native / HostDual / None，宿主只按行为裁决 | 待改 |
+| P1-04 | `PlaybackFailurePolicy`、`PlaybackDegradation`、`UnifiedPlaybackRecovery`、`KernelFallback`、UI 恢复重复 | 统一为唯一恢复策略；TV/Phone 只执行 `RecoveryAction` | 待改 |
+| P1-05 | Exo 与 Media3 主体代码几乎复制 | 抽取共享内核组件，或只保留一个宿主内置引擎 | 待改 |
+| P1-06 | `Player` API 过度模仿 Exo，Tracks/Timeline/Events 语义不完整 | 重新定义窄接口，移除合成 Tracks 和恒真 Events | 待改 |
+| P1-07 | IJK `stop()` 实际销毁实例，且 stop 后 proxy 释放存在竞态 | 明确 stop/reset/release 行为；内核停止完成后再关闭 provider | 待改 |
+| P1-08 | System seek 补偿逻辑散落多个字段 | 建立 SeekSession：目标、token、完成回调、失败重试 | 待改 |
+| P1-09 | MPV `setNextSource()` 全局修改 HTTP header | MPV header 改为 per-load 或放弃 MPV 原生 next | 待改 |
+
+## P2：架构与工程治理
+
+| 编号 | 问题 | 修复方向 | 状态 |
+| --- | --- | --- | --- |
+| P2-01 | `:shared` 大量 `api` 泄漏 OkHttp/Coroutines/ZXing/Media 等实现 | 依赖改为 `implementation`，UI 依赖接口 | 待改 |
+| P2-02 | UI 层直接引用 ContentService、PlayerKernels、AppConfig 等大量入口 | 注入小型 Facade，减少页面对基础设施的直接依赖 | 待改 |
+| P2-03 | 大文件和 Activity 扩展函数过多 | 播放页、设置页、详情页拆 State/Presenter/Renderer | 待改 |
+| P2-04 | 缺少假内核契约测试 | 增加 READY/BUFFERING/ERROR/Surface/transition/error-thread 契约测试 | 待改 |
+| P2-05 | 缺少 detekt/ktlint、依赖图检查 | 建立静态检查与 CI 门槛 | 待改 |
+| P2-06 | 动态内容插件存在 `PluginEnvironment.host: Any?` 和 trusted core classloader 边界风险 | 显式定义可信插件 SPI，移除 Any 强转 | 待改 |
+| P2-07 | targetSdk 29、全局 cleartext、外部存储权限攻击面较大 | 按域收敛明文流量，外部恢复能力改为显式授权与最小权限 | 待改 |
+
+## 第一阶段验收
+
+1. `./android/gradlew -p android test` 通过。
+2. `./android/gradlew -p android :app:lintRelease` 通过。
+3. `./android/gradlew -p android :app:assembleDebug` 通过。
+4. 假内核或单测覆盖：
+   - prepare 失败不置位 prepared；
+   - READY 后 prepared 为 true；
+   - ERROR 后 prepared/首帧复位；
+   - 动态内核 loader 并发只创建一个 ClassLoader；
+   - MPV END 超时后晚到 FILE_LOADED 能派发 transition；
+   - Surface clear 语义真实生效。
+5. 真机回归：起播、暂停恢复、拖动、自动连播、手动换集、后台返回、内核切换、MPV/IJK/System/Exo。
