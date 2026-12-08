@@ -2,6 +2,7 @@
 package com.hgtv.star.tv
 
 import com.hgtv.star.shared.ui.UiText
+import com.hgtv.star.shared.content.uiContent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.*
@@ -57,7 +58,7 @@ fun TvMainActivity.showSourcesPicker(anchor: TvButton) {
         showHint("还没有可用的内容来源")
         return
     }
-    val active = com.hgtv.star.shared.content.ContentService.activeSourceId()
+    val active = uiContent.activeSourceId()
     val labels = sources.map {
         "${it.name}${if (it.id == active) "  ·  当前" else ""}"
     }

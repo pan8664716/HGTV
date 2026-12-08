@@ -2,6 +2,7 @@
 package com.hgtv.star.phone.page
 
 import com.hgtv.star.shared.ui.UiText
+import com.hgtv.star.shared.content.uiContent
 import android.content.Context
 import android.graphics.Color
 import android.view.Gravity
@@ -604,8 +605,8 @@ class PhoneMinePage(
     )
 
     private fun accountSource(): Boolean = runCatching {
-        com.hgtv.star.shared.content.ContentService.supports(
-            com.hgtv.star.shared.content.ContentService.activeSourceId(),
+        uiContent.supports(
+            uiContent.activeSourceId(),
             PlatformCapabilities.ACCOUNT,
         )
     }.getOrDefault(false)
@@ -647,7 +648,7 @@ class PhoneMinePage(
     private val tabsLocal = listOf("历史", "收藏", "稍后看")
     /** 账号栏由插件声明；宿主只认 kind，不写死“点赞 / 预约”两栏。 */
     private val tabsAccount: List<String> = runCatching {
-        com.hgtv.star.shared.content.ContentService.accountTabs().mapNotNull { tab ->
+        uiContent.accountTabs().mapNotNull { tab ->
             when (tab.kind) {
                 com.hgtv.star.content.api.AccountTabDescriptor.LIKES -> "点赞"
                 com.hgtv.star.content.api.AccountTabDescriptor.RESERVES -> "预约"
@@ -776,7 +777,7 @@ class PhoneMinePage(
     }
 
     private fun buildPluginShortcutRow(): View? {
-        val sourceId = com.hgtv.star.shared.content.ContentService.activeSourceId()
+        val sourceId = uiContent.activeSourceId()
         val pages = com.hgtv.star.shared.content.ContentService.mountedPages(
             sourceId = sourceId,
             forTv = false,
@@ -979,7 +980,7 @@ class PhoneMinePage(
 
     private fun performBatchDelete(selected: List<Series>) {
         val accountSeries = selected.filter {
-            com.hgtv.star.shared.content.ContentService.supports(
+            uiContent.supports(
                 it.platformId,
                 PlatformCapabilities.ACCOUNT,
             )
@@ -1101,7 +1102,7 @@ class PhoneMinePage(
             "历史" -> com.hgtv.star.shared.account.AccountMerge.history(
                 library.history(),
                 cached?.history.orEmpty(),
-                com.hgtv.star.shared.content.ContentService.activeSourceId(),
+                uiContent.activeSourceId(),
             )
                 .filterNot { library.historyDeleted(it.series) }
                 .filter { row -> historyFilter?.let { want -> historyFinished(row) == want } ?: true }
@@ -1116,10 +1117,10 @@ class PhoneMinePage(
             "收藏" -> com.hgtv.star.shared.account.AccountMerge.favorites(
                 runCatching { library.favorites() }.getOrDefault(emptyList()),
                 cached?.favorites.orEmpty(),
-                com.hgtv.star.shared.content.ContentService.activeSourceId(),
+                uiContent.activeSourceId(),
             )
             "稍后看" -> runCatching { library.later() }.getOrDefault(emptyList()).filter {
-                it.platformId == com.hgtv.star.shared.content.ContentService.activeSourceId()
+                it.platformId == uiContent.activeSourceId()
             }
             "点赞" -> cached?.likes?.map { it.series }.orEmpty()
             else -> cached?.reserves

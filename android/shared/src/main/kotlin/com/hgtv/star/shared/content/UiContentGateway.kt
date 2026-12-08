@@ -2,6 +2,7 @@
 package com.hgtv.star.shared.content
 
 import com.hgtv.star.content.api.PlatformCapabilities
+import com.hgtv.star.content.api.PlatformSettingsProvider
 
 /**
  * P2-02：UI 页对内容基础设施的最小门面。
@@ -22,6 +23,24 @@ interface UiContentGateway {
 
     /** 当前来源模式（SINGLE / ALL）。 */
     fun mode(): SourceMode
+
+    /** 当前来源是否需要引导（= 没有任何来源）。 */
+    fun needsOnboarding(): Boolean
+
+    /** 分类页 tab 列表。 */
+    fun catalogTabs(sourceId: String = activeSourceId()): List<CatalogTabInfo>
+
+    /** 榜单 tab 列表。 */
+    fun rankTabs(sourceId: String = activeSourceId()): List<RankTab>
+
+    /** 账号页 tab 列表。 */
+    fun accountTabs(sourceId: String = activeSourceId()): List<AccountTabInfo>
+
+    /** 注册平台设置变更监听。 */
+    fun observePlatformSettings(
+        sourceId: String = activeSourceId(),
+        observer: PlatformSettingsProvider.Observer?,
+    )
 }
 
 /** 默认实现：全部委托给 [ContentService]，行为与直接调用一致。 */
@@ -32,6 +51,22 @@ object DefaultUiContentGateway : UiContentGateway {
         ContentService.supports(platformId, capability)
 
     override fun mode(): SourceMode = ContentService.mode()
+
+    override fun needsOnboarding(): Boolean = ContentService.needsOnboarding()
+
+    override fun catalogTabs(sourceId: String): List<CatalogTabInfo> =
+        ContentService.catalogTabs(sourceId)
+
+    override fun rankTabs(sourceId: String): List<RankTab> =
+        ContentService.rankTabs(sourceId)
+
+    override fun accountTabs(sourceId: String): List<AccountTabInfo> =
+        ContentService.accountTabs(sourceId)
+
+    override fun observePlatformSettings(
+        sourceId: String,
+        observer: PlatformSettingsProvider.Observer?,
+    ) = ContentService.observePlatformSettings(sourceId, observer)
 }
 
 /** UI 页统一入口；测试替换 [DefaultUiContentGateway] 即可。 */

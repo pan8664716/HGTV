@@ -2,6 +2,7 @@
 package com.hgtv.star.tv
 
 import com.hgtv.star.shared.ui.UiText
+import com.hgtv.star.shared.content.uiContent
 import android.app.Activity
 import android.graphics.Typeface
 import android.view.*
@@ -24,8 +25,8 @@ import com.hgtv.star.shared.ui.SoftDrawable
 
 fun TvMainActivity.profileHead(row: LinearLayout) {
     val credentials=if(
-        com.hgtv.star.shared.content.ContentService.supports(
-            com.hgtv.star.shared.content.ContentService.activeSourceId(),
+        uiContent.supports(
+            uiContent.activeSourceId(),
             com.hgtv.star.content.api.PlatformCapabilities.ACCOUNT,
         )
     ) {
@@ -167,13 +168,13 @@ fun TvMainActivity.accountItems(key: String): List<Series> {
         "favorites" -> com.hgtv.star.shared.account.AccountMerge.favorites(
             library.favorites(),
             data?.favorites.orEmpty(),
-            com.hgtv.star.shared.content.ContentService.activeSourceId(),
+            uiContent.activeSourceId(),
         )
         // 登录后本机缓存已按远端整表覆盖，再按「已看完 / 未看完」筛一次。
         "history" -> com.hgtv.star.shared.account.AccountMerge.history(
             library.history(),
             data?.history.orEmpty(),
-            com.hgtv.star.shared.content.ContentService.activeSourceId(),
+            uiContent.activeSourceId(),
         )
             .filterNot { library.historyDeleted(it.series) }
             .filter { row -> accountHistoryFilter?.let { want -> historyFinished(row)==want } ?: true }

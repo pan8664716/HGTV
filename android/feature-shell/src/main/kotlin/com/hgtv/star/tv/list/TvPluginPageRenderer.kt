@@ -2,6 +2,7 @@
 package com.hgtv.star.tv.list
 
 import android.content.Intent
+import com.hgtv.star.shared.content.uiContent
 import android.graphics.Typeface
 import android.net.Uri
 import android.text.TextUtils
@@ -66,7 +67,7 @@ internal fun TvMainActivity.openPluginPage(
     title: String = "",
     params: Map<String, String> = emptyMap(),
 ) {
-    val sourceId = platformId.ifBlank { ContentService.activeSourceId() }
+    val sourceId = platformId.ifBlank { uiContent.activeSourceId() }
     invalidatePage()
     releaseCatalogViews()
     screen = "plugin_page"
@@ -403,7 +404,7 @@ internal fun TvMainActivity.mountDetailPluginExtensions(
     }
     bottom.addView(host, lp(-1, -2))
     val targetSeriesId = series.id
-    val targetPlatform = series.platformId.ifBlank { ContentService.activeSourceId() }
+    val targetPlatform = series.platformId.ifBlank { uiContent.activeSourceId() }
     appScope.launch {
         val blocks = withContext(Dispatchers.IO) {
             ContentService.detailExtensions(targetPlatform, targetSeriesId)
@@ -448,7 +449,7 @@ internal fun TvMainActivity.mountDetailPluginExtensions(
 
 /** 「我的」页签里的插件挂载界面入口行：无挂载页时完全不占布局。 */
 internal fun TvMainActivity.renderProfilePluginShortcuts(container: LinearLayout) {
-    val sourceId = ContentService.activeSourceId()
+    val sourceId = uiContent.activeSourceId()
     val pages = ContentService.mountedPages(sourceId = sourceId, forTv = true)
     if (pages.isEmpty()) return
     val shortcutRow = row().apply {

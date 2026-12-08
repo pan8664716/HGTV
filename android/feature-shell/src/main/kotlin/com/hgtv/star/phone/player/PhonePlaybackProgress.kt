@@ -2,6 +2,7 @@
 package com.hgtv.star.phone
 
 import com.hgtv.star.player.api.MediaItem
+import com.hgtv.star.shared.content.uiContent
 import com.hgtv.star.core.PlaybackCache
 import com.hgtv.star.core.throwIfV5
 import kotlinx.coroutines.Dispatchers
@@ -142,7 +143,7 @@ internal fun PhonePlayerActivity.maybePrefetchNext(position: Long) {
         scope.launch(Dispatchers.IO) {
             runCatching {
                 com.hgtv.star.shared.content.ContentService.prefetchModels(
-                    sourceId = com.hgtv.star.shared.content.ContentService.activeSourceId(),
+                    sourceId = uiContent.activeSourceId(),
                     episodeIds = d.episodes.drop(nextIndex).take(12),
                     playbackExtras = mapOf(
                         "contentType" to d.playback.contentType.toString(),

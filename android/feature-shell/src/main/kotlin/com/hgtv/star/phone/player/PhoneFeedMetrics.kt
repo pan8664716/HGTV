@@ -2,6 +2,7 @@
 package com.hgtv.star.phone
 
 import com.hgtv.star.core.DetailCache
+import com.hgtv.star.shared.content.uiContent
 import com.hgtv.star.core.PlaybackProfile
 import com.hgtv.star.core.throwIfV5
 import kotlinx.coroutines.Dispatchers
@@ -74,7 +75,7 @@ internal fun PhoneFeedView.scheduleRecommendBatchModels(anchor: Int) {
                 runCatching {
                     com.hgtv.star.shared.content.ContentService.prefetchDetails(
                         candidates.firstOrNull()?.platformId
-                            ?: com.hgtv.star.shared.content.ContentService.activeSourceId(),
+                            ?: uiContent.activeSourceId(),
                         missingDetails,
                     )
                 }
@@ -101,7 +102,7 @@ internal fun PhoneFeedView.scheduleRecommendBatchModels(anchor: Int) {
                     runCatching {
                         com.hgtv.star.shared.content.ContentService.prefetchModels(
                             sourceId = candidates.firstOrNull()?.platformId
-                                ?: com.hgtv.star.shared.content.ContentService.activeSourceId(),
+                                ?: uiContent.activeSourceId(),
                             episodeIds = ids.distinct(),
                             playbackExtras = mapOf(
                                 "contentType" to playback.contentType.toString(),

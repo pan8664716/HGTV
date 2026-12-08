@@ -2,6 +2,7 @@
 package com.hgtv.star.phone
 
 import com.hgtv.star.shared.ui.UiText
+import com.hgtv.star.shared.content.uiContent
 import android.os.Bundle
 import android.text.Editable
 import android.text.InputType
@@ -91,7 +92,7 @@ class PhoneSearchActivity : PhoneActivity() {
         SearchController(
             library = PhoneServices.library(this),
             scope = scope,
-            sourceProvider = { ContentService.activeSourceId() },
+            sourceProvider = { uiContent.activeSourceId() },
         )
     }
     private var page = 1

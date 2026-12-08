@@ -460,7 +460,7 @@ fun TvMainActivity.showCatalog(
             addView(boardScroll,FrameLayout.LayoutParams(-1,-1))
         }
         val boardChips=mutableListOf<View>()
-        ContentService.rankTabs().forEach { board ->
+        uiContent.rankTabs().forEach { board ->
             val chip=ToggleChip(this,board.label,rankTab.id==board.id) { switchRankTab(board) }
             boardButtons[board.id]=chip
             boardChips+=chip
@@ -517,7 +517,7 @@ fun TvMainActivity.showCatalog(
             val genreGroup=row()
             val buttons=categoryFilterButtons.getOrPut(CategorySelection.TYPE_GENRE) { mutableMapOf() }
             buttons.clear()
-            ContentService.catalogTabs(activeSourceId).forEach { tabItem ->
+            uiContent.catalogTabs(activeSourceId).forEach { tabItem ->
                 val tabGenre=tabItem.catalogId.ifBlank { null }
                 val chip=ToggleChip(this,tabItem.label,categorySelection.genre==tabGenre,ButtonSize.NORMAL) {
                     selectCategoryFilter(CategorySelection.TYPE_GENRE,tabGenre)

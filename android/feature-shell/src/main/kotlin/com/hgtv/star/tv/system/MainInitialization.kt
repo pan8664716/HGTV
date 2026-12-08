@@ -2,6 +2,7 @@
 package com.hgtv.star.tv
 
 import com.hgtv.star.shell.BuildConfig
+import com.hgtv.star.shared.content.uiContent
 import android.os.Bundle
 import com.hgtv.star.shared.architecture.network
 import com.hgtv.star.shared.compat.attachedToWindow
@@ -231,8 +232,8 @@ internal fun TvMainActivity.initializeMainAfterFirstFrameImpl(state: Bundle?) {
     val pluginListener = com.hgtv.star.content.api.ContentPluginRegistry.Listener {
         main.post {
             if (isDestroyed || !mainInitialized || !library.isLoaded) return@post
-            val sourceId = com.hgtv.star.shared.content.ContentService.activeSourceId()
-            val sourceMode = com.hgtv.star.shared.content.ContentService.mode()
+            val sourceId = uiContent.activeSourceId()
+            val sourceMode = uiContent.mode()
             val sourceChanged = builtSourceId.isNotBlank() &&
                 (sourceId != builtSourceId || sourceMode != builtSourceMode)
             val missingLoadedNow = tab == TAB_HOME &&

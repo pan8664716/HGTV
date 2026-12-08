@@ -2,6 +2,7 @@
 package com.hgtv.star.tv.list
 
 import android.view.Gravity
+import com.hgtv.star.shared.content.uiContent
 import android.view.KeyEvent
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -148,11 +149,11 @@ fun TvMainActivity.requestNextPage(userInitiated: Boolean) {
                 requestTab==TAB_SEARCH && scope==null -> com.hgtv.star.shared.content.ContentService.searchPage(
                     query = requestQuery,
                     page = next,
-                    sourceId = com.hgtv.star.shared.content.ContentService.activeSourceId(),
+                    sourceId = uiContent.activeSourceId(),
                     searchSource = if(requestSource==com.hgtv.star.core.SearchSource.WEB) "web" else "app",
                 )
                 requestTab==TAB_CATEGORY && scope==null -> com.hgtv.star.shared.content.ContentService.catalog(
-                    sourceId = com.hgtv.star.shared.content.ContentService.activeSourceId(),
+                    sourceId = uiContent.activeSourceId(),
                     catalogId = category.genre.orEmpty(),
                     filters = category.toCatalogFilters(),
                     page = next,

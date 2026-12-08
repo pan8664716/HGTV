@@ -2,6 +2,7 @@
 package com.hgtv.star.tv
 
 import com.hgtv.star.shared.ui.UiText
+import com.hgtv.star.shared.content.uiContent
 import com.hgtv.star.tv.list.attachBackToTop
 import com.hgtv.star.tv.list.HomeScreen
 import com.hgtv.star.tv.list.recycleGridRow
@@ -101,8 +102,8 @@ fun TvMainActivity.loadLibrary() {
             // applyAccount() 已经把注册放到后台；首屏不再等待网络。推荐流自己的
             // ensureRegistered 会在真正需要接口数据时兜底，不把网络波动变成启动门禁。
             startupInitializing=false
-            builtSourceId = com.hgtv.star.shared.content.ContentService.activeSourceId()
-            builtSourceMode = com.hgtv.star.shared.content.ContentService.mode()
+            builtSourceId = uiContent.activeSourceId()
+            builtSourceMode = uiContent.mode()
             val contentStarted=StartupTrace.now()
             if(startRecommend) openRecommend() else showCatalog(load=true)
             StartupTrace.done(

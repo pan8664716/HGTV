@@ -2,6 +2,7 @@
 package com.hgtv.star.phone
 
 import android.content.Context
+import com.hgtv.star.shared.content.uiContent
 import com.hgtv.star.content.api.PlatformCapabilities
 import com.hgtv.star.core.AccountData
 import com.hgtv.star.core.BackupProgress
@@ -27,25 +28,25 @@ object PhoneAccountSync {
         added: Boolean,
         onNeedSignIn: () -> Unit = {},
     ) {
-        if (!ContentService.supports(series.platformId, PlatformCapabilities.ACCOUNT)) return
+        if (!uiContent.supports(series.platformId, PlatformCapabilities.ACCOUNT)) return
         AppRuntime.accountController(context).favorite(series, added, onNeedSignIn)
     }
 
     fun favoritesDeleted(context: Context, series: List<Series>) {
         val supported = series.filter {
-            ContentService.supports(it.platformId, PlatformCapabilities.ACCOUNT)
+            uiContent.supports(it.platformId, PlatformCapabilities.ACCOUNT)
         }
         if (supported.isEmpty()) return
         AppRuntime.accountController(context).favoritesDeleted(supported)
     }
 
     fun progress(context: Context, progress: BackupProgress, episodeCount: Int = 0) {
-        if (!ContentService.supports(progress.series.platformId, PlatformCapabilities.ACCOUNT)) return
+        if (!uiContent.supports(progress.series.platformId, PlatformCapabilities.ACCOUNT)) return
         AppRuntime.accountController(context).progress(progress, episodeCount)
     }
 
     fun historyDeleted(context: Context, series: Series) {
-        if (!ContentService.supports(series.platformId, PlatformCapabilities.ACCOUNT)) return
+        if (!uiContent.supports(series.platformId, PlatformCapabilities.ACCOUNT)) return
         AppRuntime.accountController(context).historyDeleted(series)
     }
 

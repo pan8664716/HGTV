@@ -2,6 +2,7 @@
 package com.hgtv.star.tv
 
 import android.app.Activity
+import com.hgtv.star.shared.content.uiContent
 import android.view.*
 import android.widget.*
 import com.hgtv.star.core.*
@@ -86,7 +87,7 @@ private val accountTabLabels = mapOf(
     "reserves" to "预约",
 )
 val ACCOUNT_TABS: List<Pair<String, String>> = runCatching {
-    com.hgtv.star.shared.content.ContentService.accountTabs().mapNotNull { tab ->
+    uiContent.accountTabs().mapNotNull { tab ->
         val key = when (tab.kind) {
             com.hgtv.star.content.api.AccountTabDescriptor.HISTORY -> "history"
             com.hgtv.star.content.api.AccountTabDescriptor.FAVORITES -> "favorites"

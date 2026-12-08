@@ -2,6 +2,7 @@
 package com.hgtv.star.tv
 
 import com.hgtv.star.shared.ui.UiText
+import com.hgtv.star.shared.content.uiContent
 import android.app.Activity
 import android.view.*
 import android.widget.*
@@ -26,8 +27,8 @@ fun TvMainActivity.switchTab(next: Int) {
     val firstVisit=tabVisited.add(next)
     // 首次进入分类页：回到当前平台第一个一级入口；有缓存时直接铺出小分类。
     if(firstVisit && next==TAB_CATEGORY) {
-        val sourceId=com.hgtv.star.shared.content.ContentService.activeSourceId()
-        val firstTab=com.hgtv.star.shared.content.ContentService.catalogTabs(sourceId).firstOrNull()
+        val sourceId=uiContent.activeSourceId()
+        val firstTab=uiContent.catalogTabs(sourceId).firstOrNull()
         categorySelection=CategorySelection.initialFor(sourceId, firstTab?.catalogId)
         categoryPanel=CategoryPanelCache.load(categorySelection.genre, sourceId)
     }
@@ -253,7 +254,7 @@ fun TvMainActivity.selectCategoryFilter(type: String,id: String?) {
         categorySelection.with(type,target)
     }
     // 换体裁：同步读取当前平台该大类的小分类缓存，命中时页面不会先闪成空。
-    val sourceId=com.hgtv.star.shared.content.ContentService.activeSourceId()
+    val sourceId=uiContent.activeSourceId()
     if(type==CategorySelection.TYPE_GENRE && oldGenre!=categorySelection.genre) {
         categoryPanel=CategoryPanelCache.load(categorySelection.genre, sourceId)
     }
@@ -475,8 +476,8 @@ fun TvMainActivity.restoreChipFocus(prefix: String) {
  * 名字全部来自接口返回的面板，客户端不再维护中文名。
  */
 fun TvMainActivity.categoryDescription(): String {
-    val sourceId=com.hgtv.star.shared.content.ContentService.activeSourceId()
-    val tabs=com.hgtv.star.shared.content.ContentService.catalogTabs(sourceId)
+    val sourceId=uiContent.activeSourceId()
+    val tabs=uiContent.catalogTabs(sourceId)
     val panel=categoryPanel
     val parts=mutableListOf<String>()
     val activeGenre=categorySelection.genre.orEmpty()
@@ -572,19 +573,19 @@ fun TvMainActivity.localItems(): List<Series> = when(collection) {
     "favorites" -> com.hgtv.star.shared.account.AccountMerge.favorites(
         library.favorites(),
         accountData?.favorites.orEmpty(),
-        com.hgtv.star.shared.content.ContentService.activeSourceId(),
+        uiContent.activeSourceId(),
     )
     // 完成度筛选与「我的 → 历史」共用（见 [accountHistoryFilter]）：两处看到的是同一档。
     "history" -> com.hgtv.star.shared.account.AccountMerge.history(
         library.history(),
         accountData?.history.orEmpty(),
-        com.hgtv.star.shared.content.ContentService.activeSourceId(),
+        uiContent.activeSourceId(),
     )
         .filterNot { library.historyDeleted(it.series) }
         .filter { row -> accountHistoryFilter?.let { want -> historyFinished(row)==want } ?: true }
         .map(::mergedHistoryCard)
     "later" -> library.later().filter {
-        it.platformId == com.hgtv.star.shared.content.ContentService.activeSourceId()
+        it.platformId == uiContent.activeSourceId()
     }
     else -> library.history().map { it.series }
 }

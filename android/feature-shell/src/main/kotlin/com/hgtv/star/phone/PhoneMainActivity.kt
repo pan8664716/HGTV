@@ -2,6 +2,7 @@
 package com.hgtv.star.phone
 
 import com.hgtv.star.shared.ui.UiText
+import com.hgtv.star.shared.content.uiContent
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.os.Build
@@ -136,8 +137,8 @@ class PhoneMainActivity : PhoneActivity() {
             android.content.res.Configuration.ORIENTATION_LANDSCAPE
         builtTheme = PhoneStyle.theme.ordinal
         builtUiScale = PhoneUiScale.value
-        builtSourceId = com.hgtv.star.shared.content.ContentService.activeSourceId()
-        builtSourceMode = com.hgtv.star.shared.content.ContentService.mode()
+        builtSourceId = uiContent.activeSourceId()
+        builtSourceMode = uiContent.mode()
         builtSwipeMode = currentSwipeMode()
         builtCardStyle = com.hgtv.star.shell.ShellConfigStore.get(this).cardSpec()
         phoneEdgeToEdge()
@@ -387,7 +388,7 @@ class PhoneMainActivity : PhoneActivity() {
             override fun onPlatformsChanged() {
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
                     if (isDestroyed || isFinishing) return@post
-                    val sourceId = ContentService.activeSourceId()
+                    val sourceId = uiContent.activeSourceId()
                     if (sourceId.isBlank() || sourceId == builtSourceId) return@post
                     refreshMainTabs()
                     if (current == 0) {
@@ -416,7 +417,7 @@ class PhoneMainActivity : PhoneActivity() {
      * 「我的」固定保留：手机端设置页只从这里进，隐藏后就再也改不回来。
      */
     private fun supportedMainTabs(): List<Int> {
-        val source = ContentService.source(ContentService.activeSourceId())
+        val source = ContentService.source(uiContent.activeSourceId())
         fun supports(cap: String) = source?.supports(cap) == true
         val available = mapOf(
             "recommend" to (supports(PlatformCapabilities.RECOMMEND) || supports(PlatformCapabilities.HOME)),
@@ -698,8 +699,8 @@ class PhoneMainActivity : PhoneActivity() {
             recreate()
             return
         }
-        val sourceId = com.hgtv.star.shared.content.ContentService.activeSourceId()
-        val sourceMode = com.hgtv.star.shared.content.ContentService.mode()
+        val sourceId = uiContent.activeSourceId()
+        val sourceMode = uiContent.mode()
         if (sourceId != builtSourceId || sourceMode != builtSourceMode) {
             // 切换内容平台时严禁保留旧平台页面快照，避免新平台复用旧平台分类/榜单/推荐缓存。
             finishMainTabSwipe()

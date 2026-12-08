@@ -2,6 +2,7 @@
 package com.hgtv.star.phone
 
 import android.os.SystemClock
+import com.hgtv.star.shared.content.uiContent
 import android.view.View
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -164,7 +165,7 @@ internal fun PhoneFeedView.playIndexImpl(
             ) {
                 playIndexForSettings(index, startAt, clearDanmakuOnSwitch = false)
             } else {
-                if (com.hgtv.star.shared.content.ContentService.needsOnboarding()) {
+                if (uiContent.needsOnboarding()) {
                     // 无插件空态：提示导入内容平台（设置 → 内容平台）。
                     feedHint.text = "尚未导入内容平台：请在「设置 → 内容平台」下载或导入插件"
                     feedHint.isClickable = false

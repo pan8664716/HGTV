@@ -2,6 +2,7 @@
 package com.hgtv.star.tv
 
 import com.hgtv.star.shell.BuildConfig
+import com.hgtv.star.shared.content.uiContent
 import com.hgtv.star.shared.ui.UiText
 import android.app.Activity
 import android.graphics.Typeface
@@ -875,7 +876,7 @@ fun TvMainActivity.reserveSeries(series: Series, button: TvButton, current: Bool
     // 退出重进这一页还在。未登录时只写本机、不发那条注定失败的写请求。
     library.setReserved(series,target); paint(target)
     applyAccountReserve(series,target)
-    val genericReserve = com.hgtv.star.shared.content.ContentService.supports(
+    val genericReserve = uiContent.supports(
         series.platformId,
         com.hgtv.star.content.api.PlatformCapabilities.RESERVATION,
     )

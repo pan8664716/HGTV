@@ -2,6 +2,7 @@
 package com.hgtv.star.tv
 
 import com.hgtv.star.shell.BuildConfig
+import com.hgtv.star.shared.content.uiContent
 import com.hgtv.star.shared.ui.UiText
 import android.app.Activity
 import android.content.Context
@@ -46,8 +47,8 @@ fun TvMainActivity.loadDanmaku(
     episodeId: String,
     seriesId: String,
     platformId: String = detail?.series?.platformId?.ifBlank {
-        com.hgtv.star.shared.content.ContentService.activeSourceId()
-    } ?: com.hgtv.star.shared.content.ContentService.activeSourceId(),
+        uiContent.activeSourceId()
+    } ?: uiContent.activeSourceId(),
     clearOnSwitch: Boolean = false,
 ) {
     // 加载内核在 `:shared`（`DanmakuLoader`）：手机播放页与手机信息流用的是同一份，

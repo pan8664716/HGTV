@@ -2,6 +2,7 @@
 package com.hgtv.star.phone
 
 import android.content.Context
+import com.hgtv.star.shared.content.uiContent
 import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
@@ -113,8 +114,8 @@ class PhonePluginPageActivity : PhoneActivity() {
 
     private fun readArgs(source: Intent) {
         platformId = source.getStringExtra(EXTRA_PLATFORM_ID)
-            ?.ifBlank { ContentService.activeSourceId() }
-            ?: ContentService.activeSourceId()
+            ?.ifBlank { uiContent.activeSourceId() }
+            ?: uiContent.activeSourceId()
         pageId = source.getStringExtra(EXTRA_PAGE_ID).orEmpty()
         initialTitle = source.getStringExtra(EXTRA_TITLE).orEmpty()
         val extraBundle = source.getBundleExtra(EXTRA_PARAMS)

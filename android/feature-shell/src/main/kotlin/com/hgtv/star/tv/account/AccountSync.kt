@@ -2,6 +2,7 @@
 package com.hgtv.star.tv
 
 import com.hgtv.star.shared.ui.UiText
+import com.hgtv.star.shared.content.uiContent
 import android.app.Activity
 import android.view.*
 import android.widget.*
@@ -39,7 +40,7 @@ fun TvMainActivity.refreshLocalHistoryViews() {
 }
 
 fun TvMainActivity.syncFavorite(series: Series,added: Boolean) {
-    if (!ContentService.supports(series.platformId, PlatformCapabilities.ACCOUNT)) return
+    if (!uiContent.supports(series.platformId, PlatformCapabilities.ACCOUNT)) return
     accountController.favorite(
         series = series,
         added = added,
@@ -52,13 +53,13 @@ fun TvMainActivity.syncFavorite(series: Series,added: Boolean) {
 }
 /** 上传一条观看进度；[episodeCount] 只用于云端「全 N 集」的展示。 */
 fun TvMainActivity.syncProgress(progress: WatchProgress,episodeCount: Int=0) {
-    if (!ContentService.supports(progress.series.platformId, PlatformCapabilities.ACCOUNT)) return
+    if (!uiContent.supports(progress.series.platformId, PlatformCapabilities.ACCOUNT)) return
     accountController.progress(progress,episodeCount)
     refreshAccountListIfVisible()
 }
 /** 删除云端观看历史（`read_history/update` 软删）。 */
 fun TvMainActivity.syncHistoryDelete(series: Series) {
-    if (!ContentService.supports(series.platformId, PlatformCapabilities.ACCOUNT)) return
+    if (!uiContent.supports(series.platformId, PlatformCapabilities.ACCOUNT)) return
     accountController.historyDeleted(series)
     refreshAccountListIfVisible()
 }

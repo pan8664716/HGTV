@@ -2,6 +2,7 @@
 package com.hgtv.star.phone.page
 
 import android.content.Context
+import com.hgtv.star.shared.content.uiContent
 import android.view.Gravity
 import android.view.View
 import android.widget.HorizontalScrollView
@@ -88,8 +89,8 @@ class PhoneCategoryPage(
     }
     private val feed = PhonePosterFeed(context)
     private val swipeHost = PhoneTabSwipeHost(context)
-    private val sourceId = ContentService.activeSourceId()
-    private val tabs: List<CatalogTabInfo> = ContentService.catalogTabs(sourceId)
+    private val sourceId = uiContent.activeSourceId()
+    private val tabs: List<CatalogTabInfo> = uiContent.catalogTabs(sourceId)
     override var canSwipeToMainTab: ((Int) -> Boolean)? = null
     override var onSwipeToMainTab: ((Int) -> Unit)? = null
     private var scope = newScope()
@@ -179,7 +180,7 @@ class PhoneCategoryPage(
                     ended = true,
                     heatBy = emptyMap(),
                     emptyVisible = true,
-                    emptyText = if (ContentService.needsOnboarding()) {
+                    emptyText = if (uiContent.needsOnboarding()) {
                         "尚未安装内容平台，请前往「我的 → 设置 → 内容平台管理」安装或添加源"
                     } else {
                         "当前内容来源暂不支持分类"
@@ -246,7 +247,7 @@ class PhoneCategoryPage(
                             CategoryPanelCache.load(snapshot.genre, sourceId)
                         } else null
                         if (needPanel && loadedPanel == null &&
-                            ContentService.supports(sourceId, PlatformCapabilities.FILTERS)
+                            uiContent.supports(sourceId, PlatformCapabilities.FILTERS)
                         ) {
                             loadedPanel = runCatching {
                                 ContentService.filters(sourceId, snapshot.genre.orEmpty())
@@ -392,7 +393,7 @@ class PhoneCategoryPage(
      * 优先调用插件分类接口；未声明分类能力的插件退回首页剧架兜底。
      */
     private fun catalogPage(snapshot: CategorySelection, page: Int): CatalogPage =
-        if (ContentService.supports(sourceId, PlatformCapabilities.CATALOG)) {
+        if (uiContent.supports(sourceId, PlatformCapabilities.CATALOG)) {
             ContentService.catalog(
                 sourceId = sourceId,
                 catalogId = snapshot.genre.orEmpty(),

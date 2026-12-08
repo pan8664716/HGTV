@@ -2,6 +2,7 @@
 package com.hgtv.star.phone
 
 import android.app.Activity
+import com.hgtv.star.shared.content.uiContent
 import android.content.Context
 import android.graphics.Color
 import android.os.SystemClock
@@ -308,7 +309,7 @@ class PhoneFeedView(
      * 旧快照与游标不能继续铺到首屏，换前缀后自然失效。
      */
     private fun cacheKey(): String {
-        val platform = com.hgtv.star.shared.content.ContentService.activeSourceId()
+        val platform = uiContent.activeSourceId()
             .ifBlank { "none" }
         return "official-v2-" + platform + "-" + (tabId ?: genre).orEmpty().ifEmpty { "all" }
     }
@@ -335,7 +336,7 @@ class PhoneFeedView(
     private fun newRecommendStore()=com.hgtv.star.shared.feed.RecommendStore(
         // 单源 / 聚合统一走网关数据源；红果与插件在这里没有区别。
         repository=com.hgtv.star.shared.feed.ContentRecommendDataSource(
-            com.hgtv.star.shared.content.ContentService.activeSourceId(),
+            uiContent.activeSourceId(),
         ),
         library=PhoneServices.library(context),
         policy=com.hgtv.star.shared.feed.RecommendFeedPolicy.standard(

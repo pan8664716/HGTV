@@ -2,6 +2,7 @@
 package com.hgtv.star.tv
 
 import com.hgtv.star.shared.debug.StartupTrace
+import com.hgtv.star.shared.content.uiContent
 import com.hgtv.star.tv.list.showCatalog
 
 /**
@@ -22,22 +23,22 @@ internal fun TvMainActivity.resumeAfterSuper(resumeStarted: Long) {
         StartupTrace.done("main.onResume",resumeStarted, "deferred=true")
         return
     }
-    val sourceId = com.hgtv.star.shared.content.ContentService.activeSourceId()
-    val sourceMode = com.hgtv.star.shared.content.ContentService.mode()
+    val sourceId = uiContent.activeSourceId()
+    val sourceMode = uiContent.mode()
     if (builtSourceId.isBlank()) {
         builtSourceId = sourceId
         builtSourceMode = sourceMode
     } else if (sourceId != builtSourceId || sourceMode != builtSourceMode) {
         resetForSourceSwitch(sourceId, sourceMode)
         if (screen == "catalog" || screen == "recommend") {
-            if (tab == TAB_RANK && !com.hgtv.star.shared.content.ContentService.supports(
+            if (tab == TAB_RANK && !uiContent.supports(
                     sourceId,
                     com.hgtv.star.content.api.PlatformCapabilities.RANK,
                 )
             ) {
                 tab = TAB_HOME
             }
-            if (tab == TAB_PROFILE && !com.hgtv.star.shared.content.ContentService.supports(
+            if (tab == TAB_PROFILE && !uiContent.supports(
                     sourceId,
                     com.hgtv.star.content.api.PlatformCapabilities.ACCOUNT,
                 )
@@ -140,15 +141,15 @@ internal fun TvMainActivity.resumeAfterSuper(resumeStarted: Long) {
 
 /** 切换内容平台时清空上一平台的内存页面与缓存引用，防止跨平台串缓存。 */
 internal fun TvMainActivity.isHomeLoaded(): Boolean {
-    val active = com.hgtv.star.shared.content.ContentService.activeSourceId()
+    val active = uiContent.activeSourceId()
     val singleHongguo = active == com.hgtv.star.core.Series.PLATFORM_HONGGUO &&
-        com.hgtv.star.shared.content.ContentService.mode() == com.hgtv.star.shared.content.SourceMode.SINGLE
+        uiContent.mode() == com.hgtv.star.shared.content.SourceMode.SINGLE
     return if (singleHongguo) homeFeed.isNotEmpty() else genericHomeShelves.isNotEmpty()
 }
 
 internal fun TvMainActivity.resetForSourceSwitch(
-    sourceId: String = com.hgtv.star.shared.content.ContentService.activeSourceId(),
-    sourceMode: com.hgtv.star.shared.content.SourceMode = com.hgtv.star.shared.content.ContentService.mode(),
+    sourceId: String = uiContent.activeSourceId(),
+    sourceMode: com.hgtv.star.shared.content.SourceMode = uiContent.mode(),
 ) {
     builtSourceId = sourceId
     builtSourceMode = sourceMode
@@ -163,7 +164,7 @@ internal fun TvMainActivity.resetForSourceSwitch(
     categoryStates.clear()
     rankStates.clear()
     categoryPanel = null
-    val firstCategory = com.hgtv.star.shared.content.ContentService.catalogTabs(sourceId).firstOrNull()
+    val firstCategory = uiContent.catalogTabs(sourceId).firstOrNull()
     categorySelection = com.hgtv.star.core.CategorySelection.initialFor(sourceId, firstCategory?.catalogId)
     rankTab = com.hgtv.star.shared.content.defaultRankTab()
     detailMemo.clear()

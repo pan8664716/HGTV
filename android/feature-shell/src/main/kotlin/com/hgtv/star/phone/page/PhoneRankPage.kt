@@ -2,6 +2,7 @@
 package com.hgtv.star.phone.page
 
 import android.content.Context
+import com.hgtv.star.shared.content.uiContent
 import android.widget.LinearLayout
 import com.hgtv.star.core.AppConfig
 import com.hgtv.star.core.CatalogPage
@@ -52,7 +53,7 @@ class PhoneRankPage(
         putAll(initialState?.feeds.orEmpty())
     }
 
-    private val boards: List<RankTab> = ContentService.rankTabs()
+    private val boards: List<RankTab> = uiContent.rankTabs()
     private val rankStore: RankStore by lazy {
         val lib = PhoneServices.library(context)
         RankStore(
@@ -125,7 +126,7 @@ class PhoneRankPage(
                     ended = true,
                     heatBy = emptyMap(),
                     emptyVisible = true,
-                    emptyText = if (ContentService.needsOnboarding()) {
+                    emptyText = if (uiContent.needsOnboarding()) {
                         "尚未安装内容平台，请前往「我的 → 设置 → 内容平台管理」安装或添加源"
                     } else {
                         "当前内容来源暂不支持榜单"

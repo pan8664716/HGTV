@@ -2,6 +2,7 @@
 package com.hgtv.star.tv
 
 import com.hgtv.star.shell.BuildConfig
+import com.hgtv.star.shared.content.uiContent
 import com.hgtv.star.core.lruPut
 import com.hgtv.star.core.libraryKey
 import com.hgtv.star.core.DetailCache
@@ -78,7 +79,7 @@ fun TvMainActivity.prefetchRecommendBatchModels() {
                 // 批量详情只做后台加速；失败时下面的单条详情仍是兼容兜底。
                 runCatching {
                     com.hgtv.star.shared.content.ContentService.prefetchDetails(
-                        candidates.firstOrNull()?.platformId ?: com.hgtv.star.shared.content.ContentService.activeSourceId(),
+                        candidates.firstOrNull()?.platformId ?: uiContent.activeSourceId(),
                         missingDetails,
                     )
                 }
@@ -105,7 +106,7 @@ fun TvMainActivity.prefetchRecommendBatchModels() {
             models.forEach { (playback,ids) ->
                 if(ids.isNotEmpty()) com.hgtv.star.shared.content.ContentService.prefetchModels(
                     sourceId = candidates.firstOrNull()?.platformId
-                        ?: com.hgtv.star.shared.content.ContentService.activeSourceId(),
+                        ?: uiContent.activeSourceId(),
                     episodeIds = ids.distinct(),
                     playbackExtras = mapOf(
                         "contentType" to playback.contentType.toString(),

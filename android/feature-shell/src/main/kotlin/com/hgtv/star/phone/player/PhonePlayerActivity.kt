@@ -2,6 +2,7 @@
 package com.hgtv.star.phone
 
 import android.content.Intent
+import com.hgtv.star.shared.content.uiContent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Color
@@ -555,7 +556,7 @@ open class PhonePlayerActivity : PhoneActivity() {
     internal val playerSourceId: String
         get() = intent.getStringExtra(EXTRA_PLATFORM_ID)
             .orEmpty()
-            .ifBlank { com.hgtv.star.shared.content.ContentService.activeSourceId() }
+            .ifBlank { uiContent.activeSourceId() }
     internal val playerSeriesId: String
         get() = intent.getStringExtra(EXTRA_SERIES_ID).orEmpty()
     internal val playbackSource by lazy {

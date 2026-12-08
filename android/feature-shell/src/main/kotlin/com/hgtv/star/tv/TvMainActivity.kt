@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.hgtv.star.tv
 import com.hgtv.star.shared.ui.UiText
+import com.hgtv.star.shared.content.uiContent
 import com.hgtv.star.shared.debug.DebugLog
 
 import android.app.Activity
@@ -75,7 +76,7 @@ class TvMainActivity: Activity() {
         com.hgtv.star.shared.feature.search.SearchController(
             library = AppRuntime.library(this),
             scope = appScope,
-            sourceProvider = { com.hgtv.star.shared.content.ContentService.activeSourceId() },
+            sourceProvider = { uiContent.activeSourceId() },
         )
     }
     val lanSyncController by lazy {

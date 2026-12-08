@@ -2,6 +2,7 @@
 package com.hgtv.star.phone
 
 import com.hgtv.star.shared.ui.UiText
+import com.hgtv.star.shared.content.uiContent
 import android.content.Intent
 import android.content.Context
 import android.content.res.Configuration
@@ -298,19 +299,19 @@ class PhoneSettingsActivity : PhoneActivity() {
             val after = com.hgtv.star.shared.player.PlayerKernels.updateCount(this)
             if (after != kernelUpdatesBefore) renderSettings()
         }
-        val activeSource = ContentService.activeSourceId()
+        val activeSource = uiContent.activeSourceId()
         if (observedPlatformSourceId.isNotBlank() && observedPlatformSourceId != activeSource) {
-            ContentService.observePlatformSettings(observedPlatformSourceId, null)
+            uiContent.observePlatformSettings(observedPlatformSourceId, null)
         }
         observedPlatformSourceId = activeSource
         if (activeSource.isNotBlank()) {
-            ContentService.observePlatformSettings(activeSource, platformSettingsObserver)
+            uiContent.observePlatformSettings(activeSource, platformSettingsObserver)
         }
     }
 
     override fun onPause() {
         if (observedPlatformSourceId.isNotBlank()) {
-            ContentService.observePlatformSettings(observedPlatformSourceId, null)
+            uiContent.observePlatformSettings(observedPlatformSourceId, null)
         }
         super.onPause()
     }
@@ -548,7 +549,7 @@ class PhoneSettingsActivity : PhoneActivity() {
 
     override fun onDestroy() {
         if (observedPlatformSourceId.isNotBlank()) {
-            ContentService.observePlatformSettings(observedPlatformSourceId, null)
+            uiContent.observePlatformSettings(observedPlatformSourceId, null)
             observedPlatformSourceId = ""
         }
         updateCollector?.cancel()

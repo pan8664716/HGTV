@@ -2,6 +2,7 @@
 package com.hgtv.star.phone.page
 
 import android.content.Context
+import com.hgtv.star.shared.content.uiContent
 import android.view.View
 import android.view.ViewGroup
 import android.view.MotionEvent
@@ -201,7 +202,7 @@ class PhoneRecommendPage(
         if (genres.isEmpty()) {
             addView(
                 android.widget.TextView(context).apply {
-                    text = if (ContentService.needsOnboarding()) {
+                    text = if (uiContent.needsOnboarding()) {
                         "尚未安装内容平台\n请前往「我的 → 设置 → 内容平台管理」安装或添加源"
                     } else {
                         "当前内容来源暂不支持推荐流"

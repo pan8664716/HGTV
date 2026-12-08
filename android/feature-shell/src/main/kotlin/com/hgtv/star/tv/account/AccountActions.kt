@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.hgtv.star.tv
 import com.hgtv.star.shared.debug.DebugLog
+import com.hgtv.star.shared.content.uiContent
 
 import android.app.Activity
 import android.view.*
@@ -125,8 +126,8 @@ fun TvMainActivity.loadAccount(
     force: Boolean=false,
     columns: Set<String> = AccountSnapshot.KEYS,
 ) {
-    val sourceSupportsAccount=com.hgtv.star.shared.content.ContentService.supports(
-        com.hgtv.star.shared.content.ContentService.activeSourceId(),
+    val sourceSupportsAccount=uiContent.supports(
+        uiContent.activeSourceId(),
         com.hgtv.star.content.api.PlatformCapabilities.ACCOUNT,
     )
     if(accountLoading && !force && accountLoadingColumns==columns) return

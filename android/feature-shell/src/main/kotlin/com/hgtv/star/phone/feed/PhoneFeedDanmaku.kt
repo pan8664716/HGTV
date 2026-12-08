@@ -2,6 +2,7 @@
 package com.hgtv.star.phone
 
 import android.view.View
+import com.hgtv.star.shared.content.uiContent
 import com.hgtv.star.player.api.Player
 import com.hgtv.star.core.DanmakuMode
 import com.hgtv.star.phone.ui.dp
@@ -58,7 +59,7 @@ internal fun PhoneFeedView.loadDanmakuImpl(
     index: Int,
     episodeId: String,
     seriesId: String,
-    platformId: String = com.hgtv.star.shared.content.ContentService.activeSourceId(),
+    platformId: String = uiContent.activeSourceId(),
     clearOnSwitch: Boolean = false,
 ) {
     // 主动换剧立刻停住旧弹幕：load 是异步的，等它落地时缓冲期旧弹幕还在走。

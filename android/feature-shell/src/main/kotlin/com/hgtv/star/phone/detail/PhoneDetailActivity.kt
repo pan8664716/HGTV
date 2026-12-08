@@ -2,6 +2,7 @@
 package com.hgtv.star.phone
 
 import com.hgtv.star.shared.ui.UiText
+import com.hgtv.star.shared.content.uiContent
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
@@ -107,7 +108,7 @@ class PhoneDetailActivity : PhoneActivity() {
     private val platformId: String
         get() = intent.getStringExtra(EXTRA_PLATFORM_ID)
             .orEmpty()
-            .ifBlank { com.hgtv.star.shared.content.ContentService.activeSourceId() }
+            .ifBlank { uiContent.activeSourceId() }
 
     internal var library: Library? = null
     internal var detail: Detail? = null

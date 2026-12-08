@@ -2,6 +2,7 @@
 package com.hgtv.star.tv
 
 import android.app.Activity
+import com.hgtv.star.shared.content.uiContent
 import android.view.*
 import android.widget.*
 import com.hgtv.star.core.*
@@ -77,7 +78,7 @@ fun TvMainActivity.renderHome(body: LinearLayout,focusNav: Boolean,focusType: Bo
         loadAccount(columns=setOf("历史","收藏"))
     }
     val shelves=homeShelves()
-    if(com.hgtv.star.shared.content.ContentService.needsOnboarding()) {
+    if(uiContent.needsOnboarding()) {
         // 无插件空态：剧架区域显示一条导入引导（设置 → 内容平台 可下载 / 导入）。
         body.addView(
             LoginForm.note(this,"尚未导入内容平台：请进入「设置 → 内容平台」从插件目录下载，或导入本地 .hgtvc 文件。")
@@ -87,7 +88,7 @@ fun TvMainActivity.renderHome(body: LinearLayout,focusNav: Boolean,focusType: Bo
         return
     }
     val canRequestFocus=!focusNav && !loading && !homeFocusRequested
-    if (com.hgtv.star.shared.content.ContentService.activeSourceId() != com.hgtv.star.core.Series.PLATFORM_HONGGUO &&
+    if (uiContent.activeSourceId() != com.hgtv.star.core.Series.PLATFORM_HONGGUO &&
         genericHomeShelves.isEmpty() && contentHomeFailures.isNotEmpty()
     ) {
         val errorLine=contentHomeFailures.joinToString("；") { "${it.sourceName}: ${it.message}" }
@@ -178,7 +179,7 @@ fun TvMainActivity.historyRows(): List<HomeScreen.Entry> {
     return com.hgtv.star.shared.account.AccountMerge.history(
         library.history(),
         accountData?.history.orEmpty(),
-        com.hgtv.star.shared.content.ContentService.activeSourceId(),
+        uiContent.activeSourceId(),
     )
         .filterNot { library.historyDeleted(it.series) }
         .take(SHELF_SIZE)
@@ -205,7 +206,7 @@ fun TvMainActivity.favoriteRows(local: List<Series>): List<HomeScreen.Entry> {
     return com.hgtv.star.shared.account.AccountMerge.favorites(
         local,
         account,
-        com.hgtv.star.shared.content.ContentService.activeSourceId(),
+        uiContent.activeSourceId(),
     )
         .take(10)
         .map { series ->
@@ -215,7 +216,7 @@ fun TvMainActivity.favoriteRows(local: List<Series>): List<HomeScreen.Entry> {
 }
 fun TvMainActivity.homeShelves(): List<HomeScreen.Shelf> {
     val favorites=library.favorites()
-    val activeSourceId=com.hgtv.star.shared.content.ContentService.activeSourceId()
+    val activeSourceId=uiContent.activeSourceId()
     val later=library.later().filter { it.platformId == activeSourceId }
     // 栏目的顺序与名字只有一个来源（[HomeLayout.columns]，有单元测试钉住）；
     // 这里只负责按 key 往每一栏里填内容，某一栏没有内容就返回 null（界面不渲染空架子）。

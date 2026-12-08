@@ -2,6 +2,7 @@
 package com.hgtv.star.tv
 
 import com.hgtv.star.shared.ui.UiText
+import com.hgtv.star.shared.content.uiContent
 import android.app.Activity
 import android.graphics.Typeface
 import android.view.*
@@ -868,7 +869,7 @@ fun TvMainActivity.settings(parent: LinearLayout) {
     val content=panel(recommendPage)
     heading(content,"内容管理与来源","恢复隐藏的剧集、换搜索接口、选集分页与翻页")
     val activeSourceName=com.hgtv.star.shared.content.ContentService
-        .source(com.hgtv.star.shared.content.ContentService.activeSourceId())?.name ?: "红果"
+        .source(uiContent.activeSourceId())?.name ?: "红果"
     val activePlatformName=com.hgtv.star.shared.content.ContentPlatforms.platforms()
         .firstOrNull {
             it.id == com.hgtv.star.shared.content.ContentPlatforms.activePlatformId()
@@ -1219,7 +1220,7 @@ fun TvMainActivity.settings(parent: LinearLayout) {
 
     renderMountedPanels(systemPage, 3, PlatformSettingGroup.PAGE_SYSTEM, columns = 3)
 
-    val observedSourceId = com.hgtv.star.shared.content.ContentService.activeSourceId()
+    val observedSourceId = uiContent.activeSourceId()
     val settingsObserver = PlatformSettingsProvider.Observer {
         main.post {
             if (isDestroyed || !parent.isAttachedToWindow) return@post
@@ -1233,11 +1234,11 @@ fun TvMainActivity.settings(parent: LinearLayout) {
             }
         }
     }
-    com.hgtv.star.shared.content.ContentService.observePlatformSettings(observedSourceId, settingsObserver)
+    uiContent.observePlatformSettings(observedSourceId, settingsObserver)
     parent.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
         override fun onViewAttachedToWindow(v: View) = Unit
         override fun onViewDetachedFromWindow(v: View) {
-            com.hgtv.star.shared.content.ContentService.observePlatformSettings(observedSourceId, null)
+            uiContent.observePlatformSettings(observedSourceId, null)
             v.removeOnAttachStateChangeListener(this)
         }
     })

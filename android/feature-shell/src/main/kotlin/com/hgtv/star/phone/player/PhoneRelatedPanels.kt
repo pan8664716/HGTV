@@ -2,6 +2,7 @@
 package com.hgtv.star.phone
 
 import com.hgtv.star.shared.ui.UiText
+import com.hgtv.star.shared.content.uiContent
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -223,7 +224,7 @@ internal fun PhonePlayerActivity.showAuthorWorks(d: Detail) {
         scope.launch {
             val works = withContext(Dispatchers.IO) {
                 runCatching {
-                    if (com.hgtv.star.shared.content.ContentService.supports(
+                    if (uiContent.supports(
                             series.platformId,
                             com.hgtv.star.content.api.PlatformCapabilities.AUTHOR,
                         )

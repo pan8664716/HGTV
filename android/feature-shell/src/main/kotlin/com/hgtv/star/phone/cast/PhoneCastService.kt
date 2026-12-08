@@ -2,6 +2,7 @@
 package com.hgtv.star.phone.cast
 
 import android.app.Notification
+import com.hgtv.star.shared.content.uiContent
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -192,7 +193,7 @@ class PhoneCastService : Service() {
         val resolver = CastStreamResolver { request ->
             DeviceRegistration.ensureBound(library)
             val info = com.hgtv.star.shared.content.ContentService.stream(
-                sourceId = com.hgtv.star.shared.content.ContentService.activeSourceId(),
+                sourceId = uiContent.activeSourceId(),
                 mediaId = request.videoId,
                 episodeId = request.videoId,
                 maxQuality = request.maxQuality,

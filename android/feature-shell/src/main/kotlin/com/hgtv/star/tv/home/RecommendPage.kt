@@ -2,6 +2,7 @@
 package com.hgtv.star.tv
 
 import android.graphics.Color
+import com.hgtv.star.shared.content.uiContent
 import android.graphics.drawable.GradientDrawable
 import android.graphics.Typeface
 import android.view.Gravity
@@ -112,7 +113,7 @@ internal const val RECOMMEND_MAX_RESTARTS=com.hgtv.star.shared.feed.RecommendFee
  * **按平台分**：红果 / 黄果各存各的快照，避免黄果源失败时铺红果缓存看起来像通了。
  */
 internal fun recommendCacheNamespace(): String =
-    "official-v2-" + com.hgtv.star.shared.content.ContentService.activeSourceId()
+    "official-v2-" + uiContent.activeSourceId()
         .ifBlank { com.hgtv.star.core.Series.PLATFORM_HONGGUO }
 internal val RECOMMEND_CACHE_NAMESPACE: String get() = recommendCacheNamespace()
 
@@ -123,7 +124,7 @@ fun TvMainActivity.recommendStore(): com.hgtv.star.shared.feed.RecommendStore =
     recommendStoreRef ?: com.hgtv.star.shared.feed.RecommendStore(
         // 单源 / 聚合统一走网关数据源。
         repository = com.hgtv.star.shared.feed.ContentRecommendDataSource(
-            com.hgtv.star.shared.content.ContentService.activeSourceId(),
+            uiContent.activeSourceId(),
         ),
         library = library,
         // 官方推荐流过滤单集内容后的独立快照命名空间：旧快照与游标不再复用。
