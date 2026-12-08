@@ -72,6 +72,7 @@ public final class MpvPlaybackKernel implements PlayerKernel {
     private String nextAppliedUri;
     private boolean currentEnded;
     private boolean awaitingLoad;
+    private boolean waitingForStartFile;
     private int loadGeneration;
     private long fileLoadedAt;
     private Surface attachedSurface;
@@ -292,6 +293,7 @@ public final class MpvPlaybackKernel implements PlayerKernel {
         initialized = false;
         attachedSurface = null;
         awaitingLoad = false;
+        waitingForStartFile = false;
         prepared = false;
         bufferingForCache = false;
         endWatchdogToken++;
@@ -471,6 +473,7 @@ public final class MpvPlaybackKernel implements PlayerKernel {
         stopped = false;
         prepared = false;
         awaitingLoad = true;
+        waitingForStartFile = true;
         loadGeneration++;
         videoOutputBound = false;
         firstFrameDispatched = false;
@@ -492,6 +495,7 @@ public final class MpvPlaybackKernel implements PlayerKernel {
 
     private void loadSource(PlaybackSource source) {
         awaitingLoad = true;
+        waitingForStartFile = true;
         videoOutputBound = false;
         final int generation = ++loadGeneration;
         try {
@@ -515,12 +519,14 @@ public final class MpvPlaybackKernel implements PlayerKernel {
             }, 12_000L);
         } catch (Throwable problem) {
             awaitingLoad = false;
+            waitingForStartFile = false;
             fail(KernelErrorCode.PLAYER_IO_UNSPECIFIED, "MPV 打开片源失败", problem);
         }
     }
 
     private void loadUri(String uri) {
         awaitingLoad = true;
+        waitingForStartFile = true;
         videoOutputBound = false;
         final int generation = ++loadGeneration;
         try {
@@ -546,6 +552,7 @@ public final class MpvPlaybackKernel implements PlayerKernel {
             }, 12_000L);
         } catch (Throwable problem) {
             awaitingLoad = false;
+            waitingForStartFile = false;
             fail(KernelErrorCode.PLAYER_IO_UNSPECIFIED, "MPV 打开片源失败", problem);
         }
     }
@@ -692,6 +699,7 @@ public final class MpvPlaybackKernel implements PlayerKernel {
         currentEnded = false;
         bufferingForCache = false;
         awaitingLoad = false;
+        waitingForStartFile = false;
         loadGeneration++;
         firstFrameGeneration++;
         firstFramePolling = false;
@@ -733,6 +741,7 @@ public final class MpvPlaybackKernel implements PlayerKernel {
         currentEnded = false;
         bufferingForCache = false;
         awaitingLoad = false;
+        waitingForStartFile = false;
         loadGeneration++;
         firstFrameGeneration++;
         firstFramePolling = false;
@@ -1022,6 +1031,7 @@ public final class MpvPlaybackKernel implements PlayerKernel {
         if (event == MPVLib.MPV_EVENT_FILE_LOADED) {
             endWatchdogToken++;
             awaitingLoad = false;
+            waitingForStartFile = false;
             bufferingForCache = false;
             loadGeneration++;
             fileLoadedAt = SystemClock.elapsedRealtime();
@@ -1095,9 +1105,23 @@ public final class MpvPlaybackKernel implements PlayerKernel {
             startEndWatch();
             startFirstFramePoll();
             startFrameProbe();
+        } else if (event == MPVLib.MPV_EVENT_START_FILE) {
+            if (awaitingLoad) {
+                waitingForStartFile = false;
+            }
         } else if (event == MPVLib.MPV_EVENT_END_FILE) {
-            if (awaitingLoad || (fileLoadedAt > 0L
-                    && SystemClock.elapsedRealtime() - fileLoadedAt < 1_000L)) {
+            if (awaitingLoad) {
+                // START_FILE 之前只可能是 stop/replace 对旧文件的收尾；
+                // START_FILE 之后但 FILE_LOADED 之前才是当前 loadfile 真失败。
+                if (!waitingForStartFile) {
+                    awaitingLoad = false;
+                    waitingForStartFile = false;
+                    fail(KernelErrorCode.PLAYER_IO_UNSPECIFIED, "MPV 打开片源失败", null);
+                }
+                return;
+            }
+            if (fileLoadedAt > 0L
+                    && SystemClock.elapsedRealtime() - fileLoadedAt < 1_000L) {
                 return;
             }
             handleEndOfFile();
@@ -1447,6 +1471,7 @@ public final class MpvPlaybackKernel implements PlayerKernel {
 
     private void fail(String code, String message, Throwable problem) {
         awaitingLoad = false;
+        waitingForStartFile = false;
         KernelError error = KernelError.builder(code)
                 .stage("mpv")
                 .message(message)
