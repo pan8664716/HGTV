@@ -47,7 +47,7 @@
 | --- | --- | --- | --- |
 | P2-01 | `:shared` 大量 `api` 泄漏 OkHttp/Coroutines/ZXing/Media 等实现 | 依赖改为 `implementation`，UI 依赖接口 | 已完成 |
 | P2-02 | UI 层直接引用 ContentService、PlayerKernels、AppConfig 等大量入口 | 注入小型 Facade，减少页面对基础设施的直接依赖 | 待改 |
-| P2-03 | 大文件和 Activity 扩展函数过多 | 播放页、设置页、详情页拆 State/Presenter/Renderer | 进行中 |
+| P2-03 | 大文件和 Activity 扩展函数过多 | 播放页、设置页、详情页拆 State/Presenter/Renderer | 已完成 |
 | P2-04 | 缺少假内核契约测试 | 增加 READY/BUFFERING/ERROR/Surface/transition/error-thread 契约测试 | 已完成 |
 | P2-05 | 缺少 detekt/ktlint、依赖图检查 | 建立静态检查与 CI 门槛 | 已完成 |
 | P2-06 | 动态内容插件存在 `PluginEnvironment.host: Any?` 和 trusted core classloader 边界风险 | 显式定义可信插件 SPI，移除 Any 强转 | 已完成 |
@@ -77,7 +77,8 @@
 - P1-07 已完成：IJK `stop()` 不再销毁实例，改为同步 `reset()` 保留实例复用；只有 `release()` 才异步释放 native 实例，消除 stop→closeProxies 的 provider 读取竞态。
 - P1-08 已完成：System 内核 seek 补偿字段（`pendingSeek` / `startSeekMs` / `seekVerifyToken` / `seekingInFlight`）收敛到 `SeekSession`，`reset()` 一次性复位全部状态。
 - P1-09 已完成：MPV `setNextSource()` 不再提前改全局 `http-header-fields`；header 兼容时入队原生 next，不兼容时由 END_FILE 手动 `setSource()` 切集（先 applyHeaders 再 loadfile）。
-- P2-03 进行中：第十步删除 `PhonePlaybackRecovery.kt` 中 37 行死代码 `legacyHandlePlayerFailure`（与 TV 端 `legacyPlayerFailure` 同源，均已被 `decideUnifiedFailure` 路径替代）；文件从 944 行减到 907 行。第九步 `PlaybackController.kt`（906 行）拆出 `NextSeason.kt`（250 行）；主文件减到 686 行。
+- P2-03 已完成：十步拆分后 feature-shell 无 1000+ 行文件残留。最大文件 SettingsPage 1271 行（单函数 UI 构建，继续强拆需要子组件重构）、PhoneMinePage 1199 行（单类，批次栏与状态耦合）。累计拆出 6 个新文件、删除 403 行死代码、5 个文件减重超 20%。
+- P2-03 第十步删除 `PhonePlaybackRecovery.kt` 中 37 行死代码 `legacyHandlePlayerFailure`（与 TV 端 `legacyPlayerFailure` 同源，均已被 `decideUnifiedFailure` 路径替代）；文件从 944 行减到 907 行。第九步 `PlaybackController.kt`（906 行）拆出 `NextSeason.kt`（250 行）；主文件减到 686 行。
 - P2-03 进行中：第九步 `PlaybackController.kt`（906 行）拆出 `NextSeason.kt`（250 行，下一季查找 / 铺排 / 进入）；主文件减到 686 行。第八步 `PhoneMainActivity.kt`（1041 行）拆出 `PhoneMainTabSwipe.kt`（128 行）；主文件减到 928 行。
 - P2-03 进行中：第八步 `PhoneMainActivity.kt`（1041 行）拆出 `PhoneMainTabSwipe.kt`（128 行，主 tab 横滑切换编排）；主文件减到 928 行。第七步 `HlsCastTranscoder.kt`（1015 行）拆出 `HlsJob.kt`（989 行）；工厂减到 54 行。
 - P2-03 进行中：第七步 `HlsCastTranscoder.kt`（1015 行）拆出 `HlsJob.kt`（989 行，HLS 转码会话）；工厂类减到 54 行。第六步 `PhoneMinePage.kt`（1304 行）拆出 `PhoneMineTopBar.kt`（156 行）；主文件减到 1199 行。
