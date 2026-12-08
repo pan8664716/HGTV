@@ -58,7 +58,7 @@ internal object PluginLoader {
                     cacheDir,
                     pluginDir,
                     environment.logger,
-                    environment.host ?: context.applicationContext,
+                    environment.host,
                     settingsStore,
                 )
             )

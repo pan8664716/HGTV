@@ -9,8 +9,8 @@ import java.util.Map;
 /**
  * 插件创建时的宿主上下文。
  *
- * {@link #getHost()} 在内置实现里是 ContentRepository，在动态插件里是 Android Context；
- * 插件不应强转，它只用于宿主自己的诊断透传。插件配置持久化请使用 {@link #getSettingsStore()}。
+ * {@link #getHost()} 返回受信的 {@link ContentHostBridge}；宿主未注入时为 null，
+ * 插件应自持运行时会话。插件配置持久化请使用 {@link #getSettingsStore()}。
  */
 public final class ProviderContext {
     private final String appVersion;
@@ -19,7 +19,7 @@ public final class ProviderContext {
     private final File cacheDir;
     private final File filesDir;
     private final ProviderLogger logger;
-    private final Object host;
+    private final ContentHostBridge host;
     private final PluginSettingsStore settingsStore;
 
     public ProviderContext(
@@ -29,7 +29,7 @@ public final class ProviderContext {
         File cacheDir,
         File filesDir,
         ProviderLogger logger,
-        Object host
+        ContentHostBridge host
     ) {
         this(appVersion, sdkInt, deviceProfile, cacheDir, filesDir, logger, host, null);
     }
@@ -41,7 +41,7 @@ public final class ProviderContext {
         File cacheDir,
         File filesDir,
         ProviderLogger logger,
-        Object host,
+        ContentHostBridge host,
         PluginSettingsStore settingsStore
     ) {
         this.appVersion = appVersion == null ? "" : appVersion;
@@ -62,6 +62,6 @@ public final class ProviderContext {
     public File getCacheDir() { return cacheDir; }
     public File getFilesDir() { return filesDir; }
     public ProviderLogger getLogger() { return logger; }
-    public Object getHost() { return host; }
+    public ContentHostBridge getHost() { return host; }
     public PluginSettingsStore getSettingsStore() { return settingsStore; }
 }

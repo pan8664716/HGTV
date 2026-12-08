@@ -30,9 +30,7 @@ class HongguoPlugin(
     override fun create(context: ProviderContext): ContentProvider {
         HongguoTls.install()
         installSigner()
-        val repository = repositoryProvider?.invoke()
-            ?: (context.host as? ContentRepository)
-            ?: ContentRepository()
+        val repository = repositoryProvider?.invoke() ?: ContentRepository()
         return HongguoContentProvider({ repository }, providerDescriptor, context.settingsStore)
     }
 

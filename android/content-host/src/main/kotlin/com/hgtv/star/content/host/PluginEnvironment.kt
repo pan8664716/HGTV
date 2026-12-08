@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.hgtv.star.content.host
 
+import com.hgtv.star.content.api.ContentHostBridge
 import com.hgtv.star.content.api.ProviderLogger
 
 /**
@@ -13,5 +14,5 @@ data class PluginEnvironment(
     val appVersion: String,
     val deviceProfile: Map<String, String>,
     val logger: ProviderLogger,
-    val host: Any? = null,
+    val host: ContentHostBridge? = null,
 )

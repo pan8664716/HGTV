@@ -36,7 +36,7 @@ class HongguoPluginTest {
             object : ProviderLogger {
                 override fun log(tag: String, message: String, error: Throwable?) = Unit
             },
-            null,
+            null as com.hgtv.star.content.api.ContentHostBridge?,
         )
 
         assertNotNull(plugin.create(context))
