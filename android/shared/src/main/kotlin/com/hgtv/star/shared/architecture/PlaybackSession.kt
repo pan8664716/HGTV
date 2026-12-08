@@ -40,6 +40,9 @@ class PlaybackSession(
     private var handledAttempt = -1L
     val progress=PlaybackProgressTracker()
 
+    /** P1-02：当前播放绑定（identity + 追踪），UI 通过 coordinator 读写，不自行持有副本。 */
+    var binding: com.hgtv.star.shared.player.session.PlaybackBinding? = null
+
     val sessionId: Long get() = controller.sessionId
     /** 当前起播尝试号；同一尝试只处置一次失败，重建 / 重试后进入下一次。 */
     val attemptId: Long get() = nextAttempt

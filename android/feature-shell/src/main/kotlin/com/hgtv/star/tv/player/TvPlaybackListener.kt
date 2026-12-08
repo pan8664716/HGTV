@@ -13,6 +13,7 @@ import com.hgtv.star.core.VideoDecoderMode
 import com.hgtv.star.shared.compat.lowEndTv
 import com.hgtv.star.shared.debug.PlaybackStartupTrace
 import com.hgtv.star.shared.ui.UiText
+import com.hgtv.star.shared.player.session.PlaybackBinding
 
 /**
  * 当前这一份片源的播放绑定。
@@ -20,24 +21,6 @@ import com.hgtv.star.shared.ui.UiText
  * 监听器只认这个对象，不再在每次换作时创建新监听器。换源时整份替换绑定，
  * 旧片源排队中的回调会因为 generation / session / player 不匹配而直接丢弃。
  */
-internal class PlaybackBinding(
-    val player: PlaybackPlayer,
-    val generation: Int,
-    val session: Int,
-    var mediaId: String,
-    val recommendEntry: Boolean,
-    val playbackStarted: Long,
-    val prefetched: Boolean,
-    val reuse: Boolean,
-) {
-    var sourceSetAt=0L
-    var videoSizeReady=false
-    var firstFrameRendered=false
-    var firstReady=true
-    var firstFrame=true
-    var recommendRevealed=false
-}
-
 /** 每个 PlaybackPlayer 实例只挂一次；片源状态全部从 [PlaybackBinding] 读取。 */
 internal fun TvMainActivity.ensureStablePlayerListener(p: PlaybackPlayer) {
     if(playerListenerPlayer===p && playerListener!=null) return

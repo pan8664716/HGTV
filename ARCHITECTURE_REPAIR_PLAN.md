@@ -32,7 +32,7 @@
 | 编号 | 问题 | 修复方向 | 状态 |
 | --- | --- | --- | --- |
 | P1-01 | `SessionPlaybackPlayer` 承担会话、Surface、无缝切换、代理、音频策略等过多职责 | 拆成 KernelSession、SurfaceCoordinator、SeamlessCoordinator、ProxyLifecycle、AudioPolicy | 进行中 |
-| P1-02 | UI 保存 generation、session、binding 等第二套播放状态 | UI 只订阅统一状态流，不自行过滤旧回调 | 待改 |
+| P1-02 | UI 保存 generation、session、binding 等第二套播放状态 | UI 只订阅统一状态流，不自行过滤旧回调 | 进行中 |
 | P1-03 | 无缝换集按 `kernelId` 硬编码 | 在 `PlayerKernelBehavior` 声明 Native / HostDual / None，宿主只按行为裁决 | 已完成 |
 | P1-04 | `PlaybackFailurePolicy`、`PlaybackDegradation`、`UnifiedPlaybackRecovery`、`KernelFallback`、UI 恢复重复 | 统一为唯一恢复策略；TV/Phone 只执行 `RecoveryAction` | 已完成 |
 | P1-05 | Exo 与 Media3 主体代码几乎复制 | 抽取共享内核组件，或只保留一个宿主内置引擎 | 已完成 |
@@ -87,6 +87,7 @@
 - P2-03 进行中：第四步 `DetailPage.kt`（1015 行）拆出 `DetailRelatedWorks.kt`（141 行，相关剧集 / 作者作品预取与铺排）；主文件减到 911 行。第三步 `PhoneCastService.kt`（1231 行）拆出 `PhoneCastRuntime.kt`（387 行）；主文件减到 914 行。第二步 `SettingsPage.kt`（1603 行）拆出 `SettingsContentPlatform.kt`（354 行）；主文件减到 1271 行。
 - P2-03 进行中：第二步 `PhoneCastService.kt`（1231 行）拆出 `PhoneCastRuntime.kt`（387 行，状态 object + AuthStore）；主文件减到 914 行。第三步 `SettingsPage.kt`（1603 行）拆出 `SettingsContentPlatform.kt`（354 行，内容平台 picker / manager / QR 安装 / 卸载确认）；主文件减到 1271 行。后续继续拆播放页 / 详情页。
 - P2-03 进行中：第一步 `SettingsPage.kt`（1603 行）拆出 `SettingsContentPlatform.kt`（354 行，内容平台 picker / manager / QR 安装 / 卸载确认）；主文件减到 1271 行。后续继续拆播放页 / 详情页。
+- P1-02 进行中：`PlaybackBinding` 从 TV UI 层（TvPlaybackListener.kt）迁入 `:shared` `session` 包；`PlaybackSession` 新增 `binding` 属性持有；`TvMainActivity.playbackBinding` 改为读写 session 属性（UI 不再单独持有副本，所有 10 处使用点零改动）。
 - P2-02 已完成：ContentService（27 方法 / 42 文件 / ~150 处）与 PlayerKernels（14 方法 / 10 文件 / 40 处）分别通过 `UiContentGateway` 与 `UiKernelGateway` 收口；两个门面各有 `Default*` 委托实现和可替换的全局入口。`AppConfig` 936 处引用是 UI 尺寸常量（PAD / TEXT / GAP），属于设计时配置而非运行时基础设施，保持直接引用。
 - P2-02 ContentService 部分已完成：`UiContentGateway` 扩到 27 个方法（8 个读操作 + 19 个写操作：detail / related / stream / filters / catalog / home / rank / searchPage / authorWorks / selectSource / setMode / sources / source / prefetchDetails / prefetchModels / clearModelCaches / reserve / recommendTabs / loginMethods / loginMethodId / beginLogin / detailExtensions / loadPluginPage / dispatchPluginPageAction / mountedPages / recommendReportSink）；feature-shell 42 个文件里全部 `ContentService.` 调用（约 150 处）迁移到 `uiContent` 门面。剩余：PlayerKernels 6 处、AppConfig 46 处。
 - P2-03 追加：`PlaybackGeometry.kt`（749 行）拆出 `PlaybackKernelPicker.kt`（220 行，内核选择器 / 管理器 / 安装卸载）；主文件减到 529 行。

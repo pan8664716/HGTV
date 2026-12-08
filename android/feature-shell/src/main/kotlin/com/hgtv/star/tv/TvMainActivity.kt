@@ -193,7 +193,10 @@ class TvMainActivity: Activity() {
     var workJob: java.util.concurrent.Future<*>?=null
     var playerListener: Player.Listener?=null
     var playerListenerPlayer: PlaybackPlayer?=null
-    internal var playbackBinding: PlaybackBinding?=null
+    /** P1-02：绑定状态由 session 持有，UI 通过 coordinator 读写。 */
+    internal var playbackBinding: com.hgtv.star.shared.player.session.PlaybackBinding?
+        get()=playbackCoordinator.session.binding
+        set(value){ playbackCoordinator.session.binding=value }
     var recommendSwitchStartedAt=0L
     var pendingCodecReport: Runnable?=null
     var playbackWatchdog: Runnable?=null

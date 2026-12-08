@@ -39,6 +39,7 @@ import com.hgtv.star.shared.debug.PlaybackStartupTrace
 import com.hgtv.star.shared.debug.StartupBudgets
 import com.hgtv.star.shared.debug.StartupDeferredTasks
 import com.hgtv.star.shell.R
+import com.hgtv.star.shared.player.session.PlaybackBinding
 
 // 本文件是从 TvMainActivity.kt 拆出来的「播放内核：起播、切集、弹幕加载」这一块。
 // 这些成员仍然属于 TvMainActivity，只是以扩展成员（TvMainActivity.xxx）的形式放在这里，

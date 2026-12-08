@@ -34,6 +34,7 @@ import com.hgtv.star.shared.architecture.network
 import com.hgtv.star.shared.debug.NetSpeed
 import com.hgtv.star.shell.R
 import kotlin.math.abs
+import com.hgtv.star.shared.player.session.PlaybackBinding
 
 fun TvMainActivity.showPlayerKernelPicker(anchor: TextView,inPlayer: Boolean) {
     showPlayerKernelPickerNow(anchor,inPlayer)
