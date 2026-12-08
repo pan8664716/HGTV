@@ -843,10 +843,8 @@ class SessionPlaybackPlayer(
         if (standbyMediaId == nextItem.mediaId && standbyHandle != null) return
         disposeStandby()
         val bridge = StandbyBridge(this)
-        val nextHandle = runCatching { KernelHost.create(kernelId, config, bridge) }.getOrNull() ?: return
-        bridge.attach(nextHandle)
-        standbyHandle = nextHandle
-        standbyMediaId = nextItem.mediaId
+        val targetMediaId = nextItem.mediaId
+        standbyMediaId = targetMediaId
         standbyPrepared = false
         standbyReady = false
         standbyDurationMs = 0L
@@ -858,20 +856,37 @@ class SessionPlaybackPlayer(
         standbyDecoderName = null
         standbyDecoderInitMs = 0L
         standbyAudioSessionId = 0
-        runCatching {
-            nextHandle.kernel.setAudioFocusEnabled(false)
-            nextHandle.kernel.setWakeLockEnabled(false)
-            nextHandle.kernel.setVolume(volume)
-            nextHandle.kernel.setSpeed(speed)
-            nextHandle.kernel.setLooping(false)
-            videoScalingModeFlag?.let { nextHandle.kernel.setVideoScalingMode(it) }
-            nextHandle.kernel.setPlayWhenReady(false)
-            nextHandle.kernel.setSource(buildStandbySource(nextItem, 0L))
-        }.onFailure {
-            disposeStandby()
-            return
+        KernelHost.createAsync(kernelId, config, bridge) { result ->
+            val nextHandle = result.getOrNull()
+            if (released) {
+                nextHandle?.release()
+                return@createAsync
+            }
+            if (nextHandle == null) {
+                disposeStandby()
+                return@createAsync
+            }
+            if (standbyMediaId != targetMediaId || standbyHandle != null) {
+                nextHandle.release()
+                return@createAsync
+            }
+            bridge.attach(nextHandle)
+            standbyHandle = nextHandle
+            runCatching {
+                nextHandle.kernel.setAudioFocusEnabled(false)
+                nextHandle.kernel.setWakeLockEnabled(false)
+                nextHandle.kernel.setVolume(volume)
+                nextHandle.kernel.setSpeed(speed)
+                nextHandle.kernel.setLooping(false)
+                videoScalingModeFlag?.let { nextHandle.kernel.setVideoScalingMode(it) }
+                nextHandle.kernel.setPlayWhenReady(false)
+                nextHandle.kernel.setSource(buildStandbySource(nextItem, 0L))
+            }.onFailure {
+                disposeStandby()
+                return@createAsync
+            }
+            prepareStandbyHandle(nextHandle)
         }
-        prepareStandbyHandle(nextHandle)
     }
 
     private fun prepareStandbyHandle(nextHandle: KernelHandle) {

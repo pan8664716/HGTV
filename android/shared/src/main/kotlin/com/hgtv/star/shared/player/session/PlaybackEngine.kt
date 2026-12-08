@@ -41,6 +41,39 @@ object PlaybackEngine {
         bridge.attach(player, handle)
         return player
     }
+
+    fun createAsync(
+        context: Context,
+        kernelId: String,
+        decoderMode: VideoDecoderMode = VideoDecoderMode.HARDWARE,
+        bufferProfile: Int = BufferProfile.BALANCED,
+        audioFocus: Boolean = true,
+        wakeLock: Boolean = true,
+        callback: (Result<PlaybackPlayer>) -> Unit,
+    ) {
+        val config = PlayerKernels.config(
+            context,
+            decoderMode,
+            bufferProfile,
+            audioFocus = audioFocus,
+            wakeLock = wakeLock,
+        )
+        val bridge = SessionBridge()
+        KernelHost.createAsync(kernelId, config, bridge) { result ->
+            result.fold(
+                onSuccess = { handle ->
+                    val player = SessionPlaybackPlayer(
+                        context.applicationContext,
+                        handle,
+                        config,
+                    )
+                    bridge.attach(player, handle)
+                    callback(Result.success(player))
+                },
+                onFailure = { callback(Result.failure(it)) },
+            )
+        }
+    }
 }
 
 /**

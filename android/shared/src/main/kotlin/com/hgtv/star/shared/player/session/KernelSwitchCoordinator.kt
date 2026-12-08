@@ -69,114 +69,119 @@ object KernelSwitchCoordinator {
             oldReleased = true
         }
 
-        val candidate = runCatching {
-            PlaybackEngine.create(
-                context,
-                targetKernelId,
-                decoderMode,
-                audioFocus = false,
-                wakeLock = true,
-            ).also {
-                it.setVolume(0f)
-                it.setPlayWhenReady(false)
-                it.setMediaItem(media, targetPosition)
-            }
-        }.getOrElse {
-            onFailed(it, oldReleased)
-            return
-        }
-
-        if (needsSequential) {
-            // 加密 MP4 共用同一个 RemoteVideo 解密器，不能让两个内核同时读；
-            // MPV 是进程级单实例，也只能顺序切换。
-            runCatching {
-                candidate.setVideoSurface(surface)
-                candidate.setVolume(volume)
-                candidate.setPlaybackSpeed(speed)
-                candidate.setRepeatMode(repeat)
-                candidate.setAudioAttributes(
-                    com.hgtv.star.player.api.AudioAttributes.DEFAULT,
-                    true,
-                )
-                candidate.prepare()
-                candidate.setPlayWhenReady(playIntent)
-            }.onFailure { problem ->
-                runCatching { candidate.release() }
-                onFailed(problem, oldReleased)
-                return
-            }
-            onCommitted(candidate)
-            return
-        }
-
-        candidate.prepare()
-
         var finished = false
         var seekRetries = 0
         var timeout: Runnable? = null
 
-        fun fail(problem: Throwable) {
-            if (finished) return
-            finished = true
-            timeout?.let(main::removeCallbacks)
-            runCatching { candidate.release() }
-            onFailed(problem, oldReleased)
-        }
-
-        fun commit() {
-            if (finished) return
-            finished = true
-            timeout?.let(main::removeCallbacks)
+        PlaybackEngine.createAsync(
+            context,
+            targetKernelId,
+            decoderMode,
+            audioFocus = false,
+            wakeLock = true,
+        ) { result ->
+            val candidate = result.getOrElse { problem ->
+                onFailed(problem, oldReleased)
+                return@createAsync
+            }
             runCatching {
-                candidate.setVolume(volume)
-                candidate.setPlaybackSpeed(speed)
-                candidate.setRepeatMode(repeat)
-                candidate.setVideoSurface(surface)
-                candidate.setAudioAttributes(
-                    com.hgtv.star.player.api.AudioAttributes.DEFAULT,
-                    true,
-                )
-                candidate.setPlayWhenReady(playIntent)
-            }.onFailure {
-                fail(it)
-                return
+                candidate.setVolume(0f)
+                candidate.setPlayWhenReady(false)
+                candidate.setMediaItem(media, targetPosition)
             }
-            onCommitted(candidate)
-            // 先摘面再释放，顺序与 SessionPlaybackPlayer.release() 一致。
-            runCatching { old.clearVideoSurface() }
-            runCatching { old.release() }
+                .onFailure { problem ->
+                    onFailed(problem, oldReleased)
+                    return@createAsync
+                }
+
+            if (needsSequential) {
+                // 加密 MP4 共用同一个 RemoteVideo 解密器，不能让两个内核同时读；
+                // MPV 是进程级单实例，也只能顺序切换。
+                runCatching {
+                    candidate.setVideoSurface(surface)
+                    candidate.setVolume(volume)
+                    candidate.setPlaybackSpeed(speed)
+                    candidate.setRepeatMode(repeat)
+                    candidate.setAudioAttributes(
+                        com.hgtv.star.player.api.AudioAttributes.DEFAULT,
+                        true,
+                    )
+                    candidate.prepare()
+                    candidate.setPlayWhenReady(playIntent)
+                }.onFailure { problem ->
+                    runCatching { candidate.release() }
+                    onFailed(problem, oldReleased)
+                    return@createAsync
+                }
+                onCommitted(candidate)
+                return@createAsync
+            }
+
+            candidate.prepare()
+
+            fun fail(problem: Throwable) {
+                if (finished) return
+                finished = true
+                timeout?.let(main::removeCallbacks)
+                runCatching { candidate.release() }
+                onFailed(problem, oldReleased)
+            }
+
+            fun commit() {
+                if (finished) return
+                finished = true
+                timeout?.let(main::removeCallbacks)
+                runCatching {
+                    candidate.setVolume(volume)
+                    candidate.setPlaybackSpeed(speed)
+                    candidate.setRepeatMode(repeat)
+                    candidate.setVideoSurface(surface)
+                    candidate.setAudioAttributes(
+                        com.hgtv.star.player.api.AudioAttributes.DEFAULT,
+                        true,
+                    )
+                    candidate.setPlayWhenReady(playIntent)
+                }.onFailure {
+                    fail(it)
+                    return
+                }
+                onCommitted(candidate)
+                // 先摘面再释放，顺序与 SessionPlaybackPlayer.release() 一致。
+                runCatching { old.clearVideoSurface() }
+                runCatching { old.release() }
+            }
+
+            fun align() {
+                if (finished) return
+                if (candidate.playbackState == Player.STATE_ENDED) {
+                    fail(IllegalStateException("候选实例已播完"))
+                    return
+                }
+                val drift = abs(candidate.currentPosition - targetPosition)
+                if (drift > SEEK_TOLERANCE_MS && seekRetries < MAX_SEEK_RETRY) {
+                    seekRetries++
+                    candidate.seekTo(targetPosition)
+                    main.postDelayed({ align() }, SEEK_RETRY_MS)
+                    return
+                }
+                commit()
+            }
+
+            candidate.addListener(object : Player.Listener {
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    if (playbackState == Player.STATE_READY) align()
+                }
+
+                override fun onPlayerError(error: PlaybackException) {
+                    fail(error)
+                }
+            })
+
+            val timeoutTask = Runnable {
+                fail(IllegalStateException("切换内核超时"))
+            }
+            timeout = timeoutTask
+            main.postDelayed(timeoutTask, TIMEOUT_MS)
         }
-
-        fun align() {
-            if (finished) return
-            if (candidate.playbackState == Player.STATE_ENDED) {
-                fail(IllegalStateException("候选实例已播完"))
-                return
-            }
-            val drift = abs(candidate.currentPosition - targetPosition)
-            if (drift > SEEK_TOLERANCE_MS && seekRetries < MAX_SEEK_RETRY) {
-                seekRetries++
-                candidate.seekTo(targetPosition)
-                main.postDelayed({ align() }, SEEK_RETRY_MS)
-                return
-            }
-            commit()
-        }
-
-        candidate.addListener(object : Player.Listener {
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_READY) align()
-            }
-
-            override fun onPlayerError(error: PlaybackException) {
-                fail(error)
-            }
-        })
-
-        val timeoutTask = Runnable {
-            fail(IllegalStateException("切换内核超时"))
-        }
-        timeout = timeoutTask
-        main.postDelayed(timeoutTask, TIMEOUT_MS)
     }
 }

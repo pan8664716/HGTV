@@ -414,6 +414,37 @@ object KernelHost {
         listener: KernelListener,
     ): KernelHandle {
         awaitBundledInstall()
+        return createNow(id, config, listener)
+    }
+
+    /**
+     * 异步创建内核：先在内核宿主专用线程等待 bundled 安装，再把真正的工厂创建
+     * 投回主线程。回调永远从主线程返回，避免插件内核在非主线程初始化。
+     */
+    fun createAsync(
+        id: String,
+        config: PlayerKernelConfig,
+        listener: KernelListener,
+        callback: (Result<KernelHandle>) -> Unit,
+    ) {
+        executor.execute {
+            runCatching { awaitBundledInstall() }
+                .onFailure { problem ->
+                    MainThread.post { callback(Result.failure(problem)) }
+                }
+                .onSuccess {
+                    MainThread.post {
+                        callback(runCatching { createNow(id, config, listener) })
+                    }
+                }
+        }
+    }
+
+    private fun createNow(
+        id: String,
+        config: PlayerKernelConfig,
+        listener: KernelListener,
+    ): KernelHandle {
         val context = appContext ?: throw KernelLoadException(
             KernelErrorCode.KERNEL_LOAD_FAILED,
             "KernelHost 尚未初始化",
