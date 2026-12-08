@@ -61,7 +61,7 @@ class SessionPlaybackPlayer(
     private val listeners = CopyOnWriteArrayList<Player.Listener>()
     private val analytics = CopyOnWriteArrayList<AnalyticsListener>()
     private val mediaItems = ArrayList<MediaItem>()
-    private val proxies = HashMap<String, AutoCloseable>()
+    private val proxyLifecycle = ProxyLifecycle()
 
     private var currentIndex = -1
     private var state = Player.STATE_IDLE
@@ -93,7 +93,6 @@ class SessionPlaybackPlayer(
     private var standbyHandle: KernelHandle? = null
     private var standbyMediaId: String? = null
     private var standbySurface: Surface? = null
-    private var standbyProxy: AutoCloseable? = null
     private var standbyPrepared = false
     private var standbyReady = false
     private var standbyDurationMs = 0L
@@ -109,7 +108,6 @@ class SessionPlaybackPlayer(
     private var standbySwapTimeout: Runnable? = null
     private var pendingCommitSurface: Surface? = null
     private var retiringHandle: KernelHandle? = null
-    private var retiringProxy: AutoCloseable? = null
     private var audioFocusEnabledFlag = config.audioFocus()
     private var wakeLockEnabledFlag = config.wakeLock()
     private var videoScalingModeFlag: Int? = null
@@ -931,7 +929,7 @@ class SessionPlaybackPlayer(
         finishPendingStandbyCommit(commitView = false)
         val oldHandle = activeHandle
         val oldMediaId = mediaItems.getOrNull(currentIndex)?.mediaId
-        val oldProxy = oldMediaId?.let { proxies.remove(it) }
+        val oldProxy = oldMediaId?.let { proxyLifecycle.take(it) }
         val nextSurface = standbySurface?.takeIf { it.isValid }
         val useTextureDualSurface = standbySurfaceHost != null && nextSurface != null
         val wasPrepared = standbyPrepared
@@ -962,10 +960,7 @@ class SessionPlaybackPlayer(
         standbyDecoderInitMs = 0L
         standbyAudioSessionId = 0
 
-        standbyProxy?.let {
-            proxies[nextItem.mediaId] = it
-            standbyProxy = null
-        }
+        proxyLifecycle.promoteStandby(nextItem.mediaId)
 
         currentIndex++
         activeHandle = nextHandle
@@ -986,7 +981,7 @@ class SessionPlaybackPlayer(
                 oldHandle.kernel.pause()
             }
             retiringHandle = oldHandle
-            retiringProxy = oldProxy
+            proxyLifecycle.setRetiring(oldProxy)
             pendingStandbySwap = true
             pendingCommitSurface = nextSurface
             firstFrameSeen = false
@@ -1091,8 +1086,7 @@ class SessionPlaybackPlayer(
             runCatching { old.kernel.stop() }
             old.release()
         }
-        retiringProxy?.let { runCatching { it.close() } }
-        retiringProxy = null
+        proxyLifecycle.flushRetiring()
         if (committed && !released) {
             syncNextSource()
         }
@@ -1120,8 +1114,7 @@ class SessionPlaybackPlayer(
             runCatching { pending.kernel.stop() }
             pending.release()
         }
-        standbyProxy?.let { runCatching { it.close() } }
-        standbyProxy = null
+        proxyLifecycle.setStandby(null)
         standbySurfaceHost?.releaseStandbySurface()
     }
 
@@ -1148,12 +1141,11 @@ class SessionPlaybackPlayer(
     }
 
     private fun buildSource(item: MediaItem, startPositionMs: Long): PlaybackSource =
-        buildSource(item, startPositionMs) { id, proxy -> proxies[id] = proxy }
+        buildSource(item, startPositionMs) { id, proxy -> proxyLifecycle.put(id, proxy) }
 
     private fun buildStandbySource(item: MediaItem, startPositionMs: Long): PlaybackSource =
         buildSource(item, startPositionMs) { _, proxy ->
-            standbyProxy?.let { runCatching { it.close() } }
-            standbyProxy = proxy
+            proxyLifecycle.setStandby(proxy)
         }
 
     private fun buildSource(
@@ -1281,12 +1273,11 @@ class SessionPlaybackPlayer(
     }
 
     private fun closeProxies() {
-        proxies.values.forEach { runCatching { it.close() } }
-        proxies.clear()
+        proxyLifecycle.closeAll()
     }
 
     private fun closeProxy(mediaId: String) {
-        proxies.remove(mediaId)?.let { runCatching { it.close() } }
+        proxyLifecycle.close(mediaId)
     }
 
     private fun startFrameHeartbeat() {
