@@ -77,6 +77,7 @@
 - P1-07 已完成：IJK `stop()` 不再销毁实例，改为同步 `reset()` 保留实例复用；只有 `release()` 才异步释放 native 实例，消除 stop→closeProxies 的 provider 读取竞态。
 - P1-08 已完成：System 内核 seek 补偿字段（`pendingSeek` / `startSeekMs` / `seekVerifyToken` / `seekingInFlight`）收敛到 `SeekSession`，`reset()` 一次性复位全部状态。
 - P1-09 已完成：MPV `setNextSource()` 不再提前改全局 `http-header-fields`；header 兼容时入队原生 next，不兼容时由 END_FILE 手动 `setSource()` 切集（先 applyHeaders 再 loadfile）。
+- P1-01 进行中：第二步 `AudioPolicy` 已抽出（LoudnessEnhancer 挂接 / 释放集中管理，TV 不挂）；第三步 `ProxyLifecycle` 已抽出（proxies map + standbyProxy + retiringProxy 三条代理路径集中管理，close 语义一份）；`SessionPlaybackPlayer` 从 1435 行减到约 1380 行。后续继续抽 SurfaceCoordinator / SeamlessCoordinator。
 - P1-01 进行中：第一步 `ProxyLifecycle` 已抽出（proxies map + standbyProxy + retiringProxy 三条代理路径集中管理，close 语义一份）；`SessionPlaybackPlayer` 从 1435 行减到约 1400 行。后续继续抽 SurfaceCoordinator / SeamlessCoordinator / AudioPolicy。
 - P2-05 已完成：根 `build.gradle.kts` 新增 `checkDependencyDirection` 任务（读各模块 build.gradle.kts 里的 `project(":…")` 引用，按 core/content-api/player-api=0 → content-host/player-host/exo/system=1 → shared=2 → feature-shell=3 → app=4 分层校验单向）；构建通过。ktlint / detekt 引入留给 CI 集成时一起做（大量存量格式项需要先出基线）。
 - P2-06 已完成：`content-api` 新增 `ContentHostBridge` 接口；`ProviderContext.host` 与 `PluginEnvironment.host` 从 `Object/Any?` 改为 `ContentHostBridge`；`HongguoPlugin` 移除 `as? ContentRepository` 不安全强转（宿主传 null，插件自持运行时会话）。

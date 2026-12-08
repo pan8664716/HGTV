@@ -3,7 +3,6 @@ package com.hgtv.star.shared.player.session
 
 import android.content.Context
 import android.content.pm.PackageManager
-import android.media.audiofx.LoudnessEnhancer
 import android.os.Handler
 import android.os.Looper
 import android.view.Surface
@@ -112,8 +111,7 @@ class SessionPlaybackPlayer(
     private var wakeLockEnabledFlag = config.wakeLock()
     private var videoScalingModeFlag: Int? = null
     private val isTvDevice = context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
-    private var attachedAudioSessionId = 0
-    private var loudnessEnhancer: LoudnessEnhancer? = null
+    private val audioPolicy = AudioPolicy()
 
     val kernelId: String get() = activeHandle.descriptor.id()
     val kernelLabel: String get() = activeHandle.descriptor.displayName()
@@ -774,22 +772,11 @@ class SessionPlaybackPlayer(
             return
         }
         if (source !== activeHandle || isTvDevice) return
-        if (attachedAudioSessionId == audioSessionId && loudnessEnhancer != null) return
-        releaseLoudnessEnhancer()
-        runCatching {
-            val enhancer = LoudnessEnhancer(audioSessionId)
-            enhancer.setTargetGain(LOUDNESS_GAIN_MB)
-            enhancer.enabled = true
-            attachedAudioSessionId = audioSessionId
-            loudnessEnhancer = enhancer
-        }
+        audioPolicy.attach(audioSessionId)
     }
 
     private fun releaseLoudnessEnhancer() {
-        attachedAudioSessionId = 0
-        val current = loudnessEnhancer ?: return
-        loudnessEnhancer = null
-        runCatching { current.release() }
+        audioPolicy.release()
     }
 
     internal fun onHandleError(source: KernelHandle, error: KernelError) {
@@ -1341,9 +1328,7 @@ class SessionPlaybackPlayer(
 
     private fun now(): Long = android.os.SystemClock.elapsedRealtime()
 
-    private companion object {
-        const val LOUDNESS_GAIN_MB = 150
-    }
+
 }
 
 private class StandbyBridge(
