@@ -211,7 +211,11 @@ internal fun PhoneFeedView.attachFeedListener(exo: PlaybackPlayer, index: Int) {
                     playIndexForSettings(index, at, clearDanmakuOnSwitch = false)
                 }
                 com.hgtv.star.core.RecoveryAction.WaitForNetwork,
-                com.hgtv.star.core.RecoveryAction.ShowPassiveHint -> {
+                com.hgtv.star.core.RecoveryAction.ShowPassiveHint,
+                is com.hgtv.star.core.RecoveryAction.ReplayWithPlan,
+                is com.hgtv.star.core.RecoveryAction.ShowError,
+                com.hgtv.star.core.RecoveryAction.SkipRecommend,
+                com.hgtv.star.core.RecoveryAction.GiveUpRecommend -> {
                     runCatching { feedPlayer?.pause() }
                     feedHint.text = "播放失败，点此重试"
                     feedHint.isClickable = true

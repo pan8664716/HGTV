@@ -363,6 +363,35 @@ fun TvMainActivity.handleUnifiedPlaybackFailure(problem: Throwable, layer: Recov
                 onRetry={ retryAfterPassiveHint(problem,layer,at,autoplay) },
             )
         }
+        is RecoveryAction.ReplayWithPlan -> {
+            // P1-04：ReplayWithPlan 目前只从旧决策桥过来，走 PlaybackRecovery 已有的降档路径。
+            action.plan.maxQuality?.let(playbackCoordinator::setMaxQuality)
+            applyDecoderMode(at,autoplay)
+        }
+        is RecoveryAction.ShowError -> {
+            // P1-04：ShowError 从旧决策桥过来时走 passive hint 兜底（错误页绘制仍在 playerFailure）。
+            showPassivePlaybackHint(
+                message=action.reason?.let { GiveUpReasonExplanation.explain(it) } ?: "播放失败，请重试",
+                onRetry={ retryAfterPassiveHint(problem,layer,at,autoplay) },
+            )
+        }
+        RecoveryAction.SkipRecommend -> {
+            // P1-04：推荐页失败跳到下一部（与旧路径 SkipRecommend 对齐）。
+            recommendPlaybackFailures=0
+            playRecommendAt(recommendIndex+1)
+        }
+        RecoveryAction.GiveUpRecommend -> {
+            // P1-04：推荐页连续失败停在提示。
+            showRecommendMessage("这一部暂时无法播放\n按确定键重试，按返回键回主页面")
+        }
+    }
+}
+
+private object GiveUpReasonExplanation {
+    fun explain(reason: com.hgtv.star.core.GiveUpReason): String = when(reason) {
+        com.hgtv.star.core.GiveUpReason.AUDIO_NO_RECOVERY -> "音频播放失败，本机没有可换的修复方式"
+        com.hgtv.star.core.GiveUpReason.NO_LOWER_TIER -> "已经是最低清晰度，仍无法播放"
+        com.hgtv.star.core.GiveUpReason.BUDGET_EXHAUSTED -> "自动修复次数已用完，请手动重试"
     }
 }
 

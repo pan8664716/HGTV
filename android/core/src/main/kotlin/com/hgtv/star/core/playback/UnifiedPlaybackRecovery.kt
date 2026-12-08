@@ -74,6 +74,18 @@ sealed interface RecoveryAction {
     data object RecoverQueuedCurrent : RecoveryAction
     data object WaitForNetwork : RecoveryAction
     data object ShowPassiveHint : RecoveryAction
+
+    /** P1-04：错误页 + 可选自动重试倒计时，从 [FailureAction.ShowError] 合并过来。 */
+    data class ShowError(val reason: GiveUpReason?, val autoRetryDelayMs: Long?) : RecoveryAction
+
+    /** P1-04：推荐页换下一部。 */
+    data object SkipRecommend : RecoveryAction
+
+    /** P1-04：推荐页连续失败，停在一句提示上。 */
+    data object GiveUpRecommend : RecoveryAction
+
+    /** P1-04：降档 / 换解码的完整计划（[PlaybackRetryPlan]），从 [FailureAction.Replay] 合并过来。 */
+    data class ReplayWithPlan(val plan: PlaybackRetryPlan) : RecoveryAction
 }
 
 data class RecoveryDecision(
@@ -82,6 +94,39 @@ data class RecoveryDecision(
     val action: RecoveryAction,
     val attempt: Int,
     val maxAttempts: Int,
+)
+
+/**
+ * P1-04：从旧决策入口 [FailureFacts] 构造 [RecoveryRequest]。
+ *
+ * 两套决策引擎合并的第一步：调用方把已经读好的 [FailureFacts] 喂进来，
+ * 再补上当前会话的档位 / 解码方式 / 网络状态，走同一条 `RecoveryAction` 出口。
+ * 后续 `PlaybackFailurePolicy.decide` 的调用点逐步迁到这里，最终只剩一份规则。
+ */
+fun recoveryRequestFromFacts(
+    facts: FailureFacts,
+    layer: RecoveryLayer,
+    currentQuality: Int,
+    available: List<Int>,
+    currentMode: VideoDecoderMode,
+    networkAvailable: Boolean = true,
+): RecoveryRequest = RecoveryRequest(
+    layer = layer,
+    surface = if (facts.onRecommend) RecoverySurface.RECOMMEND else RecoverySurface.FORMAL,
+    errorCode = facts.errorCode,
+    stage = facts.stage,
+    media = facts.media,
+    retryable = facts.retryable,
+    streamExpired = facts.streamExpired,
+    videoChanged = facts.videoChanged,
+    hostUnresolved = facts.hostUnresolved,
+    transportDead = facts.transportDead,
+    currentQuality = currentQuality,
+    available = available,
+    currentMode = currentMode,
+    networkAvailable = networkAvailable,
+    queued = facts.queued,
+    queuedNearEnd = facts.queuedNearEnd,
 )
 
 /**

@@ -223,6 +223,29 @@ internal fun PhonePlayerActivity.handleUnifiedPlaybackFailure(
                 onRetry = { retryAfterPassiveHint(position) },
             )
         }
+        is com.hgtv.star.core.RecoveryAction.ReplayWithPlan -> {
+            action.plan.maxQuality?.let { playbackCoordinator.setMaxQuality(it) }
+            rebuildSameQuality(position)
+        }
+        is com.hgtv.star.core.RecoveryAction.ShowError -> {
+            // P1-04：ShowError 从旧决策桥过来时走被动提示兜底（完整错误页仍在 decideFailure 路径）。
+            showPassivePlaybackHint(
+                action.reason?.let { when (it) {
+                    com.hgtv.star.core.GiveUpReason.AUDIO_NO_RECOVERY -> "音频播放失败，本机没有可换的修复方式"
+                    com.hgtv.star.core.GiveUpReason.NO_LOWER_TIER -> "已经是最低清晰度，仍无法播放"
+                    com.hgtv.star.core.GiveUpReason.BUDGET_EXHAUSTED -> "自动修复次数已用完，请手动重试"
+                } } ?: "播放失败，请重试",
+                onRetry = { retryAfterPassiveHint(position) },
+            )
+        }
+        com.hgtv.star.core.RecoveryAction.SkipRecommend,
+        com.hgtv.star.core.RecoveryAction.GiveUpRecommend -> {
+            // 手机端没有推荐流，这两条来自旧决策桥时走被动提示兜底。
+            showPassivePlaybackHint(
+                "播放失败，请重试",
+                onRetry = { retryAfterPassiveHint(position) },
+            )
+        }
     }
 }
 
