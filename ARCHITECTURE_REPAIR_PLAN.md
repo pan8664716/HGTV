@@ -77,6 +77,7 @@
 - P1-07 已完成：IJK `stop()` 不再销毁实例，改为同步 `reset()` 保留实例复用；只有 `release()` 才异步释放 native 实例，消除 stop→closeProxies 的 provider 读取竞态。
 - P1-08 已完成：System 内核 seek 补偿字段（`pendingSeek` / `startSeekMs` / `seekVerifyToken` / `seekingInFlight`）收敛到 `SeekSession`，`reset()` 一次性复位全部状态。
 - P1-09 已完成：MPV `setNextSource()` 不再提前改全局 `http-header-fields`；header 兼容时入队原生 next，不兼容时由 END_FILE 手动 `setSource()` 切集（先 applyHeaders 再 loadfile）。
+- P1-04 进行中：`RecoveryAction` 补齐 `RefetchStream(episodeOffset, fromStart, dropTransport, consumeStreamBudget)`；`PlaybackSession.decideUnifiedFailure` 新增——把 `FailureFacts` 转 `RecoveryRequest` 走统一引擎，流过期 / 域名不通 / 连接层死时自动升级为带参数的 `RefetchStream`；TV/Phone/Feed 三处 `when` 已覆盖新分支。
 - P1-04 进行中：`RecoveryAction` 已补齐 `ShowError` / `SkipRecommend` / `GiveUpRecommend` / `ReplayWithPlan` 四种动作；新增 `recoveryRequestFromFacts` 把旧 `FailureFacts` 桥接到 `RecoveryRequest`；TV/Phone/Feed 三处 `when(RecoveryAction)` 已覆盖新分支。调用点迁移（`decideFailure` → `decideRecovery`）待后续迭代。
 - P1-06 已完成：`Player.Listener` 移除从不派发的 `onTracksChanged` / `onEvents` / 恒真 `Events`；`onTimelineChanged(Timeline, reason)` 改名 `onPlaylistChanged(reason)` 去掉空 Timeline 参数；`TIMELINE_CHANGE_REASON_*` 改名 `PLAYLIST_CHANGE_REASON_*`；删除 `Timeline.java`。
 - P2-04 已新增播放状态机与内核回退测试；假内核契约测试继续推进中。

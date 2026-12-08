@@ -192,7 +192,8 @@ internal fun PhoneFeedView.attachFeedListener(exo: PlaybackPlayer, index: Int) {
                 com.hgtv.star.core.RecoveryAction.RefetchAddress,
                 com.hgtv.star.core.RecoveryAction.RetryPrepare,
                 com.hgtv.star.core.RecoveryAction.SwitchHostAndRefetch,
-                com.hgtv.star.core.RecoveryAction.RecoverQueuedCurrent -> {
+                com.hgtv.star.core.RecoveryAction.RecoverQueuedCurrent,
+                is com.hgtv.star.core.RecoveryAction.RefetchStream -> {
                     playIndexForSettings(index, at, clearDanmakuOnSwitch = false)
                 }
                 com.hgtv.star.core.RecoveryAction.RebuildPlayer -> {

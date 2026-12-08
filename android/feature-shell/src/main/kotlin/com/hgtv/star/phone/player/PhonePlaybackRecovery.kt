@@ -164,7 +164,21 @@ internal fun PhonePlayerActivity.handleUnifiedPlaybackFailure(
     )
     when (val action = decision.action) {
         com.hgtv.star.core.RecoveryAction.RefetchAddress,
-        com.hgtv.star.core.RecoveryAction.RetryPrepare -> {
+        com.hgtv.star.core.RecoveryAction.RetryPrepare,
+        is com.hgtv.star.core.RecoveryAction.RefetchStream -> {
+            if(action is com.hgtv.star.core.RecoveryAction.RefetchStream) {
+                if(action.dropTransport) {
+                    val hosts = linkedSetOf<String>()
+                    remote?.host?.takeIf { it.isNotEmpty() }?.let(hosts::add)
+                    queuedVideo?.host?.takeIf { it.isNotEmpty() }?.let(hosts::add)
+                    PlaybackFailures.dropTransportCaches(hosts)
+                }
+                val staleInfo = if(action.episodeOffset!=0) queuedVideo?.info else remote?.info
+                playbackSource.invalidate(
+                    detail?.episodes?.getOrNull(index+action.episodeOffset).orEmpty(),
+                    staleInfo,
+                )
+            }
             prepareFreshRetrySource()
             play(index, position)
         }

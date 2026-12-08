@@ -307,8 +307,22 @@ fun TvMainActivity.handleUnifiedPlaybackFailure(problem: Throwable, layer: Recov
     val autoplay=requestedAutoplay && !sleepStopped
     when(val action=decision.action) {
         RecoveryAction.RefetchAddress,
-        RecoveryAction.RetryPrepare -> {
+        RecoveryAction.RetryPrepare,
+        is RecoveryAction.RefetchStream -> {
             if(queued) dropQueuedEpisode()
+            if(action is RecoveryAction.RefetchStream) {
+                // P1-04：RefetchStream 带参数——丢传输缓存 / 清过期地址。
+                if(action.dropTransport) {
+                    val hosts=linkedSetOf<String>()
+                    video?.host?.takeIf { it.isNotEmpty() }?.let(hosts::add)
+                    queuedVideo?.host?.takeIf { it.isNotEmpty() }?.let(hosts::add)
+                    com.hgtv.star.shared.media.PlaybackFailures.dropTransportCaches(hosts)
+                }
+                playbackSource.invalidate(
+                    detail?.episodes?.getOrNull(episodeIndex+action.episodeOffset).orEmpty(),
+                    if(action.episodeOffset!=0) queuedVideo?.info else video?.info,
+                )
+            }
             prepareFreshPlaybackRetry()
             playEpisode(episodeIndex,at,autoplay,recovering=true)
         }

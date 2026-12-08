@@ -86,6 +86,20 @@ sealed interface RecoveryAction {
 
     /** P1-04：降档 / 换解码的完整计划（[PlaybackRetryPlan]），从 [FailureAction.Replay] 合并过来。 */
     data class ReplayWithPlan(val plan: PlaybackRetryPlan) : RecoveryAction
+
+    /**
+     * P1-04：带参数的地址重取，从 [FailureAction.RefetchStream] 合并过来。
+     *
+     * [RecoveryAction.RefetchAddress] 是简单重取（当前集、当前位置）；这条带
+     * `episodeOffset`（救队列项）、`fromStart`（从头播）、`dropTransport`（清连接池）
+     * 和 `consumeStreamBudget`（是否记账），执行层按参数走对应分支。
+     */
+    data class RefetchStream(
+        val episodeOffset: Int = 0,
+        val fromStart: Boolean = false,
+        val dropTransport: Boolean = false,
+        val consumeStreamBudget: Boolean = true,
+    ) : RecoveryAction
 }
 
 data class RecoveryDecision(

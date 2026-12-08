@@ -7,8 +7,12 @@ import com.hgtv.star.core.FailureFacts
 import com.hgtv.star.core.PlaybackAttemptLedger
 import com.hgtv.star.core.PlaybackFailurePolicy
 import com.hgtv.star.core.PlaybackRetryPlan
+import com.hgtv.star.core.GiveUpReason
+import com.hgtv.star.core.RecoveryAction
 import com.hgtv.star.core.RecoveryDecision
+import com.hgtv.star.core.RecoveryLayer
 import com.hgtv.star.core.RecoveryRequest
+import com.hgtv.star.core.recoveryRequestFromFacts
 import com.hgtv.star.core.SessionPlaybackPolicy
 import com.hgtv.star.core.UnifiedPlaybackRecovery
 import com.hgtv.star.core.VideoDecoderMode
@@ -213,4 +217,53 @@ class PlaybackSession(
         session = policy,
         recommendFailures = recommendFailures,
     )
+
+    /**
+     * P1-04：旧决策事实 → 统一 [RecoveryAction] 的桥。
+     *
+     * 调用方把已经读好的 [FailureFacts] 喂进来，这里转成 [RecoveryRequest] 走
+     * `UnifiedPlaybackRecovery.decide`；流过期 / 域名不通 / 连接层死亡时把
+     * 简单 `RefetchAddress` 升级为 `RefetchStream`（带 fromStart / dropTransport），
+     * 不再依赖调用方去旧系统里拿参数。逐步迁移后 `decideFailure` 可删。
+     */
+    fun decideUnifiedFailure(
+        facts: FailureFacts,
+        layer: RecoveryLayer,
+        currentQuality: Int,
+        available: List<Int>,
+        currentMode: VideoDecoderMode,
+        networkAvailable: Boolean = true,
+    ): RecoveryDecision {
+        val request = recoveryRequestFromFacts(
+            facts = facts,
+            layer = layer,
+            currentQuality = currentQuality,
+            available = available,
+            currentMode = currentMode,
+            networkAvailable = networkAvailable,
+        )
+        val decision = recovery.decide(request)
+        val upgraded = when (val action = decision.action) {
+            is RecoveryAction.RefetchAddress -> {
+                // 流过期 / 文件换过 / 域名不通 / 连接层死：这些需要带参数的 RefetchStream，
+                // 简单重取（不清缓存 / 不从头）救不回来。
+                when {
+                    facts.videoChanged -> RecoveryAction.RefetchStream(
+                        episodeOffset = 0, fromStart = true,
+                        dropTransport = false, consumeStreamBudget = false,
+                    )
+                    facts.streamExpired || facts.hostUnresolved || facts.transportDead ->
+                        RecoveryAction.RefetchStream(
+                            episodeOffset = 0, fromStart = false,
+                            dropTransport = facts.hostUnresolved || facts.transportDead,
+                            consumeStreamBudget = true,
+                        )
+                    else -> action
+                }
+            }
+            else -> action
+        }
+        if (upgraded === decision.action) return decision
+        return decision.copy(action = upgraded)
+    }
 }
