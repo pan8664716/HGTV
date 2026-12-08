@@ -33,7 +33,7 @@
 | --- | --- | --- | --- |
 | P1-01 | `SessionPlaybackPlayer` 承担会话、Surface、无缝切换、代理、音频策略等过多职责 | 拆成 KernelSession、SurfaceCoordinator、SeamlessCoordinator、ProxyLifecycle、AudioPolicy | 待改 |
 | P1-02 | UI 保存 generation、session、binding 等第二套播放状态 | UI 只订阅统一状态流，不自行过滤旧回调 | 待改 |
-| P1-03 | 无缝换集按 `kernelId` 硬编码 | 在 `PlayerKernelBehavior` 声明 Native / HostDual / None，宿主只按行为裁决 | 待改 |
+| P1-03 | 无缝换集按 `kernelId` 硬编码 | 在 `PlayerKernelBehavior` 声明 Native / HostDual / None，宿主只按行为裁决 | 已完成 |
 | P1-04 | `PlaybackFailurePolicy`、`PlaybackDegradation`、`UnifiedPlaybackRecovery`、`KernelFallback`、UI 恢复重复 | 统一为唯一恢复策略；TV/Phone 只执行 `RecoveryAction` | 待改 |
 | P1-05 | Exo 与 Media3 主体代码几乎复制 | 抽取共享内核组件，或只保留一个宿主内置引擎 | 待改 |
 | P1-06 | `Player` API 过度模仿 Exo，Tracks/Timeline/Events 语义不完整 | 重新定义窄接口，移除合成 Tracks 和恒真 Events | 待改 |
@@ -73,3 +73,4 @@
 - `./android/gradlew -p android test` 已通过。
 - `./android/gradlew -p android :app:lintRelease` 已通过。
 - `./android/gradlew -p android :app:assembleDebug` 已通过。
+- P1-03 已完成：内核 manifest 与工厂现在声明 `seamless`，宿主按 Native / HostDual / None 裁决，旧包仍保留兼容映射。
