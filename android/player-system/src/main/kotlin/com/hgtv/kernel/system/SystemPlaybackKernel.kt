@@ -50,10 +50,8 @@ class SystemPlaybackKernel(private val context: Context) : PlayerKernel {
     private var state = KernelState.IDLE
     private var playWhenReadyFlag = false
     private var prepared = false
-    private var pendingSeek = 0L
-    private var startSeekMs = 0L
-    private var seekVerifyToken = 0
-    private var seekingInFlight = false
+    /** P1-08：seek 目标、token、在途标记集中在同一个会话对象，避免散落多字段漏复位。 */
+    private val seek = SeekSession()
     private var durationMs = 0L
     private var bufferPercent = 0
     private var videoWidth = 0
@@ -110,10 +108,8 @@ class SystemPlaybackKernel(private val context: Context) : PlayerKernel {
     override fun setSource(source: PlaybackSource) {
         stopInternal(keepSource = false)
         this.source = source
-        this.pendingSeek = source.startPositionMs()
-        this.startSeekMs = 0L
-        this.seekingInFlight = false
-        this.seekVerifyToken++
+        seek.reset()
+        seek.target = source.startPositionMs()
         this.durationMs = 0L
         this.videoWidth = 0
         this.videoHeight = 0
@@ -214,13 +210,13 @@ class SystemPlaybackKernel(private val context: Context) : PlayerKernel {
 
     override fun seekTo(positionMs: Long) {
         val target = positionMs.coerceAtLeast(0L)
-        pendingSeek = target
+        seek.target = target
         bufferPercent = 0
         if (prepared) {
             val wasEnded = state == KernelState.ENDED
-            startSeekMs = if (playWhenReadyFlag) 0L else target
-            pendingSeek = if (state == KernelState.ENDED) target else 0L
-            seekingInFlight = true
+            seek.startMs = if (playWhenReadyFlag) 0L else target
+            seek.target = if (state == KernelState.ENDED) target else 0L
+            seek.inFlight = true
             mediaPlayer?.let { seekPlayer(it, target) }
             if (state == KernelState.ENDED && (durationMs <= 0L || target < durationMs)) {
                 setState(KernelState.READY)
@@ -228,7 +224,7 @@ class SystemPlaybackKernel(private val context: Context) : PlayerKernel {
             verifySeek(target)
             if (wasEnded && playWhenReadyFlag) startPlayback()
         } else {
-            pendingSeek = target
+            seek.target = target
         }
         listener?.onPositionDiscontinuity(target)
     }
@@ -239,16 +235,16 @@ class SystemPlaybackKernel(private val context: Context) : PlayerKernel {
      */
     private fun verifySeek(target: Long) {
         if (target <= 3_000L) return
-        val token = ++seekVerifyToken
+        val token = ++seek.token
         main.postDelayed({
-            if (released || token != seekVerifyToken || !prepared || !seekingInFlight || scrubbingActive) return@postDelayed
+            if (released || token != seek.token || !prepared || !seek.inFlight || scrubbingActive) return@postDelayed
             val player = mediaPlayer ?: return@postDelayed
             val current = runCatching { player.currentPosition.toLong() }.getOrDefault(0L)
             val drift = kotlin.math.abs(current - target)
             val landedWrong = drift > 5_000L &&
                 (current < target / 2 || current > target * 2)
             if (!landedWrong) {
-                seekingInFlight = false
+                seek.inFlight = false
                 return@postDelayed
             }
             android.util.Log.w(
@@ -367,8 +363,8 @@ class SystemPlaybackKernel(private val context: Context) : PlayerKernel {
         player.setOnCompletionListener { onCompletion() }
         player.setOnSeekCompleteListener {
             if (released || !prepared) return@setOnSeekCompleteListener
-            seekingInFlight = false
-            seekVerifyToken++
+            seek.inFlight = false
+            seek.token++
             val actual = getCurrentPosition()
             listener?.onPositionDiscontinuity(actual)
             if (playWhenReadyFlag && state == KernelState.READY) {
@@ -445,16 +441,16 @@ class SystemPlaybackKernel(private val context: Context) : PlayerKernel {
     private fun onPrepared(player: MediaPlayer) {
         if (released) return
         prepared = true
-        seekingInFlight = false
+        seek.inFlight = false
         durationMs = runCatching { player.duration.toLong() }.getOrDefault(0L).coerceAtLeast(0L)
         reportVideoFormat(player)
         val audioSession = runCatching { player.audioSessionId }.getOrDefault(0)
         if (audioSession > 0) listener?.onAudioSessionId(audioSession)
-        val initialSeek = pendingSeek
-        pendingSeek = 0L
-        startSeekMs = initialSeek
+        val initialSeek = seek.target
+        seek.target = 0L
+        seek.startMs = initialSeek
         if (initialSeek > 0L) {
-            seekingInFlight = true
+            seek.inFlight = true
             seekPlayer(player, initialSeek)
         }
         bufferPercent = 0
@@ -502,9 +498,7 @@ class SystemPlaybackKernel(private val context: Context) : PlayerKernel {
 
     private fun onCompletion() {
         if (released) return
-        startSeekMs = 0L
-        seekingInFlight = false
-        seekVerifyToken++
+        seek.reset()
         metricsProbeToken++
         setState(KernelState.ENDED)
         listener?.onIsPlayingChanged(false)
@@ -557,7 +551,7 @@ class SystemPlaybackKernel(private val context: Context) : PlayerKernel {
         val player = mediaPlayer ?: return
         if (!prepared) return
         if (state == KernelState.ENDED) {
-            val replayAt = if (pendingSeek > 0L) pendingSeek else 0L
+            val replayAt = if (seek.target > 0L) seek.target else 0L
             seekPlayer(player, replayAt)
             setState(KernelState.READY)
         }
@@ -574,8 +568,8 @@ class SystemPlaybackKernel(private val context: Context) : PlayerKernel {
             )
             return
         }
-        val resumeAt = startSeekMs
-        startSeekMs = 0L
+        val resumeAt = seek.startMs
+        seek.startMs = 0L
         if (resumeAt > 5_000L) {
             main.postDelayed({
                 if (!released && prepared && playWhenReadyFlag) {
@@ -675,16 +669,13 @@ class SystemPlaybackKernel(private val context: Context) : PlayerKernel {
         abandonAudioFocus()
         metricsProbeToken++
         firstFramePollToken++
-        seekVerifyToken++
-        seekingInFlight = false
+        seek.reset()
         mediaPlayer?.let { player ->
             runCatching { player.setSurface(null) }
             runCatching { player.reset() }
         }
         prepared = false
         appliedPlaybackSpeed = 1f
-        pendingSeek = 0L
-        startSeekMs = 0L
         durationMs = 0L
         bufferPercent = 0
         firstFrameDispatched = false
@@ -701,8 +692,7 @@ class SystemPlaybackKernel(private val context: Context) : PlayerKernel {
     private fun releasePlaybackResources() {
         metricsProbeToken++
         firstFramePollToken++
-        seekVerifyToken++
-        seekingInFlight = false
+        seek.reset()
         firstFrameDispatched = false
         videoWidth = 0
         videoHeight = 0
@@ -712,7 +702,6 @@ class SystemPlaybackKernel(private val context: Context) : PlayerKernel {
         }
         prepared = false
         appliedPlaybackSpeed = 1f
-        startSeekMs = 0L
         durationMs = 0L
         bufferPercent = 0
         lastReportedMetricFrames = -1L
@@ -863,4 +852,16 @@ class SystemPlaybackKernel(private val context: Context) : PlayerKernel {
             Thread(runnable, "hgtv-system-release").apply { isDaemon = true }
         }
     }
+
+    /** P1-08：seek 补偿会话。目标、取消 token、在途标记、起始位置都在这里，复位一次到位。 */
+    private class SeekSession {
+        var target: Long = 0L
+        var startMs: Long = 0L
+        var token: Int = 0
+        var inFlight: Boolean = false
+
+        fun invalidate() { token++ }
+        fun reset() { target = 0L; startMs = 0L; token++; inFlight = false }
+    }
+
 }
