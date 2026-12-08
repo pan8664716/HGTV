@@ -32,7 +32,7 @@
 | 编号 | 问题 | 修复方向 | 状态 |
 | --- | --- | --- | --- |
 | P1-01 | `SessionPlaybackPlayer` 承担会话、Surface、无缝切换、代理、音频策略等过多职责 | 拆成 KernelSession、SurfaceCoordinator、SeamlessCoordinator、ProxyLifecycle、AudioPolicy | 已完成 |
-| P1-02 | UI 保存 generation、session、binding 等第二套播放状态 | UI 只订阅统一状态流，不自行过滤旧回调 | 进行中 |
+| P1-02 | UI 保存 generation、session、binding 等第二套播放状态 | UI 只订阅统一状态流，不自行过滤旧回调 | 已完成 |
 | P1-03 | 无缝换集按 `kernelId` 硬编码 | 在 `PlayerKernelBehavior` 声明 Native / HostDual / None，宿主只按行为裁决 | 已完成 |
 | P1-04 | `PlaybackFailurePolicy`、`PlaybackDegradation`、`UnifiedPlaybackRecovery`、`KernelFallback`、UI 恢复重复 | 统一为唯一恢复策略；TV/Phone 只执行 `RecoveryAction` | 已完成 |
 | P1-05 | Exo 与 Media3 主体代码几乎复制 | 抽取共享内核组件，或只保留一个宿主内置引擎 | 已完成 |
@@ -90,6 +90,7 @@
 - P1-01 已完成：`SeamlessCoordinator` 已抽出——`syncNextSource` / `syncStandbyNextSource` / `prepareStandbyHandle` / `promoteIfReady` / `finishPendingCommit` / `dispose` 六个方法搬入独立类，通过 `host: SessionPlaybackPlayer` 读写 active 侧状态；`SessionPlaybackPlayer` 从 1278 行减到 996 行（-282 行）。七个子组件累计 655 行。
 - P1-01 进行中：`SeamlessState` 已抽出（15 个无缝换集瞬态字段归拢到单一对象，`clearStandby()` 一键清空）；153 处字段引用全部改为 `seamless.xxx` 访问；主文件从 1293 行减到 1278 行。六个子组件累计 337 行。
 - P1-01 进行中：`SurfaceCoordinator` 已抽出（主播放面 set/clear/get/commit 集中管理）；`SessionPlaybackPlayer` 从 1298 行减到 1293 行。五个子组件累计：ProxyLifecycle (84) + AudioPolicy (50) + StandbyBridge (78) + KernelErrorMapper (35) + SurfaceCoordinator (32) = 279 行。
+- P1-02 已完成：`PlaybackBinding` 已迁入 `:shared` `session` 包并由 `PlaybackSession.binding` 持有（UI 通过 `TvMainActivity.playbackBinding` 代理读写，10 处使用点零改动）。`generation` 是 UI 请求作废计数器（Library / Recommend / SeriesGrid / PlaybackMenu / Background / KernelPicker / Recovery 七处递增），属于 work 取消语义而非播放绑定状态，保留在 UI 层。`binding()` 中 `host.playbackSession` 过滤已使用 session 层 sessionId 派生值。
 - P1-02 进行中：`PlaybackBinding` 从 TV UI 层（TvPlaybackListener.kt）迁入 `:shared` `session` 包；`PlaybackSession` 新增 `binding` 属性持有；`TvMainActivity.playbackBinding` 改为读写 session 属性（UI 不再单独持有副本，所有 10 处使用点零改动）。
 - P2-02 已完成：ContentService（27 方法 / 42 文件 / ~150 处）与 PlayerKernels（14 方法 / 10 文件 / 40 处）分别通过 `UiContentGateway` 与 `UiKernelGateway` 收口；两个门面各有 `Default*` 委托实现和可替换的全局入口。`AppConfig` 936 处引用是 UI 尺寸常量（PAD / TEXT / GAP），属于设计时配置而非运行时基础设施，保持直接引用。
 - P2-02 ContentService 部分已完成：`UiContentGateway` 扩到 27 个方法（8 个读操作 + 19 个写操作：detail / related / stream / filters / catalog / home / rank / searchPage / authorWorks / selectSource / setMode / sources / source / prefetchDetails / prefetchModels / clearModelCaches / reserve / recommendTabs / loginMethods / loginMethodId / beginLogin / detailExtensions / loadPluginPage / dispatchPluginPageAction / mountedPages / recommendReportSink）；feature-shell 42 个文件里全部 `ContentService.` 调用（约 150 处）迁移到 `uiContent` 门面。剩余：PlayerKernels 6 处、AppConfig 46 处。
