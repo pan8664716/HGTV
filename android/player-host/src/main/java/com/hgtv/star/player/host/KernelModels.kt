@@ -110,6 +110,13 @@ data class KernelManifest(
                 id == "system" || id == "ijk" -> PlayerSeamlessMode.HOST_DUAL
                 else -> PlayerSeamlessMode.UNSPECIFIED
             }
+            // 旧 .hgtvk 没有 behavior 扩展字段时，按已知 id 给出与内置工厂一致的默认值；
+            // 新包一律在 manifest 里显式声明。
+            val legacyDirectStream = id == "exo" || id == "media3" || id == "ijk" ||
+                (id == "system" && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M)
+            val legacyInstantFrame = id != "mpv"
+            val legacyHeartbeat = id != "exo" && id != "media3"
+            val legacyDualSeamless = id == "system" || id == "ijk"
             val behavior = PlayerKernelBehavior.builder()
                 .usesFactEvents(behaviorObj?.optBoolean("usesFactEvents", false) ?: false)
                 .reportsFirstFrame(behaviorObj?.optBoolean("reportsFirstFrame", true) ?: true)
@@ -125,6 +132,22 @@ data class KernelManifest(
                 .selfManagedAudioFocus(behaviorObj?.optBoolean("selfManagedAudioFocus", true) ?: true)
                 .selfManagedWakeLock(behaviorObj?.optBoolean("selfManagedWakeLock", true) ?: true)
                 .emitsEndedOnStop(behaviorObj?.optBoolean("emitsEndedOnStop", false) ?: false)
+                .supportsDirectStreamProvider(
+                    behaviorObj?.optBoolean("supportsDirectStreamProvider", legacyDirectStream)
+                        ?: legacyDirectStream,
+                )
+                .instantNativeFrame(
+                    behaviorObj?.optBoolean("instantNativeFrame", legacyInstantFrame)
+                        ?: legacyInstantFrame,
+                )
+                .needsFrameHeartbeat(
+                    behaviorObj?.optBoolean("needsFrameHeartbeat", legacyHeartbeat)
+                        ?: legacyHeartbeat,
+                )
+                .legacyHostDualSeamless(
+                    behaviorObj?.optBoolean("legacyHostDualSeamless", legacyDualSeamless)
+                        ?: legacyDualSeamless,
+                )
                 .seamlessMode(seamlessMode)
                 .build()
             return KernelManifest(
