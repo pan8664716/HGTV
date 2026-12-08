@@ -20,6 +20,7 @@ captures/
 outputs/
 logs/
 *.log
+__pycache__/
 
 # Generated plugin and kernel artifacts
 tools/content-plugins/work/
