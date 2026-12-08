@@ -48,7 +48,7 @@
 | P2-01 | `:shared` 大量 `api` 泄漏 OkHttp/Coroutines/ZXing/Media 等实现 | 依赖改为 `implementation`，UI 依赖接口 | 待改 |
 | P2-02 | UI 层直接引用 ContentService、PlayerKernels、AppConfig 等大量入口 | 注入小型 Facade，减少页面对基础设施的直接依赖 | 待改 |
 | P2-03 | 大文件和 Activity 扩展函数过多 | 播放页、设置页、详情页拆 State/Presenter/Renderer | 待改 |
-| P2-04 | 缺少假内核契约测试 | 增加 READY/BUFFERING/ERROR/Surface/transition/error-thread 契约测试 | 待改 |
+| P2-04 | 缺少假内核契约测试 | 增加 READY/BUFFERING/ERROR/Surface/transition/error-thread 契约测试 | 进行中 |
 | P2-05 | 缺少 detekt/ktlint、依赖图检查 | 建立静态检查与 CI 门槛 | 待改 |
 | P2-06 | 动态内容插件存在 `PluginEnvironment.host: Any?` 和 trusted core classloader 边界风险 | 显式定义可信插件 SPI，移除 Any 强转 | 待改 |
 | P2-07 | targetSdk 29、全局 cleartext、外部存储权限攻击面较大 | 按域收敛明文流量，外部恢复能力改为显式授权与最小权限 | 待改 |
@@ -74,3 +74,4 @@
 - `./android/gradlew -p android :app:lintRelease` 已通过。
 - `./android/gradlew -p android :app:assembleDebug` 已通过。
 - P1-03 已完成：内核 manifest 与工厂现在声明 `seamless`，宿主按 Native / HostDual / None 裁决，旧包仍保留兼容映射。
+- P2-04 已新增播放状态机与内核回退测试；假内核契约测试继续推进中。
