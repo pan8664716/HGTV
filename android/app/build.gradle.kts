@@ -7,6 +7,7 @@ import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.TaskAction
 import org.gradle.process.ExecOperations
+import java.io.File
 import java.util.Properties
 import javax.inject.Inject
 
@@ -14,6 +15,10 @@ plugins { id("com.android.application"); kotlin("android") }
 apply(plugin = "com.efs.sdk.plugin")
 val signingProperties = Properties().apply { val config = rootProject.file("keystore.properties"); if (config.exists()) config.inputStream().use { load(it) } }
 fun signingValue(env: String, key: String): String? = System.getenv(env) ?: signingProperties.getProperty(key)
+fun signingFile(value: String?): java.io.File? = value?.let { raw ->
+    val candidate = File(raw)
+    if (candidate.isAbsolute) candidate else rootProject.projectDir.resolve(raw)
+}
 
 android {
     namespace = "com.hgtv.star"
@@ -37,7 +42,7 @@ android {
     buildFeatures { buildConfig = true }
     signingConfigs {
         create("delivery") {
-            storeFile = signingValue("HGTV_KEYSTORE", "storeFile")?.let { file(it) }
+            storeFile = signingFile(signingValue("HGTV_KEYSTORE", "storeFile"))
             storePassword = signingValue("HGTV_STORE_PASSWORD", "storePassword")
             keyAlias = signingValue("HGTV_KEY_ALIAS", "keyAlias")
             keyPassword = signingValue("HGTV_KEY_PASSWORD", "keyPassword")
