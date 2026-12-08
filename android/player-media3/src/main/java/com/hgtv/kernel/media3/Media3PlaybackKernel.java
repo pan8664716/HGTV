@@ -27,7 +27,7 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecUtil;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.exoplayer.source.MediaSource;
 import androidx.media3.exoplayer.source.ProgressiveMediaSource;
-import androidx.media3.exoplayer.source.hls.HlsMediaSource;
+import androidx.media3.exoplayer.hls.HlsMediaSource;
 import androidx.media3.datasource.BaseDataSource;
 import androidx.media3.datasource.DataSource;
 import androidx.media3.datasource.DataSourceException;
@@ -37,7 +37,7 @@ import androidx.media3.datasource.HttpDataSource;
 import androidx.media3.datasource.ResolvingDataSource;
 import androidx.media3.common.MimeTypes;
 import androidx.media3.exoplayer.video.VideoFrameMetadataListener;
-import androidx.media3.exoplayer.video.VideoSize;
+import androidx.media3.common.VideoSize;
 import com.hgtv.star.player.api.BufferProfile;
 import com.hgtv.star.player.api.ContentType;
 import com.hgtv.star.player.api.DecoderMode;
@@ -257,7 +257,6 @@ public final class Media3PlaybackKernel implements PlayerKernel {
         kernelState = KernelState.IDLE;
         if (player != null) {
             player.stop();
-            player.clearMediaItems();
             applyEffectiveSeekParameters();
         }
     }

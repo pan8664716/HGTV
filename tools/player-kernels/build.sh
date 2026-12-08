@@ -99,6 +99,7 @@ export IJK_VERSION IJK_VERSION_CODE MEDIA3_VERSION MEDIA3_VERSION_CODE MPV_VERSI
 export EXO_VERSION EXO_VERSION_CODE SYSTEM_VERSION SYSTEM_VERSION_CODE
 
 if [[ ! -s "$ENGINE_LIST" ]]; then
+  mkdir -p "$WORK"
   JAVA_HOME="${JAVA_HOME:-/opt/homebrew/Cellar/openjdk@17/17.0.20.1/libexec/openjdk.jdk/Contents/Home}" \
     "$ROOT/android/gradlew" -p "$KROOT/resolver" printEngine --console=plain \
     | grep '^/' > "$ENGINE_LIST"
@@ -284,6 +285,9 @@ with open(src, 'r') as f:
 
 # import 替换：从最具体的路径开始，避免部分前缀误匹配
 replacements = [
+    ('com.google.android.exoplayer2.source.hls.HlsMediaSource', 'androidx.media3.exoplayer.hls.HlsMediaSource'),
+    ('com.google.android.exoplayer2.video.VideoSize', 'androidx.media3.common.VideoSize'),
+    ('com.google.android.exoplayer2.video.', 'androidx.media3.exoplayer.video.'),
     ('com.google.android.exoplayer2.analytics.', 'androidx.media3.exoplayer.analytics.'),
     ('com.google.android.exoplayer2.audio.AudioAttributes', 'androidx.media3.common.AudioAttributes'),
     ('com.google.android.exoplayer2.decoder.', 'androidx.media3.exoplayer.'),
@@ -420,4 +424,4 @@ ls -lh "$OUT"
 
 # 构建期冒烟：包结构、入口类、native 依赖与版本一致性。
 # 任何一项失败都让这次构建失败，避免把坏包推到内核仓库。
-python3 "$KROOT/verify_kernels.py" "$OUT" "$ROOT/android"
+python3 "$KROOT/verify_kernels.py" "$OUT" "$ROOT"
