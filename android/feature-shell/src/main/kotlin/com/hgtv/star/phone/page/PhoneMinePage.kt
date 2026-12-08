@@ -77,88 +77,10 @@ class PhoneMinePage(
 
     private val compactTopBar = context.resources.configuration.orientation ==
         android.content.res.Configuration.ORIENTATION_LANDSCAPE
-    private val avatarSize = context.dp(if (compactTopBar) 22 else 26)
     private val topBar = PhoneTopBar(context)
     private val pageContent = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-    private val topAvatarImage = ImageView(context).apply {
-        scaleType = ImageView.ScaleType.CENTER_CROP
-        clipToCircleCompat(this)
-    }
-    private val topAvatar = FrameLayout(context).apply {
-        applySoft(
-            SoftStyle.RAISED,
-            PhoneStyle.surfaceHigh,
-            (if (compactTopBar) 22f else 26f) / 2f,
-            PhoneStyle.SOFT_BAND_COMPACT,
-        )
-        addView(topAvatarImage, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT,
-        ))
-        contentDescription = UiText.get(com.hgtv.star.shared.R.string.ui_0232)
-    }
-    private val topName = TextView(context).apply {
-        text = UiText.get(com.hgtv.star.shared.R.string.ui_0135)
-        setTextColor(PhoneStyle.text)
-        phoneSize(com.hgtv.star.phone.ui.PhoneType.subtitle(compactTopBar))
-        setTypeface(typeface, android.graphics.Typeface.BOLD)
-        maxLines = 1
-        ellipsize = android.text.TextUtils.TruncateAt.END
-    }
-    private val deviceLinkGlyph = PhoneGlyph(context, PhoneGlyph.Kind.DEVICE_LINK).apply {
-        tint = PhoneStyle.text
-        contentDescription = "设备互联"
-    }
-    private val topDeviceLink = LinearLayout(context).apply {
-        val sizeDp = if (compactTopBar) 22f else 26f
-        gravity = Gravity.CENTER
-        contentDescription = "设备互联"
-        applySoft(
-            style = SoftStyle.RAISED,
-            fill = PhoneStyle.surface,
-            radiusDp = sizeDp / 2f,
-            bandDp = PhoneStyle.SOFT_BAND_COMPACT,
-        )
-        attachSoftPress()
-        addView(deviceLinkGlyph, LinearLayout.LayoutParams(
-            context.dp(if (compactTopBar) AppConfig.Ui.Phone.Account.LINK_ICON_COMPACT_DP else AppConfig.Ui.Phone.Account.LINK_ICON_DP),
-            context.dp(if (compactTopBar) AppConfig.Ui.Phone.Account.LINK_ICON_COMPACT_DP else AppConfig.Ui.Phone.Account.LINK_ICON_DP),
-        ))
-        setOnClickListener { PhoneDeviceLinkActivity.open(context) }
-    }
-    private val topTextColumn = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(context.dp(PhoneDimen.GAP_MD), 0, 0, 0)
-        addView(topName, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-        ))
-    }
-    private val topAccount = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        clipChildren = false
-        clipToPadding = false
-        layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-        )
-        addView(topAvatar, LinearLayout.LayoutParams(
-            avatarSize,
-            avatarSize,
-        ))
-        addView(topTextColumn, LinearLayout.LayoutParams(
-            0,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            1f,
-        ))
-        val linkSize = context.dp(if (compactTopBar) AppConfig.Ui.Phone.Account.LINK_BOX_COMPACT_DP else AppConfig.Ui.Phone.Account.LINK_BOX_DP)
-        addView(topDeviceLink, LinearLayout.LayoutParams(
-            linkSize,
-            linkSize,
-        ).apply { leftMargin = context.dp(PhoneDimen.GAP_SM) })
-        contentDescription = UiText.get(com.hgtv.star.shared.R.string.ui_0233)
-        setOnClickListener {
+    private val topAccount = PhoneMineTopBar(context).apply {
+        setAccountClick {
             if (accountSource()) {
                 context.phoneNav().open(Route.Account)
             } else {
@@ -170,6 +92,7 @@ class PhoneMinePage(
             }
         }
     }
+    private val avatarSize get() = topAccount.avatarSize
     private val library = PhoneServices.library(context)
     /** 账号、历史/收藏等栏目作为列表第一项，和海报一起滚动，不自动隐藏。 */
     private val body = LinearLayout(context).apply {
@@ -211,7 +134,6 @@ class PhoneMinePage(
     private var historyHasMore = true
     private var historyLoading = false
     private var historyEmptyPages = 0
-    private var avatarUrl: String = ""
     /** 当前栏目是否处于批量选择模式；切换栏目 / 筛选或删除后退出。 */
     private var batchMode = false
     private var batchBar: LinearLayout? = null
@@ -422,12 +344,7 @@ class PhoneMinePage(
 
     private fun renderDeviceLink(state: PhoneCastRuntime.State, remote: CastRemoteState?) {
         val connected = state.active && (state.connectedClients > 0 || remote != null)
-        deviceLinkGlyph.tint = if (connected) DeviceLinkSuccess else PhoneStyle.text
-        topDeviceLink.contentDescription = if (connected) {
-            "设备互联，已连接：${PhoneCastRuntime.connectedTvName(context, state)}"
-        } else {
-            "设备互联，未连接"
-        }
+        topAccount.setDeviceLink(connected, PhoneCastRuntime.connectedTvName(context, state))
     }
 
     private fun refresh() {
@@ -710,32 +627,10 @@ class PhoneMinePage(
 
     private fun updateTopAccount() {
         val account = accountState()
-        topDeviceLink.visibility = View.VISIBLE
+        topAccount.update(account.signedIn, account.nickname, accountSource())
         val avatarUrl = if (account.signedIn) accountAvatarUrl() else ""
-        if (avatarUrl != this.avatarUrl) {
-            this.avatarUrl = avatarUrl
-            if (avatarUrl.isBlank()) {
-                topAvatarImage.setImageDrawable(null)
-            } else {
-                PhoneServices.artwork(context).load(
-                    topAvatarImage,
-                    avatarUrl,
-                    widthPx = avatarSize,
-                    heightPx = avatarSize,
-                )
-            }
-        }
-        topName.text = when {
-            !account.signedIn -> "未登录"
-            !account.nickname.isNullOrBlank() -> account.nickname.orEmpty()
-            else -> "已登录"
-        }
-        topAccount.contentDescription = if (account.signedIn) {
-            "账号${account.nickname.orEmpty()}"
-        } else if (!accountSource()) {
-            "当前内容源不支持账号"
-        } else {
-            "未登录，点击登录"
+        topAccount.setAvatarUrl(avatarUrl) { view, url, w, h ->
+            PhoneServices.artwork(context).load(view, url, widthPx = w, heightPx = h)
         }
     }
 
