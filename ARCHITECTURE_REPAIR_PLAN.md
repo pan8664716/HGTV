@@ -87,6 +87,7 @@
 - P2-03 进行中：第四步 `DetailPage.kt`（1015 行）拆出 `DetailRelatedWorks.kt`（141 行，相关剧集 / 作者作品预取与铺排）；主文件减到 911 行。第三步 `PhoneCastService.kt`（1231 行）拆出 `PhoneCastRuntime.kt`（387 行）；主文件减到 914 行。第二步 `SettingsPage.kt`（1603 行）拆出 `SettingsContentPlatform.kt`（354 行）；主文件减到 1271 行。
 - P2-03 进行中：第二步 `PhoneCastService.kt`（1231 行）拆出 `PhoneCastRuntime.kt`（387 行，状态 object + AuthStore）；主文件减到 914 行。第三步 `SettingsPage.kt`（1603 行）拆出 `SettingsContentPlatform.kt`（354 行，内容平台 picker / manager / QR 安装 / 卸载确认）；主文件减到 1271 行。后续继续拆播放页 / 详情页。
 - P2-03 进行中：第一步 `SettingsPage.kt`（1603 行）拆出 `SettingsContentPlatform.kt`（354 行，内容平台 picker / manager / QR 安装 / 卸载确认）；主文件减到 1271 行。后续继续拆播放页 / 详情页。
+- P1-01 进行中：`SeamlessState` 已抽出（15 个无缝换集瞬态字段归拢到单一对象，`clearStandby()` 一键清空）；153 处字段引用全部改为 `seamless.xxx` 访问；主文件从 1293 行减到 1278 行。六个子组件累计 337 行。
 - P1-01 进行中：`SurfaceCoordinator` 已抽出（主播放面 set/clear/get/commit 集中管理）；`SessionPlaybackPlayer` 从 1298 行减到 1293 行。五个子组件累计：ProxyLifecycle (84) + AudioPolicy (50) + StandbyBridge (78) + KernelErrorMapper (35) + SurfaceCoordinator (32) = 279 行。
 - P1-02 进行中：`PlaybackBinding` 从 TV UI 层（TvPlaybackListener.kt）迁入 `:shared` `session` 包；`PlaybackSession` 新增 `binding` 属性持有；`TvMainActivity.playbackBinding` 改为读写 session 属性（UI 不再单独持有副本，所有 10 处使用点零改动）。
 - P2-02 已完成：ContentService（27 方法 / 42 文件 / ~150 处）与 PlayerKernels（14 方法 / 10 文件 / 40 处）分别通过 `UiContentGateway` 与 `UiKernelGateway` 收口；两个门面各有 `Default*` 委托实现和可替换的全局入口。`AppConfig` 936 处引用是 UI 尺寸常量（PAD / TEXT / GAP），属于设计时配置而非运行时基础设施，保持直接引用。
