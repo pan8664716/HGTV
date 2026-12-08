@@ -43,10 +43,10 @@ dependencies {
     api("androidx.core:core:1.8.0")
     // 兼容层的 VectorDrawableCompat（API 21 以下要它才能解矢量图）。
     api("androidx.vectordrawable:vectordrawable:1.1.0")
-    api("com.squareup.okhttp3:okhttp:3.12.13")
-    api("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    implementation("com.squareup.okhttp3:okhttp:3.12.13")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     // 扫码登录的二维码生成。
-    api("com.google.zxing:core:3.4.1")
+    implementation("com.google.zxing:core:3.4.1")
     // MediaSession（TV 端的媒体键 / 手机的锁屏控制）都走这一层。
     api("androidx.media:media:1.6.0")
 

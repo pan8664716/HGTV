@@ -177,6 +177,8 @@ dependencies {
     // 页面实现与三态 renderer 都在 :feature-shell；本模块只做「装壳 + 启动路由」。
     implementation(project(":feature-shell"))
     implementation("androidx.core:core:1.8.0")
+    // P2-01：shared 的 OkHttp 降为 implementation 后，app 直接引用了 Dns 超类需要自己的依赖。
+    implementation("com.squareup.okhttp3:okhttp:3.12.13")
     implementation("androidx.multidex:multidex:2.0.1")
     implementation("androidx.vectordrawable:vectordrawable:1.1.0")
     // ART 基线 profile 的落盘者（见 `src/main/baseline-prof.txt`）。
