@@ -703,6 +703,9 @@ class SystemPlaybackKernel(private val context: Context) : PlayerKernel {
         firstFramePollToken++
         seekVerifyToken++
         seekingInFlight = false
+        firstFrameDispatched = false
+        videoWidth = 0
+        videoHeight = 0
         mediaPlayer?.let { player ->
             runCatching { player.setSurface(null) }
             runCatching { player.reset() }
