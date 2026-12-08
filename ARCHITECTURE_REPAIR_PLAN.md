@@ -37,7 +37,7 @@
 | P1-04 | `PlaybackFailurePolicy`、`PlaybackDegradation`、`UnifiedPlaybackRecovery`、`KernelFallback`、UI 恢复重复 | 统一为唯一恢复策略；TV/Phone 只执行 `RecoveryAction` | 待改 |
 | P1-05 | Exo 与 Media3 主体代码几乎复制 | 抽取共享内核组件，或只保留一个宿主内置引擎 | 待改 |
 | P1-06 | `Player` API 过度模仿 Exo，Tracks/Timeline/Events 语义不完整 | 重新定义窄接口，移除合成 Tracks 和恒真 Events | 待改 |
-| P1-07 | IJK `stop()` 实际销毁实例，且 stop 后 proxy 释放存在竞态 | 明确 stop/reset/release 行为；内核停止完成后再关闭 provider | 待改 |
+| P1-07 | IJK `stop()` 实际销毁实例，且 stop 后 proxy 释放存在竞态 | 明确 stop/reset/release 行为；内核停止完成后再关闭 provider | 已完成 |
 | P1-08 | System seek 补偿逻辑散落多个字段 | 建立 SeekSession：目标、token、完成回调、失败重试 | 待改 |
 | P1-09 | MPV `setNextSource()` 全局修改 HTTP header | MPV header 改为 per-load 或放弃 MPV 原生 next | 待改 |
 

@@ -232,6 +232,21 @@ public final class IjkPlaybackKernel implements PlayerKernel {
         }
         released = true;
         stopInternal(false);
+        // release() 是最后一次调用：宿主已经关掉 proxy，异步释放不会撞上在读线程。
+        // native release() 放到串行守护线程收尾，避免退出阻塞主线程。
+        final IjkMediaPlayer dying = player;
+        player = null;
+        if (dying != null) {
+            RELEASE_EXECUTOR.execute(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        dying.release();
+                    } catch (Throwable ignored) {
+                    }
+                }
+            });
+        }
         main.removeCallbacksAndMessages(null);
         releaseWake();
         abandonAudioFocus();
@@ -878,31 +893,24 @@ public final class IjkPlaybackKernel implements PlayerKernel {
         frameProbeToken++;
         releaseWake();
         abandonAudioFocus();
-        final IjkMediaPlayer old = player;
-        player = null;
-        if (old != null) {
+        // stop() 只重置到 IDLE，不销毁实例：下一次 prepare() 里的 reset() 会复用同一实例。
+        // 销毁 + 异步 release() 与宿主 closeProxies() 存在竞态——native 线程可能还在
+        // 读 KernelStreamProvider，而 proxy 已经被关掉（IjkPlaybackKernel P1-07）。
+        // 这里同步 reset() 阻塞等待内部消息循环停完，返回时保证没有 native 线程在读。
+        final IjkMediaPlayer current = player;
+        if (current != null) {
             try {
-                old.resetListeners();
+                current.resetListeners();
             } catch (Throwable ignored) {
             }
             try {
-                old.setSurface(null);
+                current.setSurface(null);
             } catch (Throwable ignored) {
             }
             try {
-                old.reset();
+                current.reset();
             } catch (Throwable ignored) {
             }
-            // native release() 放到串行守护线程收尾，避免切集或退出阻塞主线程。
-            RELEASE_EXECUTOR.execute(new Runnable() {
-                @Override
-                public void run() {
-                    try {
-                        old.release();
-                    } catch (Throwable ignored) {
-                    }
-                }
-            });
         }
         prepared = false;
         appliedSpeed = 1f;
