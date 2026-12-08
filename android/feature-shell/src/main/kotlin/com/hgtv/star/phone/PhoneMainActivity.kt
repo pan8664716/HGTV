@@ -78,19 +78,19 @@ class PhoneMainActivity : PhoneActivity() {
         var pendingMineState: PhoneMinePage.State? = null
     }
 
-    private lateinit var content: FrameLayout
-    private lateinit var tabBar: PhoneTabBar
+    internal lateinit var content: FrameLayout
+    internal lateinit var tabBar: PhoneTabBar
     /** 当前来源支持的底栏页（0 推荐 / 1 分类 / 2 榜单 / 3 我的）。 */
-    private var mainTabs: List<Int> = listOf(0, 1, 2, 3)
-    private var current = -1
-    private val pages = arrayOfNulls<View>(4)
+    internal var mainTabs: List<Int> = listOf(0, 1, 2, 3)
+    internal var current = -1
+    internal val pages = arrayOfNulls<View>(4)
     private var lastTabTapIndex = -1
     private var lastTabTapAt = 0L
     private var lastBackAt = 0L
-    private var mainSwipeTo = -1
-    private var mainSwipeOutgoing: View? = null
-    private var mainSwipeIncoming: View? = null
-    private var mainSwipeGeneration = 0
+    internal var mainSwipeTo = -1
+    internal var mainSwipeOutgoing: View? = null
+    internal var mainSwipeIncoming: View? = null
+    internal var mainSwipeGeneration = 0
     /**
      * 建这一屏时用的主题：从设置页回来时如果主题变了，整屏重建一次。
      *
@@ -104,7 +104,7 @@ class PhoneMainActivity : PhoneActivity() {
     private var builtSourceId = ""
     private var builtSourceMode = com.hgtv.star.shared.content.SourceMode.SINGLE
     /** 建这一屏时用的滑动模式；设置改了以后整屏重建，避免保留旧手势锁。 */
-    private var builtSwipeMode = com.hgtv.star.core.MainSwipeMode.ALL
+    internal var builtSwipeMode = com.hgtv.star.core.MainSwipeMode.ALL
     /** 建这一屏时的海报卡样式；从设置页回来变了就整屏重建。 */
     private var builtCardStyle: com.hgtv.star.core.shell.CardSpec? = null
     /** 主页在后台时遇到尺寸变化：等回到前台再重建，避免拆掉播放页正在借用的 Surface。 */
@@ -118,7 +118,8 @@ class PhoneMainActivity : PhoneActivity() {
     /** 调试面板（设置 → 调试模式）：与 TV 一样挂在 root 上，跨 tab 存活。 */
     private var debugOverlay: com.hgtv.star.phone.ui.PhoneDebugOverlay? = null
     /** 面板挂在哪：整窗的 root（不随 tab 重建）。 */
-    private lateinit var debugRoot: FrameLayout
+    internal lateinit var debugRoot: FrameLayout
+    internal var debugRootInitialized = false
     /** 设备注册完成后的页面刷新入口；Activity 销毁时必须注销，避免持有旧视图。 */
     private var registrationCleanup: (() -> Unit)? = null
     /** 内容插件注册完成后的页面刷新入口；Activity 销毁时必须注销。 */
@@ -209,6 +210,7 @@ class PhoneMainActivity : PhoneActivity() {
             ?: savedInstanceState?.getInt(STATE_TAB, -1)?.takeIf { it in pages.indices }
         pendingTab = -1
         debugRoot = root
+        debugRootInitialized = true
         registrationCleanup = PhoneIdentity.onRegistrationFinished { outcome ->
             if(outcome==com.hgtv.star.shared.data.DeviceRegistration.Outcome.REGISTERED) {
                 (pages.getOrNull(0) as? PhoneRecommendPage)?.onIdentityReady()
@@ -470,7 +472,7 @@ class PhoneMainActivity : PhoneActivity() {
         }
     }
 
-    private fun show(index: Int) {
+    internal fun show(index: Int) {
         finishMainTabSwipe()
         android.util.Log.i("HGTV-PAGE", "show index=$index current=$current pages=${pages.map { it?.javaClass?.simpleName }}")
         // 状态栏跟着 tab 走：推荐页是满屏视频，顶部不挂状态栏；其余三页是列表，照常显示。
@@ -504,124 +506,9 @@ class PhoneMainActivity : PhoneActivity() {
         if (page is PhoneCategoryPage) page.onShown()
         syncKeepScreenOn()
         // 调试面板的「页面」字段跟着 tab 走。
-        if (::debugRoot.isInitialized) syncDebugOverlay()
+        if (debugRootInitialized) syncDebugOverlay()
     }
 
-    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        if (ev.actionMasked == MotionEvent.ACTION_DOWN) finishMainTabSwipe()
-        return super.dispatchTouchEvent(ev)
-    }
-
-    private fun canStartMainTabSwipe(direction: Int): Boolean {
-        val pos = mainTabs.indexOf(current)
-        return pos >= 0 && pos + direction in mainTabs.indices
-    }
-
-    private fun startMainTabSwipe(direction: Int) {
-        finishMainTabSwipe()
-        if (!canStartMainTabSwipe(direction)) return
-        val from = current
-        val to = mainTabs[mainTabs.indexOf(from) + direction]
-        val outgoing = (content.getChildAt(0) as? View) ?: pages.getOrNull(from) ?: return
-        val incoming = pages[to] ?: createPage(to).also { pages[to] = it }
-        val width = content.width.coerceAtLeast(1)
-        if (reduceMainTabAnimation()) {
-            resetPagePosition(outgoing)
-            show(to)
-            return
-        }
-        resetPagePosition(outgoing)
-        resetPagePosition(incoming)
-        (incoming.parent as? ViewGroup)?.removeView(incoming)
-        incoming.translationX = direction * width.toFloat()
-        content.addView(incoming, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT,
-        ))
-        content.bringChildToFront(incoming)
-        applyPageBottomInsets()
-        if (outgoing is PhoneRecommendPage) outgoing.onHidden()
-        when (incoming) {
-            is PhoneRecommendPage -> incoming.onShown()
-            is PhoneCategoryPage -> incoming.onShown()
-        }
-
-        mainSwipeTo = to
-        mainSwipeOutgoing = outgoing
-        mainSwipeIncoming = incoming
-        val generation = ++mainSwipeGeneration
-        var focusSent = false
-        val duration = PhonePagerMotion.duration(
-            distancePx = width.toFloat(),
-            viewportPx = width,
-        )
-        outgoing.animate()
-            .translationX(-direction * width.toFloat())
-            .setDuration(duration)
-            .setInterpolator(PhonePagerMotion.interpolator)
-            .start()
-        incoming.animate()
-            .translationX(0f)
-            .setDuration(duration)
-            .setInterpolator(PhonePagerMotion.interpolator)
-            .setUpdateListener {
-                if (generation != mainSwipeGeneration || focusSent) return@setUpdateListener
-                val progress =
-                    (1f - kotlin.math.abs(incoming.translationX) / width.toFloat())
-                        .coerceIn(0f, 1f)
-                if (progress >= PhonePagerMotion.FOCUS_SWITCH_PROGRESS) {
-                    focusSent = true
-                    tabBar.setSelected(mainTabs.indexOf(to))
-                    applyStatusBarFor(to)
-                }
-            }
-            .withEndAction {
-                if (generation == mainSwipeGeneration) finishMainTabSwipe()
-            }
-            .start()
-    }
-
-    private fun finishMainTabSwipe() {
-        val to = mainSwipeTo
-        if (to < 0) return
-        val incoming = mainSwipeIncoming
-        val outgoing = mainSwipeOutgoing
-        mainSwipeGeneration++
-        outgoing?.animate()?.setUpdateListener(null)
-        outgoing?.animate()?.cancel()
-        incoming?.animate()?.setUpdateListener(null)
-        incoming?.animate()?.cancel()
-        outgoing?.translationX = 0f
-        if (outgoing?.parent === content) content.removeView(outgoing)
-        incoming?.translationX = 0f
-        if (incoming != null) pages[to] = incoming
-        current = to
-        mainSwipeTo = -1
-        mainSwipeOutgoing = null
-        mainSwipeIncoming = null
-        tabBar.setSelected(mainTabs.indexOf(to))
-        applyStatusBarFor(to)
-        applyPageBottomInsets()
-        syncKeepScreenOn()
-        if (::debugRoot.isInitialized) syncDebugOverlay()
-    }
-
-    private fun reduceMainTabAnimation(): Boolean = runCatching {
-        PhoneServices.library(this).takeIf { it.isLoaded }?.reduceAnim == true
-    }.getOrDefault(false)
-
-    /** 启动书库可能还没读完；未加载时保留创建时的模式，读完后再同步。 */
-    private fun currentSwipeMode(): com.hgtv.star.core.MainSwipeMode = runCatching {
-        PhoneServices.library(this)
-            .takeIf { it.isLoaded }?.mainSwipeMode
-            ?: builtSwipeMode
-    }.getOrDefault(builtSwipeMode)
-
-    private fun resetPagePosition(page: View) {
-        page.animate().setUpdateListener(null)
-        page.animate().cancel()
-        page.translationX = 0f
-    }
 
     /**
      * 按当前 tab 决定状态栏显不显示。
@@ -632,7 +519,7 @@ class PhoneMainActivity : PhoneActivity() {
      * 只动状态栏，导航栏保持可见：底部 tab 栏本来就给导航条留了白，
      * 一起藏掉会让「我的」这类页面少一截安全距离。
      */
-    private fun applyStatusBarFor(index: Int) {
+    internal fun applyStatusBarFor(index: Int) {
         if (landscape) {
             applyLandscapeImmersive()
             return
@@ -651,7 +538,7 @@ class PhoneMainActivity : PhoneActivity() {
         applyPageBottomInsets()
     }
 
-    private fun applyPageBottomInsets() {
+    internal fun applyPageBottomInsets() {
         val bottom = phoneBottomInsetPx()
         (pages.getOrNull(0) as? PhoneRecommendPage)?.applySystemBottomInset(bottom)
         (pages.getOrNull(1) as? PhoneCategoryPage)?.applySystemBottomInset(bottom)
@@ -947,7 +834,7 @@ class PhoneMainActivity : PhoneActivity() {
     /** 面板的每秒刷新；关掉调试模式后不再排队（[syncDebugOverlay] 会提前返回）。 */
     private val debugTicker = Runnable { syncDebugOverlay() }
 
-    private fun createPage(index: Int): View {
+    internal fun createPage(index: Int): View {
         val page: View = when (index) {
             0 -> {
                 val genre = pendingRecommendGenre
@@ -995,7 +882,7 @@ class PhoneMainActivity : PhoneActivity() {
      * 这句与正式播放页各管各的窗口：推荐页交给播放页时先按暂停 / 交接更新，
      * 播放页自己的 `onResume` 再接手，不会把「只停在推荐页暂停画面」误当成正在播。
      */
-    private fun syncKeepScreenOn() {
+    internal fun syncKeepScreenOn() {
         val playing = resumed &&
             (pages.getOrNull(current) as? PhoneRecommendPage)?.isPlayingNow() == true
         PhonePlayerViewSupport.keepScreenOn(window, playing)
