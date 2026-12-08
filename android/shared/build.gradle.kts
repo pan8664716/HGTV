@@ -13,6 +13,9 @@ android {
     buildFeatures { buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_1_8; targetCompatibility = JavaVersion.VERSION_1_8 }
     kotlinOptions { jvmTarget = "1.8" }
+    testOptions {
+        unitTests { isIncludeAndroidResources = true; isReturnDefaultValues = true }
+    }
     packaging {
         resources.excludes += setOf(
             "META-INF/versions/**", "META-INF/*.kotlin_module",
@@ -51,4 +54,8 @@ dependencies {
     // 触摸判定这类），因此跑在普通 JVM 上即可，不需要 Robolectric。
     // 碰框架的那部分由两端的真机回归覆盖（见 docs/多端重构-差异矩阵与迁移.md 的验证清单）。
     testImplementation("junit:junit:4.13.2")
+    // P2-04 假内核契约测试：SessionPlaybackPlayer 依赖 Android Context 与 Handler，
+    // Robolectric 在 JVM 上提供这两者，不需要真机。
+    testImplementation("org.robolectric:robolectric:4.13")
+    testImplementation("androidx.test:core:1.6.1")
 }

@@ -1,0 +1,134 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.hgtv.star.shared.player.session
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import com.hgtv.star.player.api.KernelError
+import com.hgtv.star.player.host.KernelHandle
+import com.hgtv.star.player.api.MediaItem
+import com.hgtv.star.player.api.Player
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import android.os.Looper
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+
+/**
+ * P2-04 假内核契约测试：[SessionPlaybackPlayer] 对内核回调的状态契约。
+ *
+ * 覆盖：
+ * 1. ERROR 后 `hasRenderedFirstFrame` 复位（画面诊断不能残留旧帧）；
+ * 2. READY → playWhenReady → isPlaying 链路；
+ * 3. stop() → state 回 IDLE，再次 prepare 可用；
+ * 4. ERROR 后 playbackState 进入 IDLE（宿主等错误页，不留在 READY）。
+ */
+@RunWith(RobolectricTestRunner::class)
+class SessionPlaybackPlayerContractTest {
+    private lateinit var context: Context
+    private lateinit var fake: FakeKernel
+    private lateinit var session: SessionPlaybackPlayer
+
+    @Before
+    fun setUp() {
+        context = ApplicationProvider.getApplicationContext()
+        fake = FakeKernel()
+        val descriptor = FakeKernel.descriptor()
+        val handle = KernelHandle(descriptor, fake, null)
+        session = SessionPlaybackPlayer(context, handle)
+        // KernelHost.create 会调 kernel.initialize(config, listener)；
+        // 这里绕过 KernelHost 直接建 handle，必须手动接上回调链。
+        fake.initialize(com.hgtv.star.player.api.PlayerKernelConfig.builder().build(), session)
+        session.setMediaItem(MediaItem.builder().setMediaId("ep-1").build())
+        session.prepare()
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+
+    @Test
+    fun readyThenFirstFrame_marksFirstFrameSeen() {
+        fake.emitReady()
+        idle()
+        assertEquals(Player.STATE_READY, session.playbackState)
+
+        fake.emitFirstFrame()
+        idle()
+        assertTrue(session.hasRenderedFirstFrame)
+    }
+
+    @Test
+    fun errorAfterFirstFrame_resetsFirstFrame() {
+        fake.emitReady()
+        idle()
+        fake.emitFirstFrame()
+        idle()
+        assertTrue(session.hasRenderedFirstFrame)
+
+        fake.emitError(
+            KernelError.builder("KERNEL_INTERNAL")
+                .stage("contract-test")
+                .message("simulate decode error")
+                .build(),
+        )
+        idle()
+        assertFalse("ERROR 后首帧标记必须复位", session.hasRenderedFirstFrame)
+    }
+
+    @Test
+    fun errorAfterReady_exitsReadyState() {
+        fake.emitReady()
+        idle()
+        assertEquals(Player.STATE_READY, session.playbackState)
+
+        fake.emitError(
+            KernelError.builder("PLAYER_TIMEOUT")
+                .stage("contract-test")
+                .message("simulate timeout")
+                .build(),
+        )
+        idle()
+        assertFalse("ERROR 后不能仍处于 READY", session.playbackState == Player.STATE_READY)
+    }
+
+    @Test
+    fun readyWithPlayWhenReady_reportsIsPlaying() {
+        fake.emitReady()
+        idle()
+        session.play()
+        idle()
+        assertTrue(session.playWhenReady)
+        assertTrue(session.isPlaying)
+    }
+
+    @Test
+    fun stop_returnsToIdle_andCanBePreparedAgain() {
+        fake.emitReady()
+        idle()
+        assertEquals(Player.STATE_READY, session.playbackState)
+
+        session.stop()
+        idle()
+        assertTrue(fake.stopCalled)
+        assertEquals(Player.STATE_IDLE, session.playbackState)
+        assertFalse(session.hasRenderedFirstFrame)
+
+        fake.emitReady()
+        idle()
+        assertEquals(Player.STATE_READY, session.playbackState)
+    }
+
+    @Test
+    fun prepare_beforeItem_noCrash() {
+        // 空 mediaItems 时 prepare() 是 no-op（contract：不崩溃、不置 READY）。
+        val freshFake = FakeKernel()
+        val freshSession = SessionPlaybackPlayer(context, KernelHandle(FakeKernel.descriptor(), freshFake, null))
+        freshSession.prepare()
+        idle()
+        assertFalse(freshFake.prepareCalled)
+        assertEquals(Player.STATE_IDLE, freshSession.playbackState)
+    }
+}

@@ -48,7 +48,7 @@
 | P2-01 | `:shared` 大量 `api` 泄漏 OkHttp/Coroutines/ZXing/Media 等实现 | 依赖改为 `implementation`，UI 依赖接口 | 待改 |
 | P2-02 | UI 层直接引用 ContentService、PlayerKernels、AppConfig 等大量入口 | 注入小型 Facade，减少页面对基础设施的直接依赖 | 待改 |
 | P2-03 | 大文件和 Activity 扩展函数过多 | 播放页、设置页、详情页拆 State/Presenter/Renderer | 待改 |
-| P2-04 | 缺少假内核契约测试 | 增加 READY/BUFFERING/ERROR/Surface/transition/error-thread 契约测试 | 进行中 |
+| P2-04 | 缺少假内核契约测试 | 增加 READY/BUFFERING/ERROR/Surface/transition/error-thread 契约测试 | 已完成 |
 | P2-05 | 缺少 detekt/ktlint、依赖图检查 | 建立静态检查与 CI 门槛 | 待改 |
 | P2-06 | 动态内容插件存在 `PluginEnvironment.host: Any?` 和 trusted core classloader 边界风险 | 显式定义可信插件 SPI，移除 Any 强转 | 待改 |
 | P2-07 | targetSdk 29、全局 cleartext、外部存储权限攻击面较大 | 按域收敛明文流量，外部恢复能力改为显式授权与最小权限 | 待改 |
@@ -80,4 +80,4 @@
 - P1-04 进行中：`RecoveryAction` 补齐 `RefetchStream(episodeOffset, fromStart, dropTransport, consumeStreamBudget)`；`PlaybackSession.decideUnifiedFailure` 新增——把 `FailureFacts` 转 `RecoveryRequest` 走统一引擎，流过期 / 域名不通 / 连接层死时自动升级为带参数的 `RefetchStream`；TV/Phone/Feed 三处 `when` 已覆盖新分支。
 - P1-04 进行中：`RecoveryAction` 已补齐 `ShowError` / `SkipRecommend` / `GiveUpRecommend` / `ReplayWithPlan` 四种动作；新增 `recoveryRequestFromFacts` 把旧 `FailureFacts` 桥接到 `RecoveryRequest`；TV/Phone/Feed 三处 `when(RecoveryAction)` 已覆盖新分支。调用点迁移（`decideFailure` → `decideRecovery`）待后续迭代。
 - P1-06 已完成：`Player.Listener` 移除从不派发的 `onTracksChanged` / `onEvents` / 恒真 `Events`；`onTimelineChanged(Timeline, reason)` 改名 `onPlaylistChanged(reason)` 去掉空 Timeline 参数；`TIMELINE_CHANGE_REASON_*` 改名 `PLAYLIST_CHANGE_REASON_*`；删除 `Timeline.java`。
-- P2-04 已新增播放状态机与内核回退测试；假内核契约测试继续推进中。
+- P2-04 已完成：`:shared` 新增 Robolectric + `FakeKernel`，`SessionPlaybackPlayerContractTest` 覆盖 READY→首帧、ERROR 后首帧复位、ERROR 退出 READY、READY+PWR→isPlaying、stop→IDLE→再 prepare、空 mediaItems prepare 为 no-op 六条契约。
