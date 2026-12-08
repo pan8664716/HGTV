@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import com.hgtv.star.core.VideoDecoderMode
+import com.hgtv.star.player.api.BufferProfile
 import com.hgtv.star.core.RemoteVideo
 import com.hgtv.star.player.api.PlaybackException
 import com.hgtv.star.player.api.PlaybackPlayer
@@ -28,6 +29,7 @@ object KernelSwitchCoordinator {
         old: PlaybackPlayer,
         targetKernelId: String,
         decoderMode: VideoDecoderMode,
+        bufferProfile: Int = BufferProfile.BALANCED,
         onCommitted: (PlaybackPlayer) -> Unit,
         onFailed: (Throwable, Boolean) -> Unit,
     ) {
@@ -77,6 +79,7 @@ object KernelSwitchCoordinator {
             context,
             targetKernelId,
             decoderMode,
+                bufferProfile,
             audioFocus = false,
             wakeLock = true,
         ) { result ->

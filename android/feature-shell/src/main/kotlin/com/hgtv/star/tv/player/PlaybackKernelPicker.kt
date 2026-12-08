@@ -86,6 +86,7 @@ internal fun TvMainActivity.selectPlayerKernel(option: KernelOption,anchor: Text
             old,
             option.id,
             playbackDecoderMode,
+            bufferProfile = PlayerKernels.bufferProfile(resolveTvBufferProfile().name),
             onCommitted = { next ->
                 val mediaId=next.currentMediaItem?.mediaId.orEmpty()
                 detachStablePlayerListener()
