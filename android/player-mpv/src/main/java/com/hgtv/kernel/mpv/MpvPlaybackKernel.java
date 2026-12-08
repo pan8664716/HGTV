@@ -565,12 +565,29 @@ public final class MpvPlaybackKernel implements PlayerKernel {
         nextUri = source.uri();
         nextQueued = true;
         currentEnded = false;
-        applyHeaders(source);
-        if (initialized && prepared && !source.uri().equals(nextAppliedUri)) {
-            appendNext(source.uri());
+        // P1-09：不再提前改全局 HTTP header —— MPV 的 http-header-fields 是全局属性，
+        // 当前文件如果重新连接（seek / 慢读重试）会拿到下一集的 header，读错内容。
+        // 只有 header 与当前一致时才入队原生 next；不一致时留给 END_FILE 手动切集。
+        if (initialized && prepared && headersCompatible(currentSource, source)) {
+            if (!source.uri().equals(nextAppliedUri)) {
+                appendNext(source.uri());
+            }
         } else {
             pendingNextSource = source;
         }
+    }
+
+    /** header 兼容 = 下一集没有显式 header，或者与当前集完全一致。 */
+    private static boolean headersCompatible(PlaybackSource current, PlaybackSource next) {
+        Map<String, String> nextHeaders = next != null ? next.headers() : null;
+        if (nextHeaders == null || nextHeaders.isEmpty()) {
+            return true;
+        }
+        Map<String, String> currentHeaders = current != null ? current.headers() : null;
+        if (currentHeaders == null || currentHeaders.isEmpty()) {
+            return false;
+        }
+        return currentHeaders.equals(nextHeaders);
     }
 
     private void appendNext(String uri) {
@@ -1164,6 +1181,19 @@ public final class MpvPlaybackKernel implements PlayerKernel {
                 nextAppliedUri = null;
                 currentEnded = false;
             } else {
+                // P1-09：header 不兼容时下一集没有入 MPV playlist（pendingNextSource 非空），
+                // 手动走 setSource 完整切集：先 applyHeaders 再 loadfile，不再用错误 header。
+                if (pendingNextSource != null) {
+                    PlaybackSource pending = pendingNextSource;
+                    pendingNextSource = null;
+                    nextQueued = false;
+                    nextMediaId = null;
+                    nextUri = null;
+                    nextAppliedUri = null;
+                    currentEnded = false;
+                    setSource(pending);
+                    return;
+                }
                 currentEnded = true;
                 if (listener != null) {
                     listener.onSeamlessTransitionStarting();
