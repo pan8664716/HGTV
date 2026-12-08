@@ -257,7 +257,6 @@ public final class ExoPlaybackKernel implements PlayerKernel {
         kernelState = KernelState.IDLE;
         if (player != null) {
             player.stop();
-            player.clearMediaItems();
             applyEffectiveSeekParameters();
         }
     }
