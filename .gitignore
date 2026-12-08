@@ -1,13 +1,13 @@
-macOS
+# macOS
 .DS_Store
 Thumbs.db
 
-IDE
+# IDE
 .idea/
 *.iml
 .vscode/
 
-Gradle / Android
+# Gradle / Android
 .gradle/
 build/
 local.properties
@@ -16,12 +16,12 @@ captures/
 .cxx/
 .kotlin/
 
-Repository outputs
+# Repository outputs
 outputs/
 logs/
 *.log
 
-Generated plugin and kernel artifacts
+# Generated plugin and kernel artifacts
 tools/content-plugins/work/
 tools/content-plugins/output/
 tools/huangguo-content-plugin/work/
@@ -29,7 +29,7 @@ tools/huangguo-content-plugin/output/
 tools/player-kernels/work/
 tools/player-kernels/output/
 
-Secrets and signing material
+# Secrets and signing material
 keystore.properties
 android/keystore.properties
 *.jks
