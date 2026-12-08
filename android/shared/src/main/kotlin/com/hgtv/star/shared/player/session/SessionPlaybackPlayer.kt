@@ -852,7 +852,8 @@ class SessionPlaybackPlayer(
             disposeStandby()
             return
         }
-        if (standbyMediaId == nextItem.mediaId && standbyHandle != null) return
+        // createAsync 回调可能尚未返回；只要已经为同一集排队，就不能再次创建。
+        if (standbyMediaId == nextItem.mediaId) return
         disposeStandby()
         val bridge = StandbyBridge(this)
         val targetMediaId = nextItem.mediaId
