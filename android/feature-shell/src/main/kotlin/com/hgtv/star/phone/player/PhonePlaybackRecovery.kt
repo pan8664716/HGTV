@@ -502,13 +502,49 @@ internal fun PhonePlayerActivity.rebuildSameQuality(at: Long) {
     playbackCoordinator.retry()
     recovering = true
     // 先把「解码方式」这一档写进选择器（用户可能刚点了「切换为软解」）。
-    PhoneServices.player(this, playbackDecoderMode)
-    runCatching { exo.stop() }
-    runCatching { exo.prepare() }
-    if (at > 0) runCatching { exo.seekTo(at) }
-    exo.playWhenReady = true
-    syncPlayGlyph()
-    startTicker()
+    // 用户切软解后，目标内核可能不是当前实例；同步版本会释放旧播放器但继续操作旧变量。
+    // 这里改为等目标内核就绪后接管真正要用的实例。
+    setBufferingLabel("正在恢复播放…")
+    PhoneServices.playerAsync(this, playbackDecoderMode) { result ->
+        if (isFinishing || isDestroyed) {
+            return@playerAsync
+        }
+        val target = result.getOrElse { problem ->
+            if (PhoneServices.peekPlayer() !== exo) {
+                // 旧实例在内核切换时已被释放；避免页面继续引用释放后的播放器。
+                if (hostPortraitVideoInitialized) hostPortraitVideo.player = null
+                if (playerPageInitialized) playerPage.playerView.player = null
+                if (playerLandscapeVideoInitialized) playerLandscapeVideo.player = null
+                player = null
+            }
+            recovering = false
+            handleUnifiedPlaybackFailure(problem, com.hgtv.star.core.RecoveryLayer.PLAYER)
+            return@playerAsync
+        }
+        if (target !== exo) {
+            attachPlayerListener(target)
+            if (playerLandscapeMode) {
+                if (hostPortraitVideoInitialized) hostPortraitVideo.player = null
+                else playerPage.playerView.player = null
+                scheduleCurrentLandscapeAttach()
+            } else {
+                playerLandscapeVideo.player = null
+                if (!(playerFeedUnderlay && attachUnderlay())) {
+                    dropUnderlay()
+                    PhoneSession.underlayActive = false
+                    selectPlayerPagerEpisode(index)
+                    attachCurrentPlayerToPagerPage()
+                }
+            }
+        }
+        player = target
+        runCatching { target.stop() }
+        runCatching { target.prepare() }
+        if (at > 0) runCatching { target.seekTo(at) }
+        target.playWhenReady = true
+        syncPlayGlyph()
+        startTicker()
+    }
 }
 
 /**
