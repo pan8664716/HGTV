@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.hgtv.star.core
+
+internal fun ContentRepository.writeValuesImpl(): LinkedHashMap<String,String> =
+    accountValuesImpl("74332","7.4.3.32")
+
+internal fun ContentRepository.appValuesImpl(): LinkedHashMap<String,String> =
+    deviceValuesImpl("72232","7.2.2.32")
+
+/**
+ * 弹幕使用当前主设备身份；正常注册态保留 DID / IID，自定义设备 ID 时只带 DID。
+ *
+ * 热弹幕接口可能按设备档案返回不同样本；这是平台行为，不能通过共享公共
+ * DID 强行抹平，否则会把不同设备混成同一个风控/分桶身份。
+ */
+internal fun ContentRepository.danmakuValuesImpl(): LinkedHashMap<String,String> {
+    val identity=deviceIdentity
+    if(identity["device_id"].isNullOrBlank()) {
+        throw DeviceNotRegisteredException("弹幕设备身份尚未注册")
+    }
+    val profile=deviceProfileImpl()
+    return buildValues(profile,"74332","7.4.3.32")
+}
+
+internal fun ContentRepository.searchValuesImpl(): LinkedHashMap<String,String> {
+    val values=deviceValuesImpl(searchVersionCodeValue,searchVersionNameValue)
+    values.putAll(searchFeedContextValue)
+    return values
+}
+
+internal fun ContentRepository.searchRequestImpl(
+    values: LinkedHashMap<String,String>,
+): HongguoSigning.SignedRequest =
+    signer.sign(
+        "https://${accountHost()}/$searchPathValue",
+        values,
+        method="GET",
+        deviceOverride=values,
+    )
+
+internal fun ContentRepository.accountAppValuesImpl(): LinkedHashMap<String,String> =
+    accountValuesImpl("72232","7.2.2.32")
+
+internal fun ContentRepository.deviceValuesImpl(
+    versionCode: String,
+    versionName: String,
+): LinkedHashMap<String,String> =
+    buildValues(primaryProfile(), versionCode, versionName)
+
+internal fun ContentRepository.accountValuesImpl(
+    versionCode: String,
+    versionName: String,
+): LinkedHashMap<String,String> =
+    buildValues(primaryProfile(), versionCode, versionName)
+
+private fun ContentRepository.buildValues(
+    profile: Map<String,String>,
+    versionCode: String,
+    versionName: String,
+): LinkedHashMap<String,String> {
+    val values=LinkedHashMap(profile)
+    values.putAll(protocolValuesValue)
+    for(key in listOf("version_code","manifest_version_code","update_version_code","pv_player")) {
+        values[key]=versionCode
+    }
+    values["version_name"]=versionName
+    return values
+}
+
+internal fun ContentRepository.recommendationValuesImpl(
+    identity: ContentPrimaryIdentity,
+): LinkedHashMap<String,String> =
+    LinkedHashMap(identity.profile).apply {
+        putAll(protocolValuesValue)
+        for(key in listOf("version_code","manifest_version_code","update_version_code","pv_player")) {
+            this[key]=CATEGORY_VERSION_CODE
+        }
+        this["version_name"]=CATEGORY_VERSION_NAME
+    }

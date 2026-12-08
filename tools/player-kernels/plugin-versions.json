@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "kernels": {
+    "exo": {
+      "versionName": "2.19.2",
+      "versionCode": 2019002
+    },
+    "system": {
+      "versionName": "1.0.1",
+      "versionCode": 2
+    }
+  }
+}
