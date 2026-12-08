@@ -40,84 +40,84 @@ object DynamicKernelLoader {
         val cacheKey = installation.directory.absolutePath
         synchronized(cache) {
             cache[cacheKey]?.let { return it }
-        }
-        val manifest = installation.manifest
-        val compatibility = KernelCompatibility.evaluate(manifest)
-        if (!compatibility.compatible) {
-            throw KernelLoadException(
-                compatibility.reasonCode ?: KernelErrorCode.KERNEL_INCOMPATIBLE,
-                compatibility.reason ?: "内核与当前设备不兼容",
-            )
-        }
-        if (manifest.apiVersion != PlayerApi.VERSION) {
-            throw KernelLoadException(
-                KernelErrorCode.KERNEL_API_MISMATCH,
-                "内核接口版本 ${manifest.apiVersion}，当前应用需要 ${PlayerApi.VERSION}",
-            )
-        }
-        val artifact = installation.artifact
-        if (!artifact.isFile) {
-            throw KernelLoadException(
-                KernelErrorCode.KERNEL_NOT_INSTALLED,
-                "内核包不存在：${artifact.absolutePath}",
-            )
-        }
-        if (manifest.entryClass.isBlank()) {
-            throw KernelLoadException(
-                KernelErrorCode.KERNEL_LOAD_FAILED,
-                "内核缺少 entryClass",
-            )
-        }
-
-        val optimized = optimizedDir(context, manifest)
-        optimized.mkdirs()
-        val nativeDir = nativeDir(installation)
-        val parent = PlayerKernelFactory::class.java.classLoader
-            ?: DynamicKernelLoader::class.java.classLoader
-            ?: ClassLoader.getSystemClassLoader()
-        val loader = ChildFirstDexClassLoader(
-            dexPath = artifact.absolutePath,
-            optimizedDirectory = optimized,
-            librarySearchPath = nativeDir,
-            parent = parent,
-        )
-
-        val factory = try {
-            val type = Class.forName(manifest.entryClass, true, loader)
-            if (!PlayerKernelFactory::class.java.isAssignableFrom(type)) {
+            val manifest = installation.manifest
+            val compatibility = KernelCompatibility.evaluate(manifest)
+            if (!compatibility.compatible) {
                 throw KernelLoadException(
-                    KernelErrorCode.KERNEL_LOAD_FAILED,
-                    "入口类没有实现 PlayerKernelFactory：${manifest.entryClass}",
+                    compatibility.reasonCode ?: KernelErrorCode.KERNEL_INCOMPATIBLE,
+                    compatibility.reason ?: "内核与当前设备不兼容",
                 )
             }
-            type.getDeclaredConstructor().newInstance() as PlayerKernelFactory
-        } catch (problem: KernelLoadException) {
-            throw problem
-        } catch (problem: Throwable) {
-            throw KernelLoadException(
-                KernelErrorCode.KERNEL_LOAD_FAILED,
-                "内核入口加载失败：${problem.message.orEmpty()}",
-                problem,
-            )
-        }
+            if (manifest.apiVersion != PlayerApi.VERSION) {
+                throw KernelLoadException(
+                    KernelErrorCode.KERNEL_API_MISMATCH,
+                    "内核接口版本 ${manifest.apiVersion}，当前应用需要 ${PlayerApi.VERSION}",
+                )
+            }
+            val artifact = installation.artifact
+            if (!artifact.isFile) {
+                throw KernelLoadException(
+                    KernelErrorCode.KERNEL_NOT_INSTALLED,
+                    "内核包不存在：${artifact.absolutePath}",
+                )
+            }
+            if (manifest.entryClass.isBlank()) {
+                throw KernelLoadException(
+                    KernelErrorCode.KERNEL_LOAD_FAILED,
+                    "内核缺少 entryClass",
+                )
+            }
 
-        if (factory.apiVersion() != PlayerApi.VERSION) {
-            throw KernelLoadException(
-                KernelErrorCode.KERNEL_API_MISMATCH,
-                "工厂接口版本 ${factory.apiVersion()}，当前应用需要 ${PlayerApi.VERSION}",
+            val optimized = optimizedDir(context, manifest)
+            optimized.mkdirs()
+            val nativeDir = nativeDir(installation)
+            val parent = PlayerKernelFactory::class.java.classLoader
+                ?: DynamicKernelLoader::class.java.classLoader
+                ?: ClassLoader.getSystemClassLoader()
+            val loader = ChildFirstDexClassLoader(
+                dexPath = artifact.absolutePath,
+                optimizedDirectory = optimized,
+                librarySearchPath = nativeDir,
+                parent = parent,
             )
+
+            val factory = try {
+                val type = Class.forName(manifest.entryClass, true, loader)
+                if (!PlayerKernelFactory::class.java.isAssignableFrom(type)) {
+                    throw KernelLoadException(
+                        KernelErrorCode.KERNEL_LOAD_FAILED,
+                        "入口类没有实现 PlayerKernelFactory：${manifest.entryClass}",
+                    )
+                }
+                type.getDeclaredConstructor().newInstance() as PlayerKernelFactory
+            } catch (problem: KernelLoadException) {
+                throw problem
+            } catch (problem: Throwable) {
+                throw KernelLoadException(
+                    KernelErrorCode.KERNEL_LOAD_FAILED,
+                    "内核入口加载失败：${problem.message.orEmpty()}",
+                    problem,
+                )
+            }
+
+            if (factory.apiVersion() != PlayerApi.VERSION) {
+                throw KernelLoadException(
+                    KernelErrorCode.KERNEL_API_MISMATCH,
+                    "工厂接口版本 ${factory.apiVersion()}，当前应用需要 ${PlayerApi.VERSION}",
+                )
+            }
+            val descriptor = factory.descriptor()
+            if (descriptor.id() != manifest.id) {
+                throw KernelLoadException(
+                    KernelErrorCode.KERNEL_LOAD_FAILED,
+                    "工厂 id=${descriptor.id()} 与 kernel.json id=${manifest.id} 不一致",
+                )
+            }
+            KernelLog.info("Loaded dynamic kernel ${manifest.id} ${manifest.versionName} from ${artifact.name}")
+            val loaded = LoadedKernel(factory, installation, loader)
+            cache[cacheKey] = loaded
+            return loaded
         }
-        val descriptor = factory.descriptor()
-        if (descriptor.id() != manifest.id) {
-            throw KernelLoadException(
-                KernelErrorCode.KERNEL_LOAD_FAILED,
-                "工厂 id=${descriptor.id()} 与 kernel.json id=${manifest.id} 不一致",
-            )
-        }
-        KernelLog.info("Loaded dynamic kernel ${manifest.id} ${manifest.versionName} from ${artifact.name}")
-        val loaded = LoadedKernel(factory, installation, loader)
-        synchronized(cache) { cache[cacheKey] = loaded }
-        return loaded
     }
 
     /** 安装 / 卸载 / 更新后丢掉对应 classloader；null 表示全部清空。 */
