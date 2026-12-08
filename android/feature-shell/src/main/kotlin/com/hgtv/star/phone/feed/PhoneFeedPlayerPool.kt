@@ -60,11 +60,18 @@ internal fun PhoneFeedView.pooledPlayerSlot(index: Int): FeedPlayerSlot? {
     return slot
 }
 
-internal fun PhoneFeedView.ensurePooledPlayerSlot(
+/**
+ * 异步获取推荐流池槽；回调固定在主线程。
+ *
+ * 池命中时立即回调；未命中时走异步内核创建。回调失败/槽位过期由调用方负责关闭媒体源，
+ * 已创建的播放器由这里统一 release。
+ */
+internal fun PhoneFeedView.ensurePooledPlayerSlotAsync(
     index: Int,
     seriesId: String,
     episodeId: String,
-): FeedPlayerSlot {
+    callback: (Result<FeedPlayerSlot>) -> Unit,
+) {
     val current = feedPooledPlayers[index]
     val decoder = feedLibrary?.decoderMode
     val validCurrent = current != null &&
@@ -73,36 +80,62 @@ internal fun PhoneFeedView.ensurePooledPlayerSlot(
         current.player.isFeedPlayerAlive() &&
         PhoneServices.matchesDesiredKernel(context, current.player, decoder)
     if (validCurrent && current != null) {
-        return current
+        callback(Result.success(current))
+        return
     }
+    val callbacks = feedPoolPendingPlayers.getOrPut(index) { mutableListOf() }
+    if (callbacks.isNotEmpty()) {
+        // 已有同一槽位的创建请求：新调用跟着同一次内核创建回调，避免推荐流预热
+        // 和正式 attach 竞争时第二个请求被静默丢弃。
+        callbacks += callback
+        return
+    }
+    callbacks += callback
     if (current != null) releasePooledPlayerSlot(index)
     if (!PhoneServices.supportsConcurrentPlayers(context)) {
         // 单实例内核（如 MPV）不能与旧池槽并存；建新实例前先把池内其他实例全部释放归还锁。
         releasePooledPlayersExcept(null)
     }
-    val slot = FeedPlayerSlot(
-        index = index,
-        seriesId = seriesId,
-        episodeId = episodeId,
-        detail = null,
-        episodeIndex = feedCurrentEpisodeIndex[index] ?: 0,
-        remote = null,
-        player = PhoneServices.newPlayer(
-            context,
-            feedLibrary?.decoderMode,
-            handleAudioFocus = false,
-        ),
-    )
-    feedPooledPlayers[index] = slot
-    trimPooledPlayers(feedPlayingIndex, preferred = index)
-    if (com.hgtv.star.shared.BuildConfig.DEBUG) {
-        android.util.Log.i(
-            "HGTV-PHONE",
-            "player pool create index=$index size=${feedPooledPlayers.size} " +
-                "limit=${feedPlayerPoolLimit()}",
+    PhoneServices.newPlayerAsync(
+        context,
+        decoder,
+        handleAudioFocus = false,
+    ) { result ->
+        val queuedCallbacks = feedPoolPendingPlayers.remove(index).orEmpty()
+        result.fold(
+            onSuccess = { player ->
+                if (!player.isFeedPlayerAlive()) {
+                    runCatching { player.release() }
+                    queuedCallbacks.forEach { it(Result.failure(IllegalStateException("播放器池槽已过期"))) }
+                    return@fold
+                }
+                val slot = FeedPlayerSlot(
+                    index = index,
+                    seriesId = seriesId,
+                    episodeId = episodeId,
+                    detail = null,
+                    episodeIndex = feedCurrentEpisodeIndex[index] ?: 0,
+                    remote = null,
+                    player = player,
+                )
+                feedPooledPlayers[index] = slot
+                trimPooledPlayers(feedPlayingIndex, preferred = index)
+                if (com.hgtv.star.shared.BuildConfig.DEBUG) {
+                    android.util.Log.i(
+                        "HGTV-PHONE",
+                        "player pool create index=$index size=${feedPooledPlayers.size} " +
+                            "limit=${feedPlayerPoolLimit()}",
+                    )
+                }
+                val success = Result.success(slot)
+                queuedCallbacks.forEach { it(success) }
+            },
+            onFailure = { failure ->
+                val failed = Result.failure<FeedPlayerSlot>(failure)
+                queuedCallbacks.forEach { it(failed) }
+            },
         )
     }
-    return slot
 }
 
 /**
@@ -535,63 +568,76 @@ internal fun PhoneFeedView.primePooledPlayerImpl(
     episodeId: String,
     video: RemoteVideo,
     startAt: Long = 0L,
-): Boolean {
+): Unit {
     if (feedHidden || !isAttachedToWindow || index !in feedItems.indices ||
         abs(index - feedPlayingIndex) > 1 ||
         !PhoneServices.supportsConcurrentPlayers(context)
     ) {
         runCatching { video.close() }
-        return false
+        return
     }
     val series = feedItems[index]
     if (series.id != detail.series.id) {
         runCatching { video.close() }
-        return false
+        return
     }
     val existing = pooledPlayerSlot(index)
     if (existing?.sourcePrepared == true || existing?.player === feedPlayer) {
         runCatching { video.close() }
-        return false
+        return
     }
 
-    val slot = ensurePooledPlayerSlot(index, series.id, episodeId)
-    slot.detail = detail
-    slot.episodeIndex = episodeIndex
-    slot.remote = video
-    slot.sourcePrepared = false
-    slot.firstFrameRendered = false
-    slot.preparedAt = 0L
-    slot.startPositionMs = startAt.coerceAtLeast(0L)
-    slot.lastKnownPosition = slot.startPositionMs
-
-    val prepared = runCatching {
-        feedPageAt(index)?.let { page ->
-            attachPooledPlayerToPageImpl(page, index)
+    ensurePooledPlayerSlotAsync(index, series.id, episodeId) { result ->
+        val slot = result.getOrElse { problem ->
+            runCatching { video.close() }
+            android.util.Log.w("HGTV-PHONE", "pooled player creation failed", problem)
+            return@ensurePooledPlayerSlotAsync
         }
-        slot.player.swapMediaItem(episodeId, video)
-        slot.player.setPlaybackSpeed(feedUserSpeed)
-        slot.player.playWhenReady = false
-        attachFeedListener(slot.player, index)
-        slot.player.prepare()
-        if (startAt > 0L) slot.player.seekTo(startAt)
-    }.isSuccess
-    if (!prepared) {
-        releasePooledPlayerSlot(index)
-        return false
+        val stale = feedHidden || !isAttachedToWindow ||
+            index !in feedItems.indices || abs(index - feedPlayingIndex) > 1 ||
+            feedItems.getOrNull(index)?.id != detail.series.id
+        if (stale) {
+            releasePooledPlayerSlot(index)
+            runCatching { video.close() }
+            return@ensurePooledPlayerSlotAsync
+        }
+        slot.detail = detail
+        slot.episodeIndex = episodeIndex
+        slot.remote = video
+        slot.sourcePrepared = false
+        slot.firstFrameRendered = false
+        slot.preparedAt = 0L
+        slot.startPositionMs = startAt.coerceAtLeast(0L)
+        slot.lastKnownPosition = slot.startPositionMs
+
+        val prepared = runCatching {
+            feedPageAt(index)?.let { page ->
+                attachPooledPlayerToPageImpl(page, index)
+            }
+            slot.player.swapMediaItem(episodeId, video)
+            slot.player.setPlaybackSpeed(feedUserSpeed)
+            slot.player.playWhenReady = false
+            attachFeedListener(slot.player, index)
+            slot.player.prepare()
+            if (startAt > 0L) slot.player.seekTo(startAt)
+        }.isSuccess
+        if (!prepared) {
+            releasePooledPlayerSlot(index)
+            return@ensurePooledPlayerSlotAsync
+        }
+        slot.sourcePrepared = true
+        slot.preparedAt = android.os.SystemClock.elapsedRealtime()
+        startPooledPreRenderImpl(index, slot)
+        if (feedSwipePreviewIndex == index) startFeedSwipePreviewImpl(index)
+        trimPooledPlayers(feedPlayingIndex, preferred = index)
+        if (com.hgtv.star.shared.BuildConfig.DEBUG) {
+            android.util.Log.i(
+                "HGTV-PHONE",
+                "player pool prime index=$index anchor=$feedPlayingIndex " +
+                    "episode=${episodeIndex + 1} page=${feedPageAt(index) != null}",
+            )
+        }
     }
-    slot.sourcePrepared = true
-    slot.preparedAt = android.os.SystemClock.elapsedRealtime()
-    startPooledPreRenderImpl(index, slot)
-    if (feedSwipePreviewIndex == index) startFeedSwipePreviewImpl(index)
-    trimPooledPlayers(feedPlayingIndex, preferred = index)
-    if (com.hgtv.star.shared.BuildConfig.DEBUG) {
-        android.util.Log.i(
-            "HGTV-PHONE",
-            "player pool prime index=$index anchor=$feedPlayingIndex " +
-                "episode=${episodeIndex + 1} page=${feedPageAt(index) != null}",
-        )
-    }
-    return true
 }
 
 /**

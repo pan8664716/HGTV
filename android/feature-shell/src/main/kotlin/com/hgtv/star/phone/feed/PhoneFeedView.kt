@@ -203,6 +203,8 @@ class PhoneFeedView(
      */
     private val pooledPlayers = LinkedHashMap<Int, FeedPlayerSlot>()
     internal val feedPooledPlayers get()=pooledPlayers
+    private val pendingPoolPlayers = mutableMapOf<Int, MutableList<(Result<FeedPlayerSlot>) -> Unit>>()
+    internal val feedPoolPendingPlayers get()=pendingPoolPlayers
     private val playerListeners = IdentityHashMap<PlaybackPlayer, Player.Listener>()
     internal val feedPlayerListeners get()=playerListeners
     private var poolIdleRelease: Runnable? = null
