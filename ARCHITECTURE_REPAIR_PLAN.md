@@ -74,4 +74,7 @@
 - `./android/gradlew -p android :app:lintRelease` 已通过。
 - `./android/gradlew -p android :app:assembleDebug` 已通过。
 - P1-03 已完成：内核 manifest 与工厂现在声明 `seamless`，宿主按 Native / HostDual / None 裁决，旧包仍保留兼容映射。
+- P1-07 已完成：IJK `stop()` 不再销毁实例，改为同步 `reset()` 保留实例复用；只有 `release()` 才异步释放 native 实例，消除 stop→closeProxies 的 provider 读取竞态。
+- P1-08 已完成：System 内核 seek 补偿字段（`pendingSeek` / `startSeekMs` / `seekVerifyToken` / `seekingInFlight`）收敛到 `SeekSession`，`reset()` 一次性复位全部状态。
+- P1-09 已完成：MPV `setNextSource()` 不再提前改全局 `http-header-fields`；header 兼容时入队原生 next，不兼容时由 END_FILE 手动 `setSource()` 切集（先 applyHeaders 再 loadfile）。
 - P2-04 已新增播放状态机与内核回退测试；假内核契约测试继续推进中。
