@@ -789,7 +789,7 @@ class SessionPlaybackPlayer(
         }
         if (source !== activeHandle) return
         resetRenderedSourceStateForError()
-        val mapped = toPlaybackException(error)
+        val mapped = toPlaybackException(error, videoFormat)
         lastError = mapped
         setState(Player.STATE_IDLE)
         dispatch { it.onPlayerError(mapped) }
@@ -1291,121 +1291,5 @@ class SessionPlaybackPlayer(
         frameHeartbeat = null
     }
 
-    private fun toPlaybackException(error: KernelError): PlaybackException =
-        PlaybackException(
-            error.message(),
-            error.cause(),
-            exoCode(error.canonicalCode()),
-            error.canonicalCode(),
-            videoFormat,
-            error.diagnostics(),
-        )
-
-    private fun exoCode(canonical: String): Int = when (canonical) {
-        KernelErrorCode.NET_TIMEOUT, KernelErrorCode.PLAYER_TIMEOUT -> PlaybackException.ERROR_CODE_TIMEOUT
-        KernelErrorCode.NET_CONNECT, KernelErrorCode.NET_TLS, KernelErrorCode.NET_DNS ->
-            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED
-        KernelErrorCode.NET_IO, KernelErrorCode.PLAYER_IO_UNSPECIFIED ->
-            PlaybackException.ERROR_CODE_IO_UNSPECIFIED
-        KernelErrorCode.HTTP_401, KernelErrorCode.HTTP_403, KernelErrorCode.HTTP_404,
-        KernelErrorCode.HTTP_416, KernelErrorCode.HTTP_429, KernelErrorCode.HTTP_5XX,
-        KernelErrorCode.HTTP_OTHER -> PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS
-        KernelErrorCode.PLAYER_CONTAINER_MALFORMED, KernelErrorCode.PLAYER_MANIFEST_MALFORMED ->
-            PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED
-        KernelErrorCode.PLAYER_CONTAINER_UNSUPPORTED, KernelErrorCode.PLAYER_MANIFEST_UNSUPPORTED ->
-            PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED
-        KernelErrorCode.PLAYER_DECODER_INIT_FAILED -> PlaybackException.ERROR_CODE_DECODER_INIT_FAILED
-        KernelErrorCode.PLAYER_DECODER_QUERY_FAILED -> PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED
-        KernelErrorCode.PLAYER_DECODING_FAILED -> PlaybackException.ERROR_CODE_DECODING_FAILED
-        KernelErrorCode.PLAYER_FORMAT_EXCEEDS_CAPABILITIES ->
-            PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES
-        KernelErrorCode.PLAYER_FORMAT_UNSUPPORTED, KernelErrorCode.PLAYER_UNSUPPORTED ->
-            PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED
-        KernelErrorCode.PLAYER_AUDIO_INIT_FAILED -> PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED
-        KernelErrorCode.PLAYER_AUDIO_WRITE_FAILED -> PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED
-        else -> PlaybackException.ERROR_CODE_UNSPECIFIED
-    }
-
     private fun now(): Long = android.os.SystemClock.elapsedRealtime()
-
-
-}
-
-private class StandbyBridge(
-    private val player: SessionPlaybackPlayer,
-) : KernelListener {
-    private var handle: KernelHandle? = null
-    private val pending = ArrayList<() -> Unit>()
-    private val main = Handler(Looper.getMainLooper())
-    private val lock = Any()
-
-    fun attach(handle: KernelHandle) {
-        val queued = synchronized(lock) {
-            this.handle = handle
-            val result = pending.toList()
-            pending.clear()
-            result
-        }
-        queued.forEach { runCatching { it() } }
-    }
-
-    private fun deliver(block: (KernelHandle) -> Unit) {
-        val runnable = {
-            val current = synchronized(lock) { handle }
-            if (current != null) block(current)
-        }
-        val shouldQueue = synchronized(lock) {
-            if (handle == null) {
-                pending += runnable
-                true
-            } else {
-                false
-            }
-        }
-        if (shouldQueue) {
-            // attach() 会在主线程回放 pending；这里不能再另投一份，否则同一事件会执行两次。
-            return
-        }
-        if (Looper.myLooper() == main.looper) {
-            runnable()
-        } else {
-            main.post(runnable)
-        }
-    }
-
-    override fun onStateChanged(state: Int) = deliver { player.onHandleStateChanged(it, state) }
-    override fun onPlayWhenReadyChanged(playWhenReady: Boolean) =
-        deliver { player.onHandlePlayWhenReadyChanged(it, playWhenReady) }
-    override fun onIsPlayingChanged(isPlaying: Boolean) =
-        deliver { player.onHandleIsPlayingChanged(it, isPlaying) }
-    override fun onVideoSizeChanged(width: Int, height: Int) =
-        deliver { player.onHandleVideoSizeChanged(it, width, height) }
-    override fun onVideoFormat(
-        mimeType: String?,
-        codecs: String?,
-        width: Int,
-        height: Int,
-        frameRate: Float,
-        bitrate: Int,
-        rotationDegrees: Int,
-    ) = deliver {
-        player.onHandleVideoFormat(it, mimeType, codecs, width, height, frameRate, bitrate, rotationDegrees)
-    }
-    override fun onVideoDecoderInitialized(decoderName: String?, initializationDurationMs: Long) =
-        deliver { player.onHandleVideoDecoderInitialized(it, decoderName, initializationDurationMs) }
-    override fun onFirstFrameRendered() = deliver { player.onHandleFirstFrameRendered(it) }
-    override fun onVideoFrameRendered() = deliver { player.onHandleVideoFrameRendered(it) }
-    override fun onBufferedPositionChanged(positionMs: Long) =
-        deliver { player.onHandleBufferedPositionChanged(it, positionMs) }
-    override fun onPositionDiscontinuity(positionMs: Long) =
-        deliver { player.onHandlePositionDiscontinuity(it, positionMs) }
-    override fun onSeamlessTransitionStarting() =
-        deliver { player.onHandleSeamlessTransitionStarting(it) }
-    override fun onMediaItemTransition(mediaId: String) =
-        deliver { player.onHandleMediaItemTransition(it, mediaId) }
-    override fun onSpeedChanged(speed: Float) = deliver { player.onHandleSpeedChanged(it, speed) }
-    override fun onAudioSessionId(audioSessionId: Int) =
-        deliver { player.onHandleAudioSessionId(it, audioSessionId) }
-    override fun onError(error: KernelError) = deliver { player.onHandleError(it, error) }
-    override fun onReleased() = Unit
 }
