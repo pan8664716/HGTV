@@ -420,7 +420,13 @@ class SessionPlaybackPlayer(
 
     override fun setVideoSurface(surface: Surface?) {
         val applied = surfaceCoordinator.set(surface)
-        if (applied != null || surface == null) kernel.setSurface(applied)
+        when {
+            applied != null -> kernel.setSurface(applied)
+            surface == null -> kernel.setSurface(null)
+            // 非空但已失效的 Surface 不能静默丢弃：当前内核可能还挂着旧面，
+            // 必须显式解绑，否则会出现旧 SurfaceView 继续接管渲染的状态漂移。
+            !surface.isValid -> kernel.setSurface(null)
+        }
     }
 
     override fun clearVideoSurface() {
@@ -839,6 +845,7 @@ class SessionPlaybackPlayer(
         prepared = false
         firstFrameSeen = false
         kernelReportsVideoFrames = false
+        durationMs = 0L
         bufferedMs = 0L
         videoWidth = 0
         videoHeight = 0
