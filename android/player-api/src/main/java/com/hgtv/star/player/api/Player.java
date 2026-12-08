@@ -34,7 +34,7 @@ public interface Player {
     int REPEAT_MODE_ONE = 1;
     int REPEAT_MODE_ALL = 2;
 
-    int TIMELINE_CHANGE_REASON_SOURCE_UPDATE = 2;
+    int PLAYLIST_CHANGE_REASON_SOURCE_UPDATE = 2;
 
     int VIDEO_SCALING_MODE_SCALE_TO_FIT = 1;
     int VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING = 2;
@@ -183,7 +183,7 @@ public interface Player {
         default void onMediaItemTransition(MediaItem mediaItem, int reason) {
         }
 
-        default void onTimelineChanged(Timeline timeline, int reason) {
+        default void onPlaylistChanged(int reason) {
         }
 
         default void onVideoSizeChanged(VideoSize videoSize) {
@@ -204,11 +204,6 @@ public interface Player {
         default void onPlaybackParametersChanged(PlaybackParameters playbackParameters) {
         }
 
-        default void onTracksChanged(Tracks tracks) {
-        }
-
-        default void onEvents(Player player, Events events) {
-        }
     }
 
     final class PositionInfo {
@@ -241,9 +236,4 @@ public interface Player {
         }
     }
 
-    final class Events {
-        public final boolean contains(int event) {
-            return true;
-        }
-    }
 }

@@ -25,7 +25,6 @@ import com.hgtv.star.player.api.PlaybackSource
 import com.hgtv.star.player.api.Player
 import com.hgtv.star.player.api.PlayerKernelConfig
 import com.hgtv.star.player.api.PlayerSeamlessMode
-import com.hgtv.star.player.api.Timeline
 import com.hgtv.star.player.api.Tracks
 import com.hgtv.star.player.api.VideoFrameMetadataListener
 import com.hgtv.star.player.api.VideoSize
@@ -368,7 +367,7 @@ class SessionPlaybackPlayer(
         mediaItems += mediaItem
         currentIndex = 0
         applySource(mediaItem, startPositionMs)
-        dispatch { it.onTimelineChanged(Timeline(), Player.TIMELINE_CHANGE_REASON_SOURCE_UPDATE) }
+        dispatch { it.onPlaylistChanged(Player.PLAYLIST_CHANGE_REASON_SOURCE_UPDATE) }
         dispatch { it.onMediaItemTransition(mediaItem, Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) }
     }
 
@@ -380,7 +379,7 @@ class SessionPlaybackPlayer(
         } else {
             syncNextSource()
         }
-        dispatch { it.onTimelineChanged(Timeline(), Player.TIMELINE_CHANGE_REASON_SOURCE_UPDATE) }
+        dispatch { it.onPlaylistChanged(Player.PLAYLIST_CHANGE_REASON_SOURCE_UPDATE) }
     }
 
     override fun addMediaItem(index: Int, mediaItem: MediaItem) {
@@ -388,7 +387,7 @@ class SessionPlaybackPlayer(
         mediaItems.add(at, mediaItem)
         if (currentIndex >= at) currentIndex++
         syncNextSource()
-        dispatch { it.onTimelineChanged(Timeline(), Player.TIMELINE_CHANGE_REASON_SOURCE_UPDATE) }
+        dispatch { it.onPlaylistChanged(Player.PLAYLIST_CHANGE_REASON_SOURCE_UPDATE) }
     }
 
     override fun removeMediaItem(index: Int) {
@@ -398,7 +397,7 @@ class SessionPlaybackPlayer(
         if (index < currentIndex) currentIndex--
         if (currentIndex >= mediaItems.size) currentIndex = mediaItems.lastIndex
         syncNextSource()
-        dispatch { it.onTimelineChanged(Timeline(), Player.TIMELINE_CHANGE_REASON_SOURCE_UPDATE) }
+        dispatch { it.onPlaylistChanged(Player.PLAYLIST_CHANGE_REASON_SOURCE_UPDATE) }
     }
 
     override fun removeMediaItems(fromIndex: Int, toIndex: Int) {
@@ -410,7 +409,7 @@ class SessionPlaybackPlayer(
         if (currentIndex >= end) currentIndex -= end - fromIndex
         if (currentIndex >= mediaItems.size) currentIndex = mediaItems.lastIndex
         syncNextSource()
-        dispatch { it.onTimelineChanged(Timeline(), Player.TIMELINE_CHANGE_REASON_SOURCE_UPDATE) }
+        dispatch { it.onPlaylistChanged(Player.PLAYLIST_CHANGE_REASON_SOURCE_UPDATE) }
     }
 
     override fun clearMediaItems() {
@@ -423,7 +422,7 @@ class SessionPlaybackPlayer(
         prepared = false
         setState(Player.STATE_IDLE)
         closeProxies()
-        dispatch { it.onTimelineChanged(Timeline(), Player.TIMELINE_CHANGE_REASON_SOURCE_UPDATE) }
+        dispatch { it.onPlaylistChanged(Player.PLAYLIST_CHANGE_REASON_SOURCE_UPDATE) }
     }
 
     override fun setVideoSurface(surface: Surface?) {

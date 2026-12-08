@@ -464,10 +464,7 @@ private class TvPlaybackListener(
         if(currentBinding()!=null) host.playerFailure(error)
     }
 
-    override fun onTimelineChanged(
-        timeline: com.hgtv.star.player.api.Timeline,
-        reason: Int,
-    ) {
+    override fun onPlaylistChanged(reason: Int) {
         if(currentBinding()!=null) host.confirmPlayedItemRemoved()
     }
 }
