@@ -45,6 +45,19 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.IdentityHashMap
 
+internal class PendingPoolPlayerRequest(
+    val seriesId: String,
+    val episodeId: String,
+) {
+    val callbacks = mutableListOf<PendingPoolPlayerCallback>()
+}
+
+internal class PendingPoolPlayerCallback(
+    val seriesId: String,
+    val episodeId: String,
+    val callback: (Result<FeedPlayerSlot>) -> Unit,
+)
+
 /**
  * 首页：竖屏全屏视频流，一屏一集、上下滑切换、进屏即播。
  *
@@ -203,7 +216,7 @@ class PhoneFeedView(
      */
     private val pooledPlayers = LinkedHashMap<Int, FeedPlayerSlot>()
     internal val feedPooledPlayers get()=pooledPlayers
-    private val pendingPoolPlayers = mutableMapOf<Int, MutableList<(Result<FeedPlayerSlot>) -> Unit>>()
+    private val pendingPoolPlayers = mutableMapOf<Int, PendingPoolPlayerRequest>()
     internal val feedPoolPendingPlayers get()=pendingPoolPlayers
     private val playerListeners = IdentityHashMap<PlaybackPlayer, Player.Listener>()
     internal val feedPlayerListeners get()=playerListeners

@@ -83,14 +83,15 @@ internal fun PhoneFeedView.ensurePooledPlayerSlotAsync(
         callback(Result.success(current))
         return
     }
-    val callbacks = feedPoolPendingPlayers.getOrPut(index) { mutableListOf() }
-    if (callbacks.isNotEmpty()) {
+    val pending = feedPoolPendingPlayers.getOrPut(index) { PendingPoolPlayerRequest(seriesId, episodeId) }
+    if (pending.callbacks.isNotEmpty()) {
         // 已有同一槽位的创建请求：新调用跟着同一次内核创建回调，避免推荐流预热
-        // 和正式 attach 竞争时第二个请求被静默丢弃。
-        callbacks += callback
+        // 和正式 attach 竞争时第二个请求被静默丢弃。若剧集/集号不同，回调会失败，
+        // 避免把旧预热实例误交给新的卡片。
+        pending.callbacks += PendingPoolPlayerCallback(seriesId, episodeId, callback)
         return
     }
-    callbacks += callback
+    pending.callbacks += PendingPoolPlayerCallback(seriesId, episodeId, callback)
     if (current != null) releasePooledPlayerSlot(index)
     if (!PhoneServices.supportsConcurrentPlayers(context)) {
         // 单实例内核（如 MPV）不能与旧池槽并存；建新实例前先把池内其他实例全部释放归还锁。
@@ -101,12 +102,14 @@ internal fun PhoneFeedView.ensurePooledPlayerSlotAsync(
         decoder,
         handleAudioFocus = false,
     ) { result ->
-        val queuedCallbacks = feedPoolPendingPlayers.remove(index).orEmpty()
+        val pendingRequest = feedPoolPendingPlayers.remove(index)
+        val queuedCallbacks = pendingRequest?.callbacks.orEmpty()
         result.fold(
             onSuccess = { player ->
                 if (!player.isFeedPlayerAlive()) {
                     runCatching { player.release() }
-                    queuedCallbacks.forEach { it(Result.failure(IllegalStateException("播放器池槽已过期"))) }
+                    val failed = Result.failure<FeedPlayerSlot>(IllegalStateException("播放器池槽已过期"))
+                    queuedCallbacks.forEach { request -> request.callback(failed) }
                     return@fold
                 }
                 val slot = FeedPlayerSlot(
@@ -128,11 +131,17 @@ internal fun PhoneFeedView.ensurePooledPlayerSlotAsync(
                     )
                 }
                 val success = Result.success(slot)
-                queuedCallbacks.forEach { it(success) }
+                queuedCallbacks.forEach { request ->
+                    if (request.seriesId == seriesId && request.episodeId == episodeId) {
+                        request.callback(success)
+                    } else {
+                        request.callback(Result.failure(IllegalStateException("播放器池槽已被新剧集占用")))
+                    }
+                }
             },
             onFailure = { failure ->
                 val failed = Result.failure<FeedPlayerSlot>(failure)
-                queuedCallbacks.forEach { it(failed) }
+                queuedCallbacks.forEach { request -> request.callback(failed) }
             },
         )
     }
