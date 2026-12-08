@@ -383,14 +383,8 @@ public final class MpvPlaybackKernel implements PlayerKernel {
         }
         try {
             if (surface == null) {
-                if (attachedSurface != null && attachedSurface.isValid()) {
-                    this.surface = attachedSurface;
-                    return;
-                }
-                if (initialized) {
-                    MPVLib.detachSurface();
-                }
-                attachedSurface = null;
+                clearSurface();
+                return;
             } else {
                 if (previous == surface) {
                     return;
@@ -432,7 +426,20 @@ public final class MpvPlaybackKernel implements PlayerKernel {
 
     @Override
     public void clearSurface() {
-        setSurface(null);
+        if (released) {
+            return;
+        }
+        surface = null;
+        pendingRebuildSurface = null;
+        rebuildToken++;
+        try {
+            if (initialized) {
+                MPVLib.detachSurface();
+            }
+        } catch (Throwable problem) {
+            android.util.Log.w("HGTV-MPV", "detach surface failed", problem);
+        }
+        attachedSurface = null;
     }
 
     @Override
@@ -1166,11 +1173,6 @@ public final class MpvPlaybackKernel implements PlayerKernel {
                     @Override
                     public void run() {
                         if (!released && token == endWatchdogToken && nextQueued) {
-                            nextQueued = false;
-                            nextMediaId = null;
-                            nextUri = null;
-                            pendingNextSource = null;
-                            nextAppliedUri = null;
                             currentEnded = false;
                             stopped = true;
                             frameProbeToken++;
