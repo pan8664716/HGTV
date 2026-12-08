@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // Kotlin port of drpys 22261adfa31435e3b3ef5a730b8a2a75bcaf1715; GPL-3.0-only.
 // v5 changes adapted from N3urda/hongguoTV 6672b55; GPL-3.0-only.
 // The old protocol selects branch 0; v5 selects raw branch 12 before signing.

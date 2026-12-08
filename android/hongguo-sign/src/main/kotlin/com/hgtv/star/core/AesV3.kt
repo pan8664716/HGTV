@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // Derived from drpys 22261ad; GPL-3.0-only. Protocol-specific transform, not standard AES.
 // v5 changes adapted from N3urda/hongguoTV 6672b55; GPL-3.0-only.
 package com.hgtv.star.core

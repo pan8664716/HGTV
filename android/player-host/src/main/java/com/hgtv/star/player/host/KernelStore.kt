@@ -7,6 +7,7 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
+import java.util.UUID
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 
@@ -122,10 +123,15 @@ class KernelStore(private val context: Context) {
                 if (!copied.isFile || copied.length() != artifact.length()) {
                     throw IllegalStateException("内核包复制不完整")
                 }
-                deleteRecursively(target)
+                // 先把旧版本挪到备份，再原子切换；rename 失败时恢复旧版本，
+                // 避免出现“新包没装上、旧包已经被删”的半升级状态。
+                val backup = File(idDir, "$versionName.backup-${UUID.randomUUID()}")
+                val hadBackup = target.exists() && target.renameTo(backup)
                 if (!temp.renameTo(target)) {
+                    if (hadBackup) backup.renameTo(target)
                     throw IllegalStateException("内核目录落盘失败")
                 }
+                if (hadBackup) deleteRecursively(backup)
             } catch (problem: Throwable) {
                 deleteRecursively(temp)
                 throw problem

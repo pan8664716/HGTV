@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 package com.hgtv.star.core
 
 // 由 x_medusa.go 的常量表机械生成，勿手改。

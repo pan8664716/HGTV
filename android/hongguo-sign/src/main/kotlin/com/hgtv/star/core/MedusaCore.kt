@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 package com.hgtv.star.core
 
 /** `medusaTail` 用到的检查位，来自 SDKState。 */

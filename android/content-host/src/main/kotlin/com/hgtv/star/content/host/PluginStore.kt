@@ -51,8 +51,14 @@ object PluginStore {
             require(SAFE_VERSION.matches(manifest.version)) { "插件 version 非法" }
             val target = File(File(root, manifest.id), manifest.version)
             target.parentFile?.mkdirs()
-            if (target.exists()) target.deleteRecursively()
-            require(temp.renameTo(target)) { "插件安装落盘失败" }
+            // 旧版本先挪到备份再切换；rename 失败时恢复旧目录，避免半升级。
+            val backup = File(target.parentFile, "${manifest.version}.backup-${UUID.randomUUID()}")
+            val hadBackup = target.exists() && target.renameTo(backup)
+            require(temp.renameTo(target)) {
+                if (hadBackup) backup.renameTo(target)
+                "插件安装落盘失败"
+            }
+            if (hadBackup) backup.deleteRecursively()
             return InstalledPlugin(manifest, target)
         } finally {
             if (temp.exists()) temp.deleteRecursively()

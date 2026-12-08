@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // Derived from drpys 22261ad; GPL-3.0. See NOTICE.md.
 package com.hgtv.star.core
 

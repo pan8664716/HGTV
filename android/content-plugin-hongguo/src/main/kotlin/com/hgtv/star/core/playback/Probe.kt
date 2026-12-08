@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 package com.hgtv.star.core
 
 /** 弹幕里的表情标签：`[名字]` / `【名字】` / `［名字］`（解析时会被剥掉，这里只用于盘点）。 */

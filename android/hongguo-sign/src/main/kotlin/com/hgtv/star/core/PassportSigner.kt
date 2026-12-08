@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // Derived from github.com/aston314/hongguo-tv (core/cmd/hongguotv/passport_sign.go); GPL-3.0-only.
 package com.hgtv.star.core
 

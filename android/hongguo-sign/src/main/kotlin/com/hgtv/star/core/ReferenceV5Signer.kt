@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // Port of the signing profile used by never88gone/THLRedGuo (v1.0.0).
 // The reference implementation is the source of truth for the current wire
 // parameters: licence `646637794`, material

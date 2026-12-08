@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // Derived from github.com/aston314/hongguo-tv (passport_constants.go); GPL-3.0-only.
 // Branch-2 (F13) signature tables. Values are byte-identical to the reference client.
 package com.hgtv.star.core
