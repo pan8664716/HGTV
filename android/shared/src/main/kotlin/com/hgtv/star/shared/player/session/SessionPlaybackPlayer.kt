@@ -557,7 +557,8 @@ class SessionPlaybackPlayer(
             }
             KernelState.ENDED -> onEnded()
             // 具体错误由 onError 上报；这里不再补一条泛化错误，避免页面收到两次。
-            KernelState.ERROR -> Unit
+            // 但无论错误走哪条回调，源级“已可信”状态都必须失效。
+            KernelState.ERROR -> resetRenderedSourceStateForError()
             else -> {
                 if (this.state != Player.STATE_IDLE) setState(Player.STATE_IDLE)
             }
@@ -789,6 +790,7 @@ class SessionPlaybackPlayer(
             return
         }
         if (source !== activeHandle) return
+        resetRenderedSourceStateForError()
         val mapped = toPlaybackException(error)
         lastError = mapped
         setState(Player.STATE_IDLE)
@@ -799,8 +801,17 @@ class SessionPlaybackPlayer(
     // ---------------------------------------------------------------- internals
 
     private fun prepareInternal() {
-        prepared = true
         kernel.prepare()
+    }
+
+    private fun resetRenderedSourceStateForError() {
+        prepared = false
+        firstFrameSeen = false
+        kernelReportsVideoFrames = false
+        bufferedMs = 0L
+        videoWidth = 0
+        videoHeight = 0
+        videoFormat = Format("", "", "", 0, 0, 0f, 0, 0)
     }
 
     private fun syncNextSource() {
@@ -931,7 +942,7 @@ class SessionPlaybackPlayer(
 
         currentIndex++
         activeHandle = nextHandle
-        prepared = true
+        prepared = readyNow
         lastError = null
         nextQueuedMediaId = null
         durationMs = nextDuration.takeIf { it > 0L }
@@ -1321,17 +1332,42 @@ private class StandbyBridge(
     private val player: SessionPlaybackPlayer,
 ) : KernelListener {
     private var handle: KernelHandle? = null
-    private val pending = ArrayList<(KernelHandle) -> Unit>()
+    private val pending = ArrayList<() -> Unit>()
+    private val main = Handler(Looper.getMainLooper())
+    private val lock = Any()
 
     fun attach(handle: KernelHandle) {
-        this.handle = handle
-        pending.forEach { runCatching { it(handle) } }
-        pending.clear()
+        val queued = synchronized(lock) {
+            this.handle = handle
+            val result = pending.toList()
+            pending.clear()
+            result
+        }
+        queued.forEach { runCatching { it() } }
     }
 
     private fun deliver(block: (KernelHandle) -> Unit) {
-        val current = handle
-        if (current == null) pending += block else block(current)
+        val runnable = {
+            val current = synchronized(lock) { handle }
+            if (current != null) block(current)
+        }
+        val shouldQueue = synchronized(lock) {
+            if (handle == null) {
+                pending += runnable
+                true
+            } else {
+                false
+            }
+        }
+        if (shouldQueue) {
+            // attach() 会在主线程回放 pending；这里不能再另投一份，否则同一事件会执行两次。
+            return
+        }
+        if (Looper.myLooper() == main.looper) {
+            runnable()
+        } else {
+            main.post(runnable)
+        }
     }
 
     override fun onStateChanged(state: Int) = deliver { player.onHandleStateChanged(it, state) }

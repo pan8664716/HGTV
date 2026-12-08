@@ -2,6 +2,8 @@
 package com.hgtv.star.shared.player.session
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import com.hgtv.star.core.VideoDecoderMode
 import com.hgtv.star.player.api.BufferProfile
 import com.hgtv.star.player.api.KernelError
@@ -47,19 +49,44 @@ object PlaybackEngine {
 private class SessionBridge : KernelListener {
     private var target: SessionPlaybackPlayer? = null
     private var handle: KernelHandle? = null
-    private val pending = ArrayList<(SessionPlaybackPlayer, KernelHandle) -> Unit>()
+    private val pending = ArrayList<() -> Unit>()
+    private val main = Handler(Looper.getMainLooper())
+    private val lock = Any()
 
     fun attach(player: SessionPlaybackPlayer, handle: KernelHandle) {
-        target = player
-        this.handle = handle
-        pending.forEach { runCatching { it(player, handle) } }
-        pending.clear()
+        val queued = synchronized(lock) {
+            target = player
+            this.handle = handle
+            val result = pending.toList()
+            pending.clear()
+            result
+        }
+        queued.forEach { runCatching { it() } }
     }
 
     private fun deliver(block: (SessionPlaybackPlayer, KernelHandle) -> Unit) {
-        val player = target
-        val source = handle
-        if (player == null || source == null) pending += block else block(player, source)
+        val runnable = {
+            val player = synchronized(lock) { target }
+            val source = synchronized(lock) { handle }
+            if (player != null && source != null) block(player, source)
+        }
+        val shouldQueue = synchronized(lock) {
+            if (target == null || handle == null) {
+                pending += runnable
+                true
+            } else {
+                false
+            }
+        }
+        if (shouldQueue) {
+            // attach() 会在主线程回放 pending；这里不能再另投一份，否则同一事件会执行两次。
+            return
+        }
+        if (Looper.myLooper() == main.looper) {
+            runnable()
+        } else {
+            main.post(runnable)
+        }
     }
 
     override fun onStateChanged(state: Int) = deliver { p, h -> p.onHandleStateChanged(h, state) }
