@@ -19,6 +19,9 @@ public final class PlayerKernelBehavior {
     private final boolean emitsEndedOnStop;
     private final PlayerSeamlessMode seamlessMode;
     private final boolean supportsDirectStreamProvider;
+    private final boolean instantNativeFrame;
+    private final boolean needsFrameHeartbeat;
+    private final boolean legacyHostDualSeamless;
 
     private PlayerKernelBehavior(Builder builder) {
         this.usesFactEvents = builder.usesFactEvents;
@@ -32,6 +35,9 @@ public final class PlayerKernelBehavior {
         this.emitsEndedOnStop = builder.emitsEndedOnStop;
         this.seamlessMode = builder.seamlessMode;
         this.supportsDirectStreamProvider = builder.supportsDirectStreamProvider;
+        this.instantNativeFrame = builder.instantNativeFrame;
+        this.needsFrameHeartbeat = builder.needsFrameHeartbeat;
+        this.legacyHostDualSeamless = builder.legacyHostDualSeamless;
     }
 
     public static PlayerKernelBehavior defaults() {
@@ -82,6 +88,21 @@ public final class PlayerKernelBehavior {
         return supportsDirectStreamProvider;
     }
 
+    /** 换集时旧画面仍然有效、可以立刻派发首帧（MPV 需要重新解码，不满足）。 */
+    public boolean instantNativeFrame() {
+        return instantNativeFrame;
+    }
+
+    /** 内核不主动上报视频帧回调，宿主需要补一条 1 秒心跳。 */
+    public boolean needsFrameHeartbeat() {
+        return needsFrameHeartbeat;
+    }
+
+    /** 未声明 seamlessMode 时的旧双实例无缝兼容判定（system / ijk）。 */
+    public boolean legacyHostDualSeamless() {
+        return legacyHostDualSeamless;
+    }
+
     public PlayerSeamlessMode seamlessMode() {
         return seamlessMode;
     }
@@ -98,6 +119,9 @@ public final class PlayerKernelBehavior {
         private boolean emitsEndedOnStop;
         private PlayerSeamlessMode seamlessMode = PlayerSeamlessMode.UNSPECIFIED;
         private boolean supportsDirectStreamProvider = false;
+        private boolean instantNativeFrame = false;
+        private boolean needsFrameHeartbeat = false;
+        private boolean legacyHostDualSeamless = false;
 
         public Builder usesFactEvents(boolean value) {
             this.usesFactEvents = value;
@@ -146,6 +170,21 @@ public final class PlayerKernelBehavior {
 
         public Builder supportsDirectStreamProvider(boolean value) {
             this.supportsDirectStreamProvider = value;
+            return this;
+        }
+
+        public Builder instantNativeFrame(boolean value) {
+            this.instantNativeFrame = value;
+            return this;
+        }
+
+        public Builder needsFrameHeartbeat(boolean value) {
+            this.needsFrameHeartbeat = value;
+            return this;
+        }
+
+        public Builder legacyHostDualSeamless(boolean value) {
+            this.legacyHostDualSeamless = value;
             return this;
         }
 

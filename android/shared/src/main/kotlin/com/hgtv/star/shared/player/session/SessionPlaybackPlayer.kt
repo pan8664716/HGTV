@@ -128,7 +128,7 @@ class SessionPlaybackPlayer(
             }
         }
     private val legacyUseHostDualSeamless: Boolean
-        get() = (kernelId == "system" || kernelId == "ijk") && standbySurfaceHost != null
+        get() = activeHandle.descriptor.behavior().legacyHostDualSeamless() && standbySurfaceHost != null
 
     /** 内核或宿主双实例是否能把下一集无缝接上。 */
     val supportsSeamlessNext: Boolean
@@ -738,7 +738,9 @@ class SessionPlaybackPlayer(
             Player.MEDIA_ITEM_TRANSITION_REASON_AUTO
         }
         val wasSurfaceHot = firstFrameSeen && surface != null
-        val instantNativeFrame = wasSurfaceHot && kernelId != "mpv" && !useHostDualSeamless
+        val instantNativeFrame = wasSurfaceHot &&
+            activeHandle.descriptor.behavior().instantNativeFrame() &&
+            !useHostDualSeamless
         currentIndex = index
         nextQueuedMediaId = null
         for (i in 0 until index) {
@@ -1268,7 +1270,9 @@ class SessionPlaybackPlayer(
         val runnable = object : Runnable {
             override fun run() {
                 if (released) return
-                if (isPlaying() && !kernelReportsVideoFrames && kernelId != "exo" && kernelId != "media3") {
+                if (isPlaying() && !kernelReportsVideoFrames &&
+                    activeHandle.descriptor.behavior().needsFrameHeartbeat()
+                ) {
                     frameListener?.let {
                         runCatching {
                             it.onVideoFrameAboutToBeRendered(0L, System.nanoTime(), videoFormat, null)
