@@ -72,21 +72,36 @@ internal fun PhonePlayerActivity.adoptFromSession(seriesId: String): Boolean {
     val resumeAt = PhoneSession.positionMs
     val wasIdle = runCatching { PhoneServices.peekPlayer()?.playbackState }
         .getOrNull() == Player.STATE_IDLE
-    val exo = PhoneServices.player(this, playbackDecoderMode)
-
-    detail = d
-    index = sessionIndex
-    remote = video
-    preparePlayerPager(d, sessionIndex) {
-        finishAdoptFromSession(
-            seriesId = seriesId,
-            d = d,
-            video = video,
-            sessionIndex = sessionIndex,
-            resumeAt = resumeAt,
-            wasIdle = wasIdle,
-            exo = exo,
-        )
+    PhoneServices.playerAsync(this, playbackDecoderMode) { result ->
+        val exo = result.getOrElse { problem ->
+            // 目标内核没建出来时退回常规加载；此时没有 current player，
+            // adoptReject 会返回 false，不会进入死循环。
+            android.util.Log.w("HGTV-PHONE", "adopt player creation failed", problem)
+            load(seriesId)
+            return@playerAsync
+        }
+        if (isFinishing || isDestroyed ||
+            !PhoneSession.live(seriesId) ||
+            PhoneSession.detail !== d ||
+            PhoneSession.index != sessionIndex ||
+            PhoneSession.remote !== video
+        ) {
+            return@playerAsync
+        }
+        detail = d
+        index = sessionIndex
+        remote = video
+        preparePlayerPager(d, sessionIndex) {
+            finishAdoptFromSession(
+                seriesId = seriesId,
+                d = d,
+                video = video,
+                sessionIndex = sessionIndex,
+                resumeAt = resumeAt,
+                wasIdle = wasIdle,
+                exo = exo,
+            )
+        }
     }
     return true
 }
