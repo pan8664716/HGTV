@@ -77,6 +77,7 @@
 - P1-07 已完成：IJK `stop()` 不再销毁实例，改为同步 `reset()` 保留实例复用；只有 `release()` 才异步释放 native 实例，消除 stop→closeProxies 的 provider 读取竞态。
 - P1-08 已完成：System 内核 seek 补偿字段（`pendingSeek` / `startSeekMs` / `seekVerifyToken` / `seekingInFlight`）收敛到 `SeekSession`，`reset()` 一次性复位全部状态。
 - P1-09 已完成：MPV `setNextSource()` 不再提前改全局 `http-header-fields`；header 兼容时入队原生 next，不兼容时由 END_FILE 手动 `setSource()` 切集（先 applyHeaders 再 loadfile）。
+- P2-03 进行中：第七步 `HlsCastTranscoder.kt`（1015 行）拆出 `HlsJob.kt`（989 行，HLS 转码会话）；工厂类减到 54 行。第六步 `PhoneMinePage.kt`（1304 行）拆出 `PhoneMineTopBar.kt`（156 行）；主文件减到 1199 行。
 - P2-03 进行中：第六步 `PhoneMinePage.kt`（1304 行）拆出 `PhoneMineTopBar.kt`（156 行，头像 + 昵称 + 设备互联入口三件套）；主文件减到 1199 行。第五步删除 `PlaybackRecovery.kt` 中 366 行死代码 `legacyPlayerFailure`；主文件从 989 行减到 623 行。
 - P2-03 进行中：第五步删除 `PlaybackRecovery.kt` 中 366 行死代码 `legacyPlayerFailure`（P1-04 已迁移到 `decideUnifiedFailure`，旧执行路径不再有调用点）；主文件从 989 行减到 623 行。第四步 `DetailPage.kt`（1015 行）拆出 `DetailRelatedWorks.kt`（141 行）；主文件减到 911 行。
 - P2-03 进行中：第四步 `DetailPage.kt`（1015 行）拆出 `DetailRelatedWorks.kt`（141 行，相关剧集 / 作者作品预取与铺排）；主文件减到 911 行。第三步 `PhoneCastService.kt`（1231 行）拆出 `PhoneCastRuntime.kt`（387 行）；主文件减到 914 行。第二步 `SettingsPage.kt`（1603 行）拆出 `SettingsContentPlatform.kt`（354 行）；主文件减到 1271 行。
