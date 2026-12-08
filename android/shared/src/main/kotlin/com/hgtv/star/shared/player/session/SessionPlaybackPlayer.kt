@@ -68,7 +68,7 @@ class SessionPlaybackPlayer(
     private var volume = 1f
     private var speed = 1f
     private var repeatMode = Player.REPEAT_MODE_OFF
-    private var surface: Surface? = null
+    private val surfaceCoordinator = SurfaceCoordinator()
     private var videoWidth = 0
     private var videoHeight = 0
     private var videoFormat: Format = Format("", "", "", 0, 0, 0f, 0, 0)
@@ -350,7 +350,7 @@ class SessionPlaybackPlayer(
         listeners.clear()
         analytics.clear()
         frameListener = null
-        surface = null
+        surfaceCoordinator.clear()
     }
 
     override fun setMediaItem(mediaItem: MediaItem) {
@@ -422,18 +422,16 @@ class SessionPlaybackPlayer(
     }
 
     override fun setVideoSurface(surface: Surface?) {
-        val valid = surface?.takeIf { it.isValid }
-        if (valid != null && this.surface === valid) return
-        this.surface = valid
-        kernel.setSurface(valid)
+        val applied = surfaceCoordinator.set(surface)
+        if (applied != null || surface == null) kernel.setSurface(applied)
     }
 
     override fun clearVideoSurface() {
-        surface = null
+        surfaceCoordinator.clear()
         kernel.clearSurface()
     }
 
-    override fun getVideoSurface(): Surface? = surface
+    override fun getVideoSurface(): Surface? = surfaceCoordinator.surface
 
     override fun setAudioAttributes(audioAttributes: AudioAttributes, handleAudioFocus: Boolean) {
         audioFocusEnabledFlag = handleAudioFocus
@@ -682,7 +680,7 @@ class SessionPlaybackPlayer(
             seamlessFrameListener?.onSeamlessFirstFrame()
             val event = AnalyticsListener.EventTime(now())
             analytics.forEach {
-                runCatching { it.onRenderedFirstFrame(event, surface ?: Any(), 0L) }
+                runCatching { it.onRenderedFirstFrame(event, surfaceCoordinator.surface ?: Any(), 0L) }
             }
         }
         frameListener?.let {
@@ -737,7 +735,7 @@ class SessionPlaybackPlayer(
         } else {
             Player.MEDIA_ITEM_TRANSITION_REASON_AUTO
         }
-        val wasSurfaceHot = firstFrameSeen && surface != null
+        val wasSurfaceHot = firstFrameSeen && surfaceCoordinator.hasValidSurface
         val instantNativeFrame = wasSurfaceHot &&
             activeHandle.descriptor.behavior().instantNativeFrame() &&
             !useHostDualSeamless
@@ -980,7 +978,7 @@ class SessionPlaybackPlayer(
             oldProxy?.let { runCatching { it.close() } }
             oldHandle.release()
             standbySurfaceHost?.releaseStandbySurface()
-            surface?.takeIf { it.isValid }?.let { runCatching { nextHandle.kernel.setSurface(it) } }
+            surfaceCoordinator.surface?.takeIf { it.isValid }?.let { runCatching { nextHandle.kernel.setSurface(it) } }
             if (!wasPrepared) {
                 runCatching { nextHandle.kernel.prepare() }
             }
@@ -1060,7 +1058,7 @@ class SessionPlaybackPlayer(
         if (committed) {
             standbySurfaceHost?.commitStandbySurface()
             if (newSurface != null && newSurface.isValid) {
-                surface = newSurface
+                surfaceCoordinator.commit(newSurface)
             }
             if (!firstFrameSeen) {
                 firstFrameSeen = true
