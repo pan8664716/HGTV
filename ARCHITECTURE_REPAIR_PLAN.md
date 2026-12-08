@@ -20,7 +20,7 @@
 | P0-01 | `SessionPlaybackPlayer.prepareInternal()` 在内核真正 READY 前置位 `prepared` | `prepared` 只能由 `KernelState.READY` 置位，错误/停止/释放时复位 | 已完成 |
 | P0-02 | `SessionPlaybackPlayer.onError()` 后未完整复位源级状态 | 错误后复位 prepared、首帧、缓冲、视频尺寸等状态 | 已完成 |
 | P0-03 | 内核回调线程没有强制切主线程 | `PlaybackEngine.SessionBridge` 与 standby 桥接统一投递主线程 | 已完成 |
-| P0-04 | `KernelHost.create()` 在主线程等待 bundled 内核安装 | 内核创建异步化，页面保持 PREPARING，避免主线程阻塞 | 进行中 |
+| P0-04 | `KernelHost.create()` 在主线程等待 bundled 内核安装 | 内核创建异步化，页面保持 PREPARING，避免主线程阻塞 | 已完成 |
 | P0-05 | `DynamicKernelLoader.load()` 可能并发重复创建 ClassLoader | 查询、创建、校验、写入缓存整体原子化 | 已完成 |
 | P0-06 | MPV `clearSurface()` 在 attachedSurface 有效时不真正解绑 | override clear surface，强制 detach 并清空 attached | 已完成 |
 | P0-07 | MPV 下一集 8 秒超时后晚到的 FILE_LOADED 会丢失 transition | END 超时保留 next 元数据，晚到 FILE_LOADED 可补发 transition | 已完成 |
@@ -69,7 +69,7 @@
 
 ## 当前进度
 
-- P0 已完成 8 项；`P0-04` 已接入 standby 预备内核、播放中内核切换、TV 预热、Phone 预热、Phone 首播 attach、Phone 恢复重建、相邻集/下一季预热、推荐页播放器池与 Phone 接手复用。Phone 端同步 `PlaybackEngine.create` 已删除。TV 起播兜底的同步创建路径还需继续迁移。
+- P0 已完成 9 项；`P0-04` 已接入 standby 预备内核、播放中内核切换、TV 预热、Phone 预热、Phone 首播 attach、Phone 恢复重建、相邻集/下一季预热、推荐页播放器池、Phone 接手复用与 TV 起播兜底异步创建。Phone 端同步 `PlaybackEngine.create` 已删除；TV `playEpisode` 兜底同步 `buildPlayer` 已迁移到 `createPlayerAsync`。
 - `./android/gradlew -p android test` 已通过。
 - `./android/gradlew -p android :app:lintRelease` 已通过。
 - `./android/gradlew -p android :app:assembleDebug` 已通过。

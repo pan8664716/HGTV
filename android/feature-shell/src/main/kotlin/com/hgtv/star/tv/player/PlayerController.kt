@@ -632,81 +632,100 @@ fun TvMainActivity.playEpisode(
             runCatching { old?.stop(); old?.clearMediaItems(); old?.release() }
         }
         // 正常情况这一步在 io 线程的 [warmPlayer] 已经建好（并行那半秒）；
-        // 没建起来（例如播放器被解码方式切换清掉）就当场补一次。
-        val p=player ?: synchronized(playerBuildLock) {
-            player ?: run {
-                val profile=resolveTvBufferProfile()
-                val built=buildPlayer(playbackDecoderMode,profile,forceExo=needsExo)
-                player=built.player
-                builtPlayerDecoderMode=playbackDecoderMode
-                builtPlayerKernel=built.kernel
-                builtPlayerBufferProfile=profile
-                built.player
+        // 没建起来（预热超时 / 内核不匹配重建 / 解码方式切换）走异步补建：
+        // 成功回调已经在主线程，同步 `KernelHost.create` 会阻塞 bundled 安装等待与
+        // 工厂创建（含 MediaCodecList 扫描，实测 500ms），改为异步创建 + 回调继续。
+        fun applySource(p: PlaybackPlayer) {
+            // 构造后的配置（音频属性 / 诊断监听 / 逐帧心跳）只能在主线程做，且是幂等的：
+            // 预热线程那边 post 过来的那次可能还没跑到（见 [configurePlayer]）。
+            configurePlayer(p)
+            // 复用那条路不重建播放器，也不重建 PlaybackView。推荐换作期间绑定关系保持不动，
+            // 只让黑色快门遮住旧内容，等这一部真实首帧后再恢复 keep-content。
+            // 这里的 attach 只服务首次进入、重建播放层或解码器换档，正常换作不会走到。
+            playerView?.setKeepContentOnPlayerReset(!recommendEntry)
+            playerView?.visibility=View.VISIBLE
+            if(playerView?.player!==p) attachPlayerView(p)
+            p.setPlaybackSpeed(library.playbackSpeed)
+            stage("player")
+            ensureStablePlayerListener(p)
+            val bound=PlaybackBinding(
+                player=p,
+                generation=ticket,
+                session=session,
+                mediaId=requestedId,
+                recommendEntry=recommendEntry,
+                playbackStarted=playbackStarted,
+                prefetched=prefetched!=null,
+                reuse=reuse,
+            )
+            playbackBinding=bound
+            playerView?.setFirstFrameAspectRatioAppliedListener {
+                if(screen=="recommend") playbackBinding?.let(::revealRecommendWhenReady)
+            }
+            val source=castMediaItem(remote,requestedId)
+            // 正式播放换集：PlaybackView 先冻结旧比例，等新首帧真的上屏后再应用新比例。
+            if(screen=="player" || screen=="recommend") {
+                if(BuildConfig.DEBUG) android.util.Log.i(
+                    "HGTV-RATIO",
+                    "sourceSet screen=$screen episode=${episodeIndex+1} reuse=$reuse soft=$softSwitch " +
+                        "view=${playerView?.javaClass?.simpleName} " +
+                        "source=${remote.info.videoWidth}x${remote.info.videoHeight}"
+                )
+                playerView?.holdFirstFrameAspectRatio()
+            }
+            // 起点一次设定：`setMediaSource(source, startPositionMs)` 内部先摘空旧项、
+            // 再按给定位置掩码时间线，等价于「`setMediaSource` + `seekTo`」，少一次
+            // `onPositionDiscontinuity`（那条回调会连带刷新媒体会话与弹幕指针）。
+            // 旧帧心跳清到 0，并以这一刻作为新片源首帧的下限；否则 READY 兜底可能提前揭黑。
+            // 尺寸也在这里重新归零：监听器已经挂上，旧片源的迟到尺寸回调不能算到新片源。
+            videoWidth=0; videoHeight=0
+            bound.videoSizeReady=false; bound.firstFrameRendered=false
+            PlaybackDiag.lastFrameAt=0L
+            bound.sourceSetAt=android.os.SystemClock.elapsedRealtime()
+            if(softSwitch && prefetched==null) scheduleRetire()
+            p.setMediaItem(source,position.coerceAtLeast(0))
+            p.prepare()
+            p.playWhenReady=foreground && requestedAutoplay && !pausedForLifecycle
+            stage("sourceSet")
+            if(BuildConfig.DEBUG && recommendSwitchStartedAt>0L) {
+                android.util.Log.i(
+                    "HGTV-SWITCH",
+                    "source-set +${android.os.SystemClock.elapsedRealtime()-recommendSwitchStartedAt}ms "+
+                        "episode=${episodeIndex+1}",
+                )
+            }
+            // 起播看门狗：兜住「READY 了但一帧都没出」的黑屏——那条路不抛异常，进不了 [playerFailure]。
+            if(autoplay) armPlaybackWatchdog(session)
+            // 停帧看门狗：起播正常、播着播着不再出帧（自动连播几集后最常见的那种黑屏）。
+            armFrameStallWatchdog(session)
+            syncDanmakuClock()
+        }
+        val readyPlayer=player
+        if(readyPlayer!=null) {
+            applySource(readyPlayer)
+        } else {
+            val fallbackProfile=resolveTvBufferProfile()
+            createPlayerAsync(playbackDecoderMode,fallbackProfile,forceExo=needsExo) { result ->
+                result.fold(
+                    onSuccess={ built ->
+                        val committed=synchronized(playerBuildLock) {
+                            if(player==null && !playerDisposed && generation==ticket && !isDestroyed) {
+                                player=built.player
+                                builtPlayerDecoderMode=playbackDecoderMode
+                                builtPlayerKernel=built.kernel
+                                builtPlayerBufferProfile=fallbackProfile
+                                true
+                            } else false
+                        }
+                        if(committed) applySource(built.player)
+                        else runCatching { built.player.release() }
+                    },
+                    onFailure={ problem ->
+                        handleUnifiedPlaybackFailure(problem,RecoveryLayer.PREPARE)
+                    }
+                )
             }
         }
-        // 构造后的配置（音频属性 / 诊断监听 / 逐帧心跳）只能在主线程做，且是幂等的：
-        // 预热线程那边 post 过来的那次可能还没跑到（见 [configurePlayer]）。
-        configurePlayer(p)
-        // 复用那条路不重建播放器，也不重建 PlaybackView。推荐换作期间绑定关系保持不动，
-        // 只让黑色快门遮住旧内容，等这一部真实首帧后再恢复 keep-content。
-        // 这里的 attach 只服务首次进入、重建播放层或解码器换档，正常换作不会走到。
-        playerView?.setKeepContentOnPlayerReset(!recommendEntry)
-        playerView?.visibility=View.VISIBLE
-        if(playerView?.player!==p) attachPlayerView(p)
-        p.setPlaybackSpeed(library.playbackSpeed)
-        stage("player")
-        ensureStablePlayerListener(p)
-        val bound=PlaybackBinding(
-            player=p,
-            generation=ticket,
-            session=session,
-            mediaId=requestedId,
-            recommendEntry=recommendEntry,
-            playbackStarted=playbackStarted,
-            prefetched=prefetched!=null,
-            reuse=reuse,
-        )
-        playbackBinding=bound
-        playerView?.setFirstFrameAspectRatioAppliedListener {
-            if(screen=="recommend") playbackBinding?.let(::revealRecommendWhenReady)
-        }
-        val source=castMediaItem(remote,requestedId)
-        // 正式播放换集：PlaybackView 先冻结旧比例，等新首帧真的上屏后再应用新比例。
-        if(screen=="player" || screen=="recommend") {
-            if(BuildConfig.DEBUG) android.util.Log.i(
-                "HGTV-RATIO",
-                "sourceSet screen=$screen episode=${episodeIndex+1} reuse=$reuse soft=$softSwitch " +
-                    "view=${playerView?.javaClass?.simpleName} " +
-                    "source=${remote.info.videoWidth}x${remote.info.videoHeight}"
-            )
-            playerView?.holdFirstFrameAspectRatio()
-        }
-        // 起点一次设定：`setMediaSource(source, startPositionMs)` 内部先摘空旧项、
-        // 再按给定位置掩码时间线，等价于「`setMediaSource` + `seekTo`」，少一次
-        // `onPositionDiscontinuity`（那条回调会连带刷新媒体会话与弹幕指针）。
-        // 旧帧心跳清到 0，并以这一刻作为新片源首帧的下限；否则 READY 兜底可能提前揭黑。
-        // 尺寸也在这里重新归零：监听器已经挂上，旧片源的迟到尺寸回调不能算到新片源。
-        videoWidth=0; videoHeight=0
-        bound.videoSizeReady=false; bound.firstFrameRendered=false
-        PlaybackDiag.lastFrameAt=0L
-        bound.sourceSetAt=android.os.SystemClock.elapsedRealtime()
-        if(softSwitch && prefetched==null) scheduleRetire()
-        p.setMediaItem(source,position.coerceAtLeast(0))
-        p.prepare()
-        p.playWhenReady=foreground && requestedAutoplay && !pausedForLifecycle
-        stage("sourceSet")
-        if(BuildConfig.DEBUG && recommendSwitchStartedAt>0L) {
-            android.util.Log.i(
-                "HGTV-SWITCH",
-                "source-set +${android.os.SystemClock.elapsedRealtime()-recommendSwitchStartedAt}ms "+
-                    "episode=${episodeIndex+1}",
-            )
-        }
-        // 起播看门狗：兜住「READY 了但一帧都没出」的黑屏——那条路不抛异常，进不了 [playerFailure]。
-        if(autoplay) armPlaybackWatchdog(session)
-        // 停帧看门狗：起播正常、播着播着不再出帧（自动连播几集后最常见的那种黑屏）。
-        armFrameStallWatchdog(session)
-        syncDanmakuClock()
     }, { problem ->
         handleUnifiedPlaybackFailure(problem,failureLayer)
     })
