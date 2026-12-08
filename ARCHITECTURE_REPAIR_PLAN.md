@@ -69,7 +69,7 @@
 
 ## 当前进度
 
-- P0 已完成 8 项；`P0-04` 已提供 `KernelHost.createAsync` / `PlaybackEngine.createAsync`，并接入 standby 预备内核与播放中内核切换。TV/Phone 首次起播的同步创建路径还需要继续迁移。
+- P0 已完成 8 项；`P0-04` 已接入 standby 预备内核、播放中内核切换、TV 预热、Phone 预热。TV 起播兜底和 Phone 首播 attach 的同步创建路径还需继续迁移。
 - `./android/gradlew -p android test` 已通过。
 - `./android/gradlew -p android :app:lintRelease` 已通过。
 - `./android/gradlew -p android :app:assembleDebug` 已通过。
