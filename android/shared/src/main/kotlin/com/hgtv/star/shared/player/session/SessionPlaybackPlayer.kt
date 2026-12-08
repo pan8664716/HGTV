@@ -24,6 +24,7 @@ import com.hgtv.star.player.api.PlaybackPlayer
 import com.hgtv.star.player.api.PlaybackSource
 import com.hgtv.star.player.api.Player
 import com.hgtv.star.player.api.PlayerKernelConfig
+import com.hgtv.star.player.api.PlayerSeamlessMode
 import com.hgtv.star.player.api.Timeline
 import com.hgtv.star.player.api.Tracks
 import com.hgtv.star.player.api.VideoFrameMetadataListener
@@ -120,19 +121,30 @@ class SessionPlaybackPlayer(
     val kernelId: String get() = activeHandle.descriptor.id()
     val kernelLabel: String get() = activeHandle.descriptor.displayName()
     val hasRenderedFirstFrame: Boolean get() = firstFrameSeen
+    private val seamlessMode: PlayerSeamlessMode
+        get() = activeHandle.descriptor.behavior().seamlessMode()
     private val useHostDualSeamless: Boolean
         get() {
             if (!activeHandle.descriptor.behavior().supportsConcurrentInstances()) return false
-            // TV 单一 SurfaceView 场景下：两个 MediaPlayer/IjkMediaPlayer 实例在同一个 BufferQueue 上切面极易抢占失败导致
-            // 「有声无画 / 卡最后一帧」；单实例复用 + 进程内流 + SeamlessFrameHold 更稳。
-            if ((kernelId == "system" || kernelId == "ijk") && standbySurfaceHost == null) return false
-            val nativeSeamless = runCatching { kernel.supportsSeamlessNext() }.getOrDefault(false)
-            return !nativeSeamless || kernelId == "ijk"
+            return when (seamlessMode) {
+                PlayerSeamlessMode.HOST_DUAL -> standbySurfaceHost != null
+                PlayerSeamlessMode.UNSPECIFIED -> legacyUseHostDualSeamless
+                else -> false
+            }
         }
+    private val legacyUseHostDualSeamless: Boolean
+        get() = (kernelId == "system" || kernelId == "ijk") && standbySurfaceHost != null
 
     /** 内核或宿主双实例是否能把下一集无缝接上。 */
     val supportsSeamlessNext: Boolean
-        get() = useHostDualSeamless || runCatching { kernel.supportsSeamlessNext() }.getOrDefault(false)
+        get() = when (seamlessMode) {
+            PlayerSeamlessMode.NATIVE -> runCatching { kernel.supportsSeamlessNext() }.getOrDefault(false)
+            PlayerSeamlessMode.HOST_DUAL -> useHostDualSeamless
+            PlayerSeamlessMode.NONE -> false
+            PlayerSeamlessMode.UNSPECIFIED ->
+                useHostDualSeamless ||
+                    runCatching { kernel.supportsSeamlessNext() }.getOrDefault(false)
+        }
 
     fun setStandbySurfaceHost(host: StandbySurfaceHost?) {
         if (standbySurfaceHost === host) return

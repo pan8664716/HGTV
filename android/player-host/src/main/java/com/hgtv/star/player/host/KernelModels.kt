@@ -4,6 +4,7 @@ package com.hgtv.star.player.host
 import com.hgtv.star.player.api.PlayerKernelBehavior
 import com.hgtv.star.player.api.PlayerKernelCapabilities
 import com.hgtv.star.player.api.PlayerKernelDescriptor
+import com.hgtv.star.player.api.PlayerSeamlessMode
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -98,6 +99,17 @@ data class KernelManifest(
             val capabilities = json.optJSONArray("capabilities").toStringList()
             val behaviorObj = json.optJSONObject("behavior")
             val defaultConcurrent = id != "mpv"
+            // 旧 .hgtvk 没有 seamless 字段；先用已知 id 做兼容映射。
+            // 新包一律显式声明 seamless，避免宿主继续按内核 id 特判。
+            val seamlessRaw = behaviorObj?.optString("seamless").orEmpty()
+            val seamlessMode = when {
+                seamlessRaw == "none" -> PlayerSeamlessMode.NONE
+                seamlessRaw == "native" -> PlayerSeamlessMode.NATIVE
+                seamlessRaw == "host_dual" -> PlayerSeamlessMode.HOST_DUAL
+                id == "exo" || id == "media3" || id == "mpv" -> PlayerSeamlessMode.NATIVE
+                id == "system" || id == "ijk" -> PlayerSeamlessMode.HOST_DUAL
+                else -> PlayerSeamlessMode.UNSPECIFIED
+            }
             val behavior = PlayerKernelBehavior.builder()
                 .usesFactEvents(behaviorObj?.optBoolean("usesFactEvents", false) ?: false)
                 .reportsFirstFrame(behaviorObj?.optBoolean("reportsFirstFrame", true) ?: true)
@@ -113,6 +125,7 @@ data class KernelManifest(
                 .selfManagedAudioFocus(behaviorObj?.optBoolean("selfManagedAudioFocus", true) ?: true)
                 .selfManagedWakeLock(behaviorObj?.optBoolean("selfManagedWakeLock", true) ?: true)
                 .emitsEndedOnStop(behaviorObj?.optBoolean("emitsEndedOnStop", false) ?: false)
+                .seamlessMode(seamlessMode)
                 .build()
             return KernelManifest(
                 id = id,

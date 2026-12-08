@@ -242,6 +242,7 @@ package_kernel() {
   "entryClass": "com.hgtv.kernel.$name.$entry",
   "vendor": "$vendor",
   "capabilities": [$capabilities],
+  "behavior": {"seamless": "$(kernel_seamless "$name")"},
   "description": "$desc"
 }
 EOF
@@ -249,6 +250,14 @@ EOF
     cp -R "$WORK/build/$name/native/." "$pkg/"
   fi
   (cd "$pkg" && zip -qr "$OUT/$name-$version.hgtvk" .)
+}
+
+kernel_seamless() {
+  case "$1" in
+    exo|media3|mpv) echo "native" ;;
+    system|ijk) echo "host_dual" ;;
+    *) echo "none" ;;
+  esac
 }
 
 # IJK

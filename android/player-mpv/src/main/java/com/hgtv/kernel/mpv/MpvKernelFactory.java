@@ -10,6 +10,7 @@ import com.hgtv.star.player.api.PlayerKernelCapabilities;
 import com.hgtv.star.player.api.PlayerKernelConfig;
 import com.hgtv.star.player.api.PlayerKernelDescriptor;
 import com.hgtv.star.player.api.PlayerKernelFactory;
+import com.hgtv.star.player.api.PlayerSeamlessMode;
 
 /** libmpv 动态内核入口（API 26+）。 */
 public final class MpvKernelFactory implements PlayerKernelFactory {
@@ -46,6 +47,7 @@ public final class MpvKernelFactory implements PlayerKernelFactory {
                 // libmpv 的 JNI 是进程级单实例；相邻集预热不能同时再建第二个。
                 .behavior(PlayerKernelBehavior.builder()
                         .supportsConcurrentInstances(false)
+                        .seamlessMode(PlayerSeamlessMode.NATIVE)
                         .build())
                 .builtIn(false)
                 .build();

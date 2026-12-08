@@ -5,10 +5,12 @@ import android.content.Context;
 
 import com.hgtv.star.player.api.PlayerApi;
 import com.hgtv.star.player.api.PlayerKernel;
+import com.hgtv.star.player.api.PlayerKernelBehavior;
 import com.hgtv.star.player.api.PlayerKernelCapabilities;
 import com.hgtv.star.player.api.PlayerKernelConfig;
 import com.hgtv.star.player.api.PlayerKernelDescriptor;
 import com.hgtv.star.player.api.PlayerKernelFactory;
+import com.hgtv.star.player.api.PlayerSeamlessMode;
 
 /** IJKPlayer 动态内核入口。 */
 public final class IjkKernelFactory implements PlayerKernelFactory {
@@ -38,6 +40,9 @@ public final class IjkKernelFactory implements PlayerKernelFactory {
                         PlayerKernelCapabilities.TEXTURE,
                         PlayerKernelCapabilities.AUDIO_FOCUS
                 ))
+                .behavior(PlayerKernelBehavior.builder()
+                        .seamlessMode(PlayerSeamlessMode.HOST_DUAL)
+                        .build())
                 .builtIn(false)
                 .build();
     }

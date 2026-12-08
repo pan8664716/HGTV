@@ -32,6 +32,7 @@ KERNEL_SPECS = (
         "desc": "IJKPlayer 软硬解内核",
         "abis": ["armeabi-v7a", "arm64-v8a"],
         "capabilities": ["mp4", "hls", "hevc", "speed", "surface", "texture", "audio_focus"],
+        "behavior": {"seamless": "host_dual"},
     },
     {
         "id": "media3",
@@ -45,6 +46,7 @@ KERNEL_SPECS = (
             "mp4", "hls", "dash", "hevc", "av1", "hdr",
             "subtitle", "speed", "live", "drm", "surface", "texture", "audio_focus",
         ],
+        "behavior": {"seamless": "native"},
     },
     {
         "id": "mpv",
@@ -58,7 +60,7 @@ KERNEL_SPECS = (
             "mp4", "hls", "hevc", "av1", "hdr",
             "subtitle", "speed", "live", "surface", "texture", "audio_focus",
         ],
-        "behavior": {"supportsConcurrentInstances": False},
+        "behavior": {"supportsConcurrentInstances": False, "seamless": "native"},
     },
 )
 

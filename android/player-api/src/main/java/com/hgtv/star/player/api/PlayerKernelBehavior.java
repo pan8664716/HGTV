@@ -17,6 +17,7 @@ public final class PlayerKernelBehavior {
     private final boolean selfManagedAudioFocus;
     private final boolean selfManagedWakeLock;
     private final boolean emitsEndedOnStop;
+    private final PlayerSeamlessMode seamlessMode;
 
     private PlayerKernelBehavior(Builder builder) {
         this.usesFactEvents = builder.usesFactEvents;
@@ -28,6 +29,7 @@ public final class PlayerKernelBehavior {
         this.selfManagedAudioFocus = builder.selfManagedAudioFocus;
         this.selfManagedWakeLock = builder.selfManagedWakeLock;
         this.emitsEndedOnStop = builder.emitsEndedOnStop;
+        this.seamlessMode = builder.seamlessMode;
     }
 
     public static PlayerKernelBehavior defaults() {
@@ -74,6 +76,10 @@ public final class PlayerKernelBehavior {
         return emitsEndedOnStop;
     }
 
+    public PlayerSeamlessMode seamlessMode() {
+        return seamlessMode;
+    }
+
     public static final class Builder {
         private boolean usesFactEvents;
         private boolean reportsFirstFrame = true;
@@ -84,6 +90,7 @@ public final class PlayerKernelBehavior {
         private boolean selfManagedAudioFocus = true;
         private boolean selfManagedWakeLock = true;
         private boolean emitsEndedOnStop;
+        private PlayerSeamlessMode seamlessMode = PlayerSeamlessMode.UNSPECIFIED;
 
         public Builder usesFactEvents(boolean value) {
             this.usesFactEvents = value;
@@ -127,6 +134,11 @@ public final class PlayerKernelBehavior {
 
         public Builder emitsEndedOnStop(boolean value) {
             this.emitsEndedOnStop = value;
+            return this;
+        }
+
+        public Builder seamlessMode(PlayerSeamlessMode value) {
+            this.seamlessMode = value != null ? value : PlayerSeamlessMode.UNSPECIFIED;
             return this;
         }
 
