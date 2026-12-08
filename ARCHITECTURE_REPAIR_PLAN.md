@@ -77,6 +77,7 @@
 - P1-07 已完成：IJK `stop()` 不再销毁实例，改为同步 `reset()` 保留实例复用；只有 `release()` 才异步释放 native 实例，消除 stop→closeProxies 的 provider 读取竞态。
 - P1-08 已完成：System 内核 seek 补偿字段（`pendingSeek` / `startSeekMs` / `seekVerifyToken` / `seekingInFlight`）收敛到 `SeekSession`，`reset()` 一次性复位全部状态。
 - P1-09 已完成：MPV `setNextSource()` 不再提前改全局 `http-header-fields`；header 兼容时入队原生 next，不兼容时由 END_FILE 手动 `setSource()` 切集（先 applyHeaders 再 loadfile）。
+- P2-03 进行中：第十步删除 `PhonePlaybackRecovery.kt` 中 37 行死代码 `legacyHandlePlayerFailure`（与 TV 端 `legacyPlayerFailure` 同源，均已被 `decideUnifiedFailure` 路径替代）；文件从 944 行减到 907 行。第九步 `PlaybackController.kt`（906 行）拆出 `NextSeason.kt`（250 行）；主文件减到 686 行。
 - P2-03 进行中：第九步 `PlaybackController.kt`（906 行）拆出 `NextSeason.kt`（250 行，下一季查找 / 铺排 / 进入）；主文件减到 686 行。第八步 `PhoneMainActivity.kt`（1041 行）拆出 `PhoneMainTabSwipe.kt`（128 行）；主文件减到 928 行。
 - P2-03 进行中：第八步 `PhoneMainActivity.kt`（1041 行）拆出 `PhoneMainTabSwipe.kt`（128 行，主 tab 横滑切换编排）；主文件减到 928 行。第七步 `HlsCastTranscoder.kt`（1015 行）拆出 `HlsJob.kt`（989 行）；工厂减到 54 行。
 - P2-03 进行中：第七步 `HlsCastTranscoder.kt`（1015 行）拆出 `HlsJob.kt`（989 行，HLS 转码会话）；工厂类减到 54 行。第六步 `PhoneMinePage.kt`（1304 行）拆出 `PhoneMineTopBar.kt`（156 行）；主文件减到 1199 行。

@@ -313,43 +313,6 @@ internal fun PhonePlayerActivity.showPassivePlaybackHint(
     setBufferingLabel(null)
 }
 
-private fun PhonePlayerActivity.legacyHandlePlayerFailure(error: PlaybackException) {
-    // **每次起播只处置一次**：一次失败会在几毫秒里连报两三条（渲染器报完、播放器再收尾），
-    // 逐条处置会把预算在几十毫秒里烧光。用代次判断而不是布尔：布尔在「重建又失败」时
-    // 永远留在 true，第二次失败就再也不会被处置（实测就卡在这里）。
-    val attempt = playbackCoordinator.claimFailure()
-    if (attempt == null) {
-        android.util.Log.i("HGTV-RECOVER", "same attempt, ignore code=${error.errorCode}")
-        return
-    }
-    // 这一次失败的阶段：错误页标题按它取（与电视端同一张表），调试面板也读同一格。
-    failureStage = PlaybackFailures.stageOf(error)
-    val code = error.errorCode
-    val attr = playbackAttribution(code)
-    android.util.Log.i(
-        "HGTV-RECOVER",
-        "failure code=${error.errorCode} stage=$failureStage attempt=$attempt player=${player != null}",
-    )
-    // 出错这一路先停住：不停的话它会在后台继续重连同一条坏流，把重试预算烧在错误的地方。
-    runCatching { player?.pause() }
-
-    // 解码器根本没起来 / 查询失败：这台设备「能解 HEVC」的结论可能不成立，**重新探一次**。
-    // 与电视端同一条处置（`PlaybackCapability.invalidate` + 后台重探）。
-    if (attr.media == MediaKind.VIDEO && code in listOf(
-            PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
-            PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED,
-        )
-    ) {
-        PlaybackCapability.invalidate(this)
-        PlaybackCapability.invalidateHardwareHevc()
-        scope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            PlaybackCapability.warmHardwareHevc(this@legacyHandlePlayerFailure)
-        }
-    }
-
-    decideAndRun(error, attr)
-}
-
 /**
  * 读事实 → 决策 → 执行。
  *
