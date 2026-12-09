@@ -52,11 +52,12 @@ open class PlaybackView @JvmOverloads constructor(
     private var keepContentOnReset = true
     private var aspectRatioListener: ((Float, Int, Int) -> Unit)? = null
 
-    private var holdAspectRatio = false
     private var firstFrameSeen = false
-    private var firstFrameRatioReady = false
-    private var pendingAspectRatio = 0f
-    private var appliedAspectRatio = 0f
+    private val aspectRatioController = PlaybackAspectRatioController(
+        contentFrame = contentFrame,
+        shutter = shutter,
+        onApplied = ::revealAfterFirstFrame,
+    )
     var onFirstFrameAspectRatioApplied: (() -> Unit)? = null
 
     var player: PlaybackPlayer? = null
@@ -111,7 +112,11 @@ open class PlaybackView @JvmOverloads constructor(
                     // 早先这里只调 completeFirstFrameAspectRatio()，而它在
                     // holdAspectRatio=false 时直接 return，导致推荐页/预渲染实例
                     // 一直是有声音、黑屏。
-                    if (holdAspectRatio) completeFirstFrameAspectRatio() else forceShutterHidden()
+                    if (aspectRatioController.hold) {
+                        aspectRatioController.complete()
+                    } else {
+                        aspectRatioController.forceShutterHidden()
+                    }
                 }
             }
             playerListener = listener
@@ -194,68 +199,31 @@ open class PlaybackView @JvmOverloads constructor(
     }
 
     fun holdFirstFrameAspectRatio() {
-        holdAspectRatio = true
         firstFrameSeen = false
-        firstFrameRatioReady = false
-        pendingAspectRatio = 0f
+        aspectRatioController.resetForNewSource()
     }
 
     fun forceShutterVisible() {
-        firstFrameRatioReady = false
-        shutter.visibility = View.VISIBLE
+        aspectRatioController.forceShutterVisible()
     }
 
     fun forceShutterHidden() {
-        shutter.visibility = View.INVISIBLE
+        aspectRatioController.forceShutterHidden()
     }
 
     fun expectFirstFrameAspectRatio(width: Int, height: Int) {
-        if (width <= 0 || height <= 0) return
-        pendingAspectRatio = width.toFloat() / height
+        aspectRatioController.primeWidthHeight(width, height)
     }
 
     fun primeFirstFrameAspectRatio(width: Int, height: Int) {
-        if (width <= 0 || height <= 0) return
-        val ratio = width.toFloat() / height
-        pendingAspectRatio = ratio
-        if (!holdAspectRatio) return
-        contentFrame.aspectRatio = ratio
-        contentFrame.requestLayout()
+        aspectRatioController.primeWidthHeight(width, height)
     }
 
     fun completeFirstFrameAspectRatio() {
-        if (!holdAspectRatio) {
-            forceShutterHidden()
-            return
-        }
-        val ratio = pendingAspectRatio
-        if (ratio <= 0f) {
-            // 首帧已经上屏，但内核没上报尺寸：不要为了等比例把画面一直盖住。
-            holdAspectRatio = false
-            forceShutterHidden()
-            return
-        }
-        holdAspectRatio = false
-        pendingAspectRatio = 0f
-        appliedAspectRatio = ratio
-        shutter.visibility = View.VISIBLE
-        contentFrame.aspectRatio = ratio
-        contentFrame.requestLayout()
-        val observer = contentFrame.viewTreeObserver
-        if (!observer.isAlive) {
-            revealAfterFirstFrame()
-            return
-        }
-        observer.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
-            override fun onPreDraw(): Boolean {
-                if (observer.isAlive) observer.removeOnPreDrawListener(this)
-                revealAfterFirstFrame()
-                return true
-            }
-        })
+        aspectRatioController.complete()
     }
 
-    fun isFirstFrameAspectRatioReady(): Boolean = firstFrameRatioReady
+    fun isFirstFrameAspectRatioReady(): Boolean = aspectRatioController.ratioReady
 
     fun setFirstFrameAspectRatioAppliedListener(listener: (() -> Unit)?) {
         onFirstFrameAspectRatioApplied = listener
@@ -452,15 +420,12 @@ open class PlaybackView @JvmOverloads constructor(
         if (width <= 0 || height <= 0) return
         val ratio = width.toFloat() / height
         aspectRatioListener?.invoke(ratio, width, height)
-        if (holdAspectRatio) {
-            pendingAspectRatio = ratio
-            shutter.visibility = View.VISIBLE
+        if (aspectRatioController.hold) {
+            aspectRatioController.prime(ratio)
             if (firstFrameSeen) completeFirstFrameAspectRatio()
             return
         }
-        appliedAspectRatio = ratio
-        contentFrame.aspectRatio = ratio
-        contentFrame.requestLayout()
+        aspectRatioController.updateSize(ratio)
     }
 
     private fun playerHasFirstFrame(player: PlaybackPlayer): Boolean =
@@ -469,7 +434,7 @@ open class PlaybackView @JvmOverloads constructor(
             ?: false
 
     private fun revealAfterFirstFrame() {
-        firstFrameRatioReady = true
+        aspectRatioController.markReady()
         shutter.visibility = View.INVISIBLE
         onFirstFrameAspectRatioApplied?.invoke()
     }
