@@ -182,6 +182,34 @@ class SessionPlaybackPlayerContractTest {
     }
 
     @Test
+    fun mediaItemTransition_clearsPreviousVideoFormat() {
+        session.setMediaItem(MediaItem.builder().setMediaId("ep-1").build())
+        session.addMediaItem(MediaItem.builder().setMediaId("ep-2").build())
+        session.prepare()
+        fake.emitReady()
+        fake.emitFirstFrame()
+        fake.emit {
+            it.onVideoFormat(
+                "video/hevc",
+                "hvc1",
+                1920,
+                1080,
+                30f,
+                2_000_000,
+                0,
+            )
+        }
+        idle()
+        assertEquals("video/hevc", session.videoFormat.sampleMimeType)
+
+        fake.emit { it.onMediaItemTransition("ep-2") }
+        idle()
+
+        assertEquals("", session.videoFormat.sampleMimeType)
+        assertEquals(0, session.videoSize.width)
+    }
+
+    @Test
     fun repeatOneBeforePrepare_isForwardedToKernel() {
         session.setMediaItem(MediaItem.builder().setMediaId("ep-1").build())
         session.addMediaItem(MediaItem.builder().setMediaId("ep-2").build())

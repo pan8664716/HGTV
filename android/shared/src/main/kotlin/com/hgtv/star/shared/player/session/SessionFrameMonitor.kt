@@ -16,11 +16,12 @@ internal class SessionFrameMonitor(
     private val isPlaying: () -> Boolean,
     private val needsHeartbeat: () -> Boolean,
     private val videoFormat: () -> Format,
+    private val nowMs: () -> Long = { android.os.SystemClock.elapsedRealtime() },
 ) {
     private var listener: VideoFrameMetadataListener? = null
     private var heartbeat: Runnable? = null
     @Volatile
-    private var kernelReportsVideoFrames = false
+    private var lastKernelFrameAtMs = 0L
 
     fun setListener(next: VideoFrameMetadataListener?) {
         listener = next
@@ -48,21 +49,27 @@ internal class SessionFrameMonitor(
     }
 
     fun noteKernelFrame() {
-        kernelReportsVideoFrames = true
+        lastKernelFrameAtMs = nowMs()
         notifyFrame()
     }
 
     fun resetKernelFrameReports() {
-        kernelReportsVideoFrames = false
+        lastKernelFrameAtMs = 0L
+    }
+
+    fun heartbeatTick(): Boolean {
+        val shouldNotify = isPlaying() &&
+            needsHeartbeat() &&
+            nowMs() - lastKernelFrameAtMs >= HEARTBEAT_INTERVAL_MS
+        if (shouldNotify) notifyFrame()
+        return shouldNotify
     }
 
     private fun startHeartbeat() {
         if (heartbeat != null) return
         val runnable = object : Runnable {
             override fun run() {
-                if (isPlaying() && !kernelReportsVideoFrames && needsHeartbeat()) {
-                    notifyFrame()
-                }
+                heartbeatTick()
                 main.postDelayed(this, HEARTBEAT_INTERVAL_MS)
             }
         }

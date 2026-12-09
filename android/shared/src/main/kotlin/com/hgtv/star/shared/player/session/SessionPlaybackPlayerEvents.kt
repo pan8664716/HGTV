@@ -225,6 +225,7 @@ internal fun SessionPlaybackPlayer.onHandleMediaItemTransition(source: KernelHan
     bufferedMs = 0L
     videoWidth = 0
     videoHeight = 0
+    videoFormat = Format("", "", "", 0, 0, 0f, 0, 0)
     syncNextSource()
     dispatch { it.onMediaItemTransition(mediaItems[index], reason) }
     if (instantNativeFrame) {
