@@ -131,7 +131,6 @@ fun TvMainActivity.playEpisode(
     // 手动换集 / 换清晰度 / 换解码方式：上一集的无感盖层不能带进新一轮起播。
     cancelSeamlessAdvance()
     clearSeamlessFrame()
-    val directRequest=direct && !recovering
     if(!recovering) hostSwitchPending=false
     // 用户主动换集 / 手动重来会开启新一轮起播；上一轮排着的自动重试必须先作废。
     // 已经进入取地址阶段的旧请求由下面的 work() 统一 cancelWork() 取消。
@@ -187,13 +186,6 @@ fun TvMainActivity.playEpisode(
         currentVideoReusable=video?.isReusable == true,
     )
     val startPlan=TvPlaybackStartPlanner.resolve(startInput)
-    val selectedIndex=startPlan.selectedIndex
-    val targetId=startPlan.targetId
-    val reuse=startPlan.reuse
-    val keep=startPlan.keep
-    val fromQueue=startPlan.fromQueue
-    val softSwitch=startPlan.softSwitch
-    val modelQueue=startPlan.modelQueue
     val resourceHandoff=teardownPlaybackResources(
         plan=startPlan,
         positionMs=position,
@@ -201,7 +193,6 @@ fun TvMainActivity.playEpisode(
         prepared=prepared,
     )
     val prefetched=resourceHandoff.video
-    val claimedHttp=resourceHandoff.http
     val session=preparePlaybackSession(
         plan=startPlan,
         data=data,
