@@ -7,7 +7,6 @@ import android.os.Handler
 import android.os.Looper
 import android.view.Surface
 import android.view.SurfaceView
-import com.hgtv.star.core.RemoteVideo
 import com.hgtv.star.player.api.AnalyticsListener
 import com.hgtv.star.player.api.AudioAttributes
 import com.hgtv.star.player.api.C
@@ -29,8 +28,6 @@ import com.hgtv.star.player.api.VideoFrameMetadataListener
 import com.hgtv.star.player.api.VideoSize
 import com.hgtv.star.player.host.KernelHandle
 import com.hgtv.star.player.host.KernelHost
-import com.hgtv.star.shared.player.RemoteVideoStreamProvider
-import com.hgtv.star.shared.player.SystemStreamProxy
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
@@ -61,6 +58,7 @@ class SessionPlaybackPlayer(
     internal val analytics = CopyOnWriteArrayList<AnalyticsListener>()
     internal val mediaItems = ArrayList<MediaItem>()
     internal val proxyLifecycle = ProxyLifecycle()
+    internal val sourceFactory = SessionSourceFactory { activeHandle.descriptor }
 
     internal var currentIndex = -1
     private var state = Player.STATE_IDLE
@@ -908,51 +906,7 @@ class SessionPlaybackPlayer(
         item: MediaItem,
         startPositionMs: Long,
         onProxyCreated: (String, AutoCloseable) -> Unit,
-    ): PlaybackSource {
-        val remote = item.localConfiguration.tag as? RemoteVideo
-        if (remote == null) {
-            return PlaybackSource.builder(item.localConfiguration.uri?.toString().orEmpty())
-                .mediaId(item.mediaId)
-                .mimeType(item.localConfiguration.mimeType)
-                .startPositionMs(startPositionMs)
-                .build()
-        }
-        if (remote.info.raw) {
-            return PlaybackSource.builder(remote.info.url)
-                .mediaId(item.mediaId)
-                .mimeType("video/mp4")
-                .startPositionMs(startPositionMs)
-                .headers(remote.info.requestHeaders)
-                .build()
-        }
-        if (remote.info.hls) {
-            return PlaybackSource.builder(remote.info.url)
-                .mediaId(item.mediaId)
-                .mimeType("application/x-mpegURL")
-                .startPositionMs(startPositionMs)
-                .headers(remote.info.requestHeaders)
-                .build()
-        }
-        val useDirectStreamProvider = activeHandle.descriptor.behavior().supportsDirectStreamProvider()
-        if (useDirectStreamProvider) {
-            val provider = RemoteVideoStreamProvider(remote)
-            onProxyCreated(item.mediaId, AutoCloseable { provider.close() })
-            return PlaybackSource.builder("hgtv://stream/${item.mediaId}")
-                .mediaId(item.mediaId)
-                .mimeType("video/mp4")
-                .startPositionMs(startPositionMs)
-                .headers(remote.info.requestHeaders)
-                .streamProvider(provider)
-                .build()
-        }
-        val proxy = SystemStreamProxy(remote)
-        onProxyCreated(item.mediaId, AutoCloseable { proxy.close() })
-        return PlaybackSource.builder(proxy.url)
-            .mediaId(item.mediaId)
-            .mimeType("video/mp4")
-            .startPositionMs(startPositionMs)
-            .build()
-    }
+    ): PlaybackSource = sourceFactory.build(item, startPositionMs, onProxyCreated)
 
     private fun onEnded() {
         if (repeatMode == Player.REPEAT_MODE_ONE && mediaItems.isNotEmpty()) {
