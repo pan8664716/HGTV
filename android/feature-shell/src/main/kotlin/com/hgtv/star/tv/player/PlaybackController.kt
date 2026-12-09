@@ -251,7 +251,7 @@ fun TvMainActivity.enqueuePreparedNext() {
     if(!foreground || screen!="player" || playError || sleepStopped || !requestedAutoplay || pausedForLifecycle) return
     if(!library.autoNext) return
     if(sleepTimer.episodesLeft>0) return
-    if(queuedEpisodeId!=null) return
+    if(playbackResources.queuedEpisodeId!=null) return
     val seasonBoundary=episodeIndex==data.episodes.lastIndex
     val targetDetail=if(seasonBoundary) {
         nextSeasonDetail?.takeIf {
@@ -272,9 +272,9 @@ fun TvMainActivity.enqueuePreparedNext() {
         TvCastRuntime.cancelNext()
         return
     }
-    queuedEpisodeId=id; queuedVideo=remote; queuedHttp=http; queuedQuality="${quality}P"
-    queuedDetail=if(seasonBoundary) targetDetail else null
-    queuedAt=if(fetchedAt>0L) fetchedAt else android.os.SystemClock.elapsedRealtime()
+    playbackResources.queuedEpisodeId=id; playbackResources.queuedVideo=remote; playbackResources.queuedHttp=http; playbackResources.queuedQuality="${quality}P"
+    playbackResources.queuedDetail=if(seasonBoundary) targetDetail else null
+    playbackResources.queuedAt=if(fetchedAt>0L) fetchedAt else android.os.SystemClock.elapsedRealtime()
     val source=castMediaItem(remote,id)
     if(runCatching { p.addMediaItem(source) }.isFailure) {
         playbackResources.releaseQueued { closeTransport(it) }
@@ -293,7 +293,7 @@ fun TvMainActivity.enqueuePreparedNext() {
  */
 fun TvMainActivity.maybeQueueNext() {
     if(screen=="recommend") return
-    if(queuedEpisodeId!=null) return
+    if(playbackResources.queuedEpisodeId!=null) return
     val data=detail ?: return
     val seasonBoundary=episodeIndex==data.episodes.lastIndex
     val nextId=if(seasonBoundary) {
@@ -348,7 +348,7 @@ fun TvMainActivity.onEpisodeAdvanced(next: Int,mediaId: String) {
 /**
  * 播放器已经在另一集上，但 transition 回调漏了：只把界面读数追上，不重设媒体源。
  *
- * 与 [onEpisodeAdvanced] 的区别是没有队列资源可以交接（`queuedVideo` 已被别处清掉），
+ * 与 [onEpisodeAdvanced] 的区别是没有队列资源可以交接（`playbackResources.queuedVideo` 已被别处清掉），
  * 因此只改集号 / 标题 / 弹幕 / 会话；这是动态内核回调不完整时的兜底。
  */
 fun TvMainActivity.reconcileEpisodeIndex(next: Int) {
@@ -391,7 +391,7 @@ private fun TvMainActivity.finishSeamlessAdvance(
     // **正式播放页不使用任何封面**（用户要求）：无缝连播换集也不盖黑场，
     // 上一集最后一帧留在 Surface 上，等下一集首帧直接覆盖。
     val previous=episodeIndex
-    val queuedFor=queuedAt
+    val queuedFor=playbackResources.queuedAt
     advancedAt=android.os.SystemClock.elapsedRealtime()
     if(screen=="player") {
         val coverToken=recommendCoverToken
@@ -429,13 +429,13 @@ private fun TvMainActivity.finishSeamlessAdvance(
     // 旧一集的视频与传输交给兜底回收（旧 period 刚 release，晚一点关更稳）。
     retirePreviousEpisode()
     // 极端情况下上一次切集的旧项还没确认移除：先把它的资源托管到播放器释放时，
-    // 避免下面覆盖 `retiringVideo` 后永久丢失。
+    // 避免下面覆盖 `playbackResources.retiringVideo` 后永久丢失。
     if(playedItemPending) playbackResources.orphanRetiring()
     playbackResources.retire(video, playbackHttp)
-    video=queuedVideo; playbackHttp=queuedHttp
-    queuedVideo=null; queuedHttp=null; queuedEpisodeId=null
-    quality=video?.info?.quality ?: queuedQuality
-    queuedQuality=""; queuedDetail=null; queuedAt=0
+    video=playbackResources.queuedVideo; playbackHttp=playbackResources.queuedHttp
+    playbackResources.queuedVideo=null; playbackResources.queuedHttp=null; playbackResources.queuedEpisodeId=null
+    quality=video?.info?.quality ?: playbackResources.queuedQuality
+    playbackResources.queuedQuality=""; playbackResources.queuedDetail=null; playbackResources.queuedAt=0
     episodeIndex=next
     detail=nextData
     sessionSeriesId=nextData.series.id
@@ -509,7 +509,7 @@ fun TvMainActivity.cancelPrefetch() {
     prefetchScope?.cancel(); prefetchScope=null
     preparedNext.clear(); prefetchJob?.cancel(true); prefetchJob=null
     closeTransport(prefetchHttp); prefetchHttp=null; prefetchedFor=""
-    if(queuedEpisodeId==null) TvCastRuntime.cancelNext()
+    if(playbackResources.queuedEpisodeId==null) TvCastRuntime.cancelNext()
 }
 fun TvMainActivity.maybePrefetch() {
     val p=player ?: return; val data=detail ?: return
@@ -546,7 +546,7 @@ fun TvMainActivity.maybePrefetch() {
     val quality=playbackMaxQuality
     if(castEnabled) {
         val key=preparedKeyFor(id)
-        if(queuedEpisodeId==id || preparedNext.isFresh(key) || prefetchJob?.isDone==false) return
+        if(playbackResources.queuedEpisodeId==id || preparedNext.isFresh(key) || prefetchJob?.isDone==false) return
         val now=android.os.SystemClock.elapsedRealtime()
         if(readySince==0L || now-readySince<3000 || p.bufferedPosition-p.currentPosition<5000) return
         if(prefetchAttempts>=5 || (prefetchAttempts>0 && now-prefetchAttemptAt<10_000) ||
@@ -618,7 +618,7 @@ fun TvMainActivity.maybePrefetch() {
     }
     val key=preparedKeyFor(id)
     // 已经挂进播放器队列的那一集不用再取一次地址。
-    if(queuedEpisodeId==id) return
+    if(playbackResources.queuedEpisodeId==id) return
     if(preparedNext.isFresh(key) || prefetchJob?.isDone==false) return
     val now=android.os.SystemClock.elapsedRealtime()
     val duration=p.duration

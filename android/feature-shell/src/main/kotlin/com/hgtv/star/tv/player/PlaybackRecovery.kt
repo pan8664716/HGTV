@@ -107,7 +107,7 @@ fun TvMainActivity.playbackAttribution(
     code: Int,
     failedQueued: StreamInfo? = null
 ): FailureAttribution {
-    val info=failedQueued ?: video?.info ?: queuedVideo?.info
+    val info=failedQueued ?: video?.info ?: playbackResources.queuedVideo?.info
     // 归因本体在 `:shared`（手机端同一份）：档位来自这一次真正取到的流，不是用户设置；
     // 解码方式用**实际生效**的那一档（用户可能自己点过「软件解码」）。
     return com.hgtv.star.shared.media.PlaybackFailures.attribution(
@@ -279,11 +279,11 @@ fun TvMainActivity.handleUnifiedPlaybackFailure(problem: Throwable, layer: Recov
         failureHandledSession=playbackSession
         failureHandledAt=now
     }
-    val queued=queuedEpisodeId!=null
+    val queued=playbackResources.queuedEpisodeId!=null
     val duration=player?.duration?.coerceAtLeast(0) ?: 0
     val queuedNearEnd=queued && duration>0 &&
         (player?.currentPosition ?: 0)>=duration-2_000
-    val info=if(queued) queuedVideo?.info else video?.info
+    val info=if(queued) playbackResources.queuedVideo?.info else video?.info
     val surface=if(screen=="recommend") RecoverySurface.RECOMMEND else RecoverySurface.FORMAL
     val request=com.hgtv.star.shared.media.PlaybackFailures.recoveryRequest(
         problem=problem,
@@ -316,12 +316,12 @@ fun TvMainActivity.handleUnifiedPlaybackFailure(problem: Throwable, layer: Recov
                 if(action.dropTransport) {
                     val hosts=linkedSetOf<String>()
                     video?.host?.takeIf { it.isNotEmpty() }?.let(hosts::add)
-                    queuedVideo?.host?.takeIf { it.isNotEmpty() }?.let(hosts::add)
+                    playbackResources.queuedVideo?.host?.takeIf { it.isNotEmpty() }?.let(hosts::add)
                     com.hgtv.star.shared.media.PlaybackFailures.dropTransportCaches(hosts)
                 }
                 playbackSource.invalidate(
                     detail?.episodes?.getOrNull(episodeIndex+action.episodeOffset).orEmpty(),
-                    if(action.episodeOffset!=0) queuedVideo?.info else video?.info,
+                    if(action.episodeOffset!=0) playbackResources.queuedVideo?.info else video?.info,
                 )
             }
             prepareFreshPlaybackRetry()
@@ -611,7 +611,7 @@ fun TvMainActivity.dropDeadTransport() {
     val hosts=LinkedHashSet<String>(4)
     lastStreamHost.takeIf { it.isNotEmpty() }?.let(hosts::add)
     video?.host?.takeIf { it.isNotEmpty() }?.let(hosts::add)
-    queuedVideo?.host?.takeIf { it.isNotEmpty() }?.let(hosts::add)
+    playbackResources.queuedVideo?.host?.takeIf { it.isNotEmpty() }?.let(hosts::add)
     com.hgtv.star.shared.media.PlaybackFailures.dropTransportCaches(hosts)
     if(hosts.isNotEmpty()) android.util.Log.w("HGTV","Transport cache cleared hosts=$hosts pool=evicted")
 }

@@ -516,16 +516,16 @@ fun TvMainActivity.detachPlayerSurface(
         // 页面切换时先撤 Surface / 播放器引用，视频传输和队列资源的关闭放到首页首帧之后。
         // 这些资源已经不再挂在播放器上，延迟关闭不会影响正在重建的首页。
         val deferredVideo=video
-        val deferredQueuedVideo=queuedVideo
-        val deferredQueuedHttp=queuedHttp
-        val deferredRetiringVideo=retiringVideo
-        val deferredRetiringHttp=retiringHttp
-        val deferredOrphans=orphanResources.toList()
+        val deferredQueuedVideo=playbackResources.queuedVideo
+        val deferredQueuedHttp=playbackResources.queuedHttp
+        val deferredRetiringVideo=playbackResources.retiringVideo
+        val deferredRetiringHttp=playbackResources.retiringHttp
+        val deferredOrphans=playbackResources.orphanResources.toList()
         val deferredPlaybackHttp=playbackHttp
         video=null
-        queuedVideo=null; queuedHttp=null
-        retiringVideo=null; retiringHttp=null
-        orphanResources.clear()
+        playbackResources.queuedVideo=null; playbackResources.queuedHttp=null
+        playbackResources.retiringVideo=null; playbackResources.retiringHttp=null
+        playbackResources.orphanResources.clear()
         playbackHttp=null
         detachPlaybackViewForRebuild()
         main.postDelayed({

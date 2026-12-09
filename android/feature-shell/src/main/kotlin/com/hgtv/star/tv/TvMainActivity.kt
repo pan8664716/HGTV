@@ -162,31 +162,6 @@ class TvMainActivity: Activity() {
     var transitionConfirmAttempts=0
     var lastRenderedMediaId=""
     internal val playbackResources=TvPlaybackResourceRegistry()
-    var retiringVideo: RemoteVideo?
-        get()=playbackResources.retiringVideo
-        set(value) { playbackResources.retiringVideo=value }
-    var retiringHttp: okhttp3.OkHttpClient?
-        get()=playbackResources.retiringHttp
-        set(value) { playbackResources.retiringHttp=value }
-    var queuedEpisodeId: String?
-        get()=playbackResources.queuedEpisodeId
-        set(value) { playbackResources.queuedEpisodeId=value }
-    var queuedVideo: RemoteVideo?
-        get()=playbackResources.queuedVideo
-        set(value) { playbackResources.queuedVideo=value }
-    var queuedHttp: okhttp3.OkHttpClient?
-        get()=playbackResources.queuedHttp
-        set(value) { playbackResources.queuedHttp=value }
-    var queuedQuality: String
-        get()=playbackResources.queuedQuality
-        set(value) { playbackResources.queuedQuality=value }
-    var queuedDetail: Detail?
-        get()=playbackResources.queuedDetail
-        set(value) { playbackResources.queuedDetail=value }
-    var queuedAt: Long
-        get()=playbackResources.queuedAt
-        set(value) { playbackResources.queuedAt=value }
-    val orphanResources get()=playbackResources.orphanResources
     var lastEpisodeDuration=0L
     lateinit var artwork: ArtworkLoader
     val artworkReady: Boolean get() = ::artwork.isInitialized

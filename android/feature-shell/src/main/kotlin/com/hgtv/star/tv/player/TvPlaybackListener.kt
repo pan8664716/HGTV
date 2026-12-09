@@ -90,7 +90,7 @@ private class TvPlaybackListener(
             val currentMediaId=p.currentMediaItem?.mediaId.orEmpty()
             val actualIndex=host.detail?.episodes?.indexOf(currentMediaId) ?: -1
             if(actualIndex>=0 && actualIndex!=host.episodeIndex) {
-                if(host.queuedEpisodeId==currentMediaId) {
+                if(host.playbackResources.queuedEpisodeId==currentMediaId) {
                     host.onEpisodeAdvanced(actualIndex,currentMediaId)
                 } else {
                     host.reconcileEpisodeIndex(actualIndex)
@@ -172,8 +172,8 @@ private class TvPlaybackListener(
                 val current=p.currentMediaItemIndex.coerceAtLeast(0)
                 p.mediaItemCount>current+1
             }.getOrDefault(false)
-            val queuedSeason=host.queuedDetail
-            if(queuedSeason!=null && host.queuedEpisodeId!=null && hasQueuedItem) {
+            val queuedSeason=host.playbackResources.queuedDetail
+            if(queuedSeason!=null && host.playbackResources.queuedEpisodeId!=null && hasQueuedItem) {
                 android.util.Log.w("HGTV","Queued next season did not advance; reopening it")
                 host.dropQueuedEpisode()
                 host.main.post {
@@ -181,7 +181,7 @@ private class TvPlaybackListener(
                 }
                 return
             }
-            if(host.queuedEpisodeId!=null && hasQueuedItem) {
+            if(host.playbackResources.queuedEpisodeId!=null && hasQueuedItem) {
                 val seamless=runCatching {
                     (p as? com.hgtv.star.shared.player.session.SessionPlaybackPlayer)
                         ?.supportsSeamlessNext == true
@@ -206,7 +206,7 @@ private class TvPlaybackListener(
                     return
                 }
             }
-            if(host.queuedEpisodeId!=null && !hasQueuedItem) host.dropQueuedEpisode()
+            if(host.playbackResources.queuedEpisodeId!=null && !hasQueuedItem) host.dropQueuedEpisode()
             host.saveProgress(true)
             val continuous=host.foreground && host.requestedAutoplay && !host.pausedForLifecycle
             if(host.sleepTimer.episodeEnded()) host.stopForSleep()
@@ -237,16 +237,16 @@ private class TvPlaybackListener(
         val mediaId=mediaItem?.mediaId.orEmpty()
         if(mediaId.isNotEmpty()) bound.mediaId=mediaId
         val currentDetail=host.detail ?: return
-        val seasonTarget=host.queuedDetail?.takeIf {
+        val seasonTarget=host.playbackResources.queuedDetail?.takeIf {
             host.episodeIndex==currentDetail.episodes.lastIndex &&
                 it.episodes.firstOrNull()==mediaId
         }
         if(seasonTarget!=null) {
-            if(host.queuedEpisodeId!=mediaId || host.queuedVideo==null) {
+            if(host.playbackResources.queuedEpisodeId!=mediaId || host.playbackResources.queuedVideo==null) {
                 android.util.Log.w(
                     "HGTV",
-                    "Next season transition mismatch: media=$mediaId queued=${host.queuedEpisodeId} "+
-                        "video=${host.queuedVideo!=null}; rebuilding",
+                    "Next season transition mismatch: media=$mediaId queued=${host.playbackResources.queuedEpisodeId} "+
+                        "video=${host.playbackResources.queuedVideo!=null}; rebuilding",
                 )
                 host.cancelAutoTransitionCleanup()
                 host.main.post {
@@ -268,11 +268,11 @@ private class TvPlaybackListener(
         }
         val next=currentDetail.episodes.indexOf(mediaId)
         if(next<0 || next==host.episodeIndex) return
-        if(host.queuedEpisodeId!=mediaId || host.queuedVideo==null) {
+        if(host.playbackResources.queuedEpisodeId!=mediaId || host.playbackResources.queuedVideo==null) {
             android.util.Log.w(
                 "HGTV",
-                "Auto transition mismatch: media=$mediaId queued=${host.queuedEpisodeId} "+
-                    "video=${host.queuedVideo!=null}; rebuilding",
+                "Auto transition mismatch: media=$mediaId queued=${host.playbackResources.queuedEpisodeId} "+
+                    "video=${host.playbackResources.queuedVideo!=null}; rebuilding",
             )
             host.cancelAutoTransitionCleanup()
             host.main.post {
