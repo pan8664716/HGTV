@@ -81,12 +81,25 @@ internal fun TvMainActivity.selectPlayerKernel(option: KernelOption,anchor: Text
         }
         // 顺序切换（mpv / 加密 MP4）会先释放旧实例；失败时只能按这个落点重建。
         val resumeAt=currentPosition()
+        val switchTicket=com.hgtv.star.shared.player.session.KernelSwitchCoordinator.Ticket(
+            sessionId=playbackSession.toLong(),
+            generation=generation.toLong(),
+            episodeIndex=episodeIndex,
+            targetKernelId=option.id,
+        )
         com.hgtv.star.shared.player.session.KernelSwitchCoordinator.switchTo(
             this,
             old,
             option.id,
             playbackDecoderMode,
             bufferProfile = PlayerKernels.bufferProfile(resolveTvBufferProfile().name),
+            ticket=switchTicket,
+            isCurrent={ current ->
+                playbackSession.toLong()==current.sessionId &&
+                    generation.toLong()==current.generation &&
+                    episodeIndex==current.episodeIndex &&
+                    selected.id==current.targetKernelId
+            },
             onCommitted = { next ->
                 val mediaId=next.currentMediaItem?.mediaId.orEmpty()
                 detachStablePlayerListener()
@@ -101,7 +114,8 @@ internal fun TvMainActivity.selectPlayerKernel(option: KernelOption,anchor: Text
                 appliedUserKernelId=selected.id
                 builtPlayerDecoderMode=playbackDecoderMode
                 builtPlayerBufferProfile=resolveTvBufferProfile()
-                playbackReady=false
+                // 新实例接管前把上一代状态清掉；candidate 的 READY 回调会重新置位。
+                playbackSessionState.release()
                 playerView?.player=next
                 configurePlayer(next)
                 ensureStablePlayerListener(next)

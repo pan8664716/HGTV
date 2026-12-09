@@ -24,18 +24,36 @@ object KernelSwitchCoordinator {
     private const val SEEK_RETRY_MS = 300L
     private const val MAX_SEEK_RETRY = 2
 
+    /**
+     * 一次异步内核切换的代际快照。
+     *
+     * candidate 创建 / READY / 失败都在回调里；回调到达时页面可能已经换集、重建播放层
+     * 或再次发起切换。调用方用 [isCurrent] 判定 ticket 是否仍然有效；过期 candidate
+     * 只释放，不再接管 UI。
+     */
+    data class Ticket(
+        val sessionId: Long,
+        val generation: Long,
+        val episodeIndex: Int,
+        val targetKernelId: String,
+    )
+
     fun switchTo(
         context: Context,
         old: PlaybackPlayer,
         targetKernelId: String,
         decoderMode: VideoDecoderMode,
         bufferProfile: Int = BufferProfile.BALANCED,
+        ticket: Ticket? = null,
+        isCurrent: (Ticket) -> Boolean = { true },
         onCommitted: (PlaybackPlayer) -> Unit,
         onFailed: (Throwable, Boolean) -> Unit,
     ) {
         val media = old.currentMediaItem
         if (media == null) {
-            onFailed(IllegalStateException("没有可切换的片源"), false)
+            if (ticket == null || isCurrent(ticket)) {
+                onFailed(IllegalStateException("没有可切换的片源"), false)
+            }
             return
         }
         val targetPosition = old.currentPosition.coerceAtLeast(0L)
@@ -55,17 +73,17 @@ object KernelSwitchCoordinator {
             (remote != null && !remote.info.hls && !remote.info.raw)
         var oldReleased = false
         if (needsSequential) {
-            // MPV 是进程级单实例、加密 MP4 共用同一个解密器：**必须先释放旧实例，
-            // 再创建候选**。反过来的话，旧 mpv 还活着时 MPVLib.create 会撞上
-            // "mpv is already initialized"，JNI 直接 SIGSEGV。
+            // MPV 是进程级单实例、加密 MP4 共用同一个解密器：必须先释放旧实例，
+            // 再创建候选，否则会撞单实例锁或共享解密器。
             runCatching { old.clearVideoSurface() }
             val released = runCatching { old.release() }
             if (released.isFailure) {
-                // 旧实例没释放干净就不要再去建候选：目标可能是 mpv，建了也是白撞。
-                onFailed(
-                    released.exceptionOrNull() ?: IllegalStateException("旧播放器释放失败"),
-                    false,
-                )
+                if (ticket == null || isCurrent(ticket)) {
+                    onFailed(
+                        released.exceptionOrNull() ?: IllegalStateException("旧播放器释放失败"),
+                        false,
+                    )
+                }
                 return
             }
             oldReleased = true
@@ -75,16 +93,18 @@ object KernelSwitchCoordinator {
         var seekRetries = 0
         var timeout: Runnable? = null
 
+        fun ticketCurrent(): Boolean = ticket == null || isCurrent(ticket)
+
         PlaybackEngine.createAsync(
             context,
             targetKernelId,
             decoderMode,
-                bufferProfile,
+            bufferProfile,
             audioFocus = false,
             wakeLock = true,
         ) { result ->
             val candidate = result.getOrElse { problem ->
-                onFailed(problem, oldReleased)
+                if (ticketCurrent()) onFailed(problem, oldReleased)
                 return@createAsync
             }
             runCatching {
@@ -93,13 +113,16 @@ object KernelSwitchCoordinator {
                 candidate.setMediaItem(media, targetPosition)
             }
                 .onFailure { problem ->
-                    onFailed(problem, oldReleased)
+                    runCatching { candidate.release() }
+                    if (ticketCurrent()) onFailed(problem, oldReleased)
                     return@createAsync
                 }
+            if (!ticketCurrent()) {
+                runCatching { candidate.release() }
+                return@createAsync
+            }
 
             if (needsSequential) {
-                // 加密 MP4 共用同一个 RemoteVideo 解密器，不能让两个内核同时读；
-                // MPV 是进程级单实例，也只能顺序切换。
                 runCatching {
                     candidate.setVideoSurface(surface)
                     candidate.setVolume(volume)
@@ -113,10 +136,10 @@ object KernelSwitchCoordinator {
                     candidate.setPlayWhenReady(playIntent)
                 }.onFailure { problem ->
                     runCatching { candidate.release() }
-                    onFailed(problem, oldReleased)
+                    if (ticketCurrent()) onFailed(problem, oldReleased)
                     return@createAsync
                 }
-                onCommitted(candidate)
+                if (ticketCurrent()) onCommitted(candidate)
                 return@createAsync
             }
 
@@ -127,13 +150,17 @@ object KernelSwitchCoordinator {
                 finished = true
                 timeout?.let(main::removeCallbacks)
                 runCatching { candidate.release() }
-                onFailed(problem, oldReleased)
+                if (ticketCurrent()) onFailed(problem, oldReleased)
             }
 
             fun commit() {
                 if (finished) return
                 finished = true
                 timeout?.let(main::removeCallbacks)
+                if (!ticketCurrent()) {
+                    runCatching { candidate.release() }
+                    return
+                }
                 runCatching {
                     candidate.setVolume(volume)
                     candidate.setPlaybackSpeed(speed)
@@ -156,6 +183,12 @@ object KernelSwitchCoordinator {
 
             fun align() {
                 if (finished) return
+                if (!ticketCurrent()) {
+                    finished = true
+                    timeout?.let(main::removeCallbacks)
+                    runCatching { candidate.release() }
+                    return
+                }
                 if (candidate.playbackState == Player.STATE_ENDED) {
                     fail(IllegalStateException("候选实例已播完"))
                     return
