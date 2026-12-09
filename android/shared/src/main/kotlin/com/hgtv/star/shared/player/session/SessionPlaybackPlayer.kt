@@ -60,11 +60,16 @@ class SessionPlaybackPlayer(
         needsHeartbeat = { activeHandle.descriptor.behavior().needsFrameHeartbeat() },
         videoFormat = { videoFormat },
     )
-    internal val mediaItems = ArrayList<MediaItem>()
+    internal var playlist = PlaylistState()
+    internal val mediaItems: List<MediaItem> get() = playlist.items
     internal val proxyLifecycle = ProxyLifecycle()
     internal val sourceFactory = SessionSourceFactory { activeHandle.descriptor }
 
-    internal var currentIndex = -1
+    internal var currentIndex: Int
+        get() = playlist.currentIndex
+        set(value) {
+            playlist = playlist.copy(currentIndex = value)
+        }
     private var state = Player.STATE_IDLE
     internal var playWhenReadyFlag = false
     internal var volume = 1f
@@ -349,16 +354,18 @@ class SessionPlaybackPlayer(
 
     override fun setMediaItem(mediaItem: MediaItem, startPositionMs: Long) {
         if (released) return
-        mediaItems.clear()
-        mediaItems += mediaItem
-        currentIndex = 0
+        playlist = PlaylistState.single(mediaItem)
         applySource(mediaItem, startPositionMs)
         dispatch { it.onPlaylistChanged(Player.PLAYLIST_CHANGE_REASON_SOURCE_UPDATE) }
         dispatch { it.onMediaItemTransition(mediaItem, Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) }
     }
 
     override fun addMediaItem(mediaItem: MediaItem) {
-        mediaItems += mediaItem
+        playlist = if (currentIndex < 0) {
+            PlaylistState.single(mediaItem)
+        } else {
+            playlist.copy(items = playlist.items + mediaItem)
+        }
         if (currentIndex < 0) {
             currentIndex = 0
             applySource(mediaItem, 0L)
@@ -370,17 +377,20 @@ class SessionPlaybackPlayer(
 
     override fun addMediaItem(index: Int, mediaItem: MediaItem) {
         val at = index.coerceIn(0, mediaItems.size)
-        mediaItems.add(at, mediaItem)
-        if (currentIndex >= at) currentIndex++
+        val nextItems = playlist.items.toMutableList().apply { add(at, mediaItem) }
+        val nextIndex = if (currentIndex >= at) currentIndex + 1 else currentIndex
+        playlist = PlaylistState(nextItems, nextIndex)
         syncNextSource()
         dispatch { it.onPlaylistChanged(Player.PLAYLIST_CHANGE_REASON_SOURCE_UPDATE) }
     }
 
     override fun removeMediaItem(index: Int) {
         if (index !in mediaItems.indices) return
-        val removed = mediaItems.removeAt(index)
+        val removed = mediaItems[index]
+        val nextItems = playlist.items.toMutableList().apply { removeAt(index) }
         closeProxy(removed.mediaId)
         if (index < currentIndex) currentIndex--
+        playlist = playlist.copy(items = nextItems)
         if (removedWasCurrent(index, removed.mediaId)) {
             bindCurrentAfterRemoval()
         } else if (currentIndex >= mediaItems.size) {
@@ -396,12 +406,13 @@ class SessionPlaybackPlayer(
         val currentBefore = currentIndex
         val removed = mediaItems.subList(fromIndex, end).toList()
         removed.forEach { closeProxy(it.mediaId) }
-        mediaItems.subList(fromIndex, end).clear()
-        currentIndex = when {
+        val nextItems = playlist.items.filterIndexed { position, _ -> position < fromIndex || position >= end }
+        val nextIndex = when {
             currentBefore >= end -> currentBefore - (end - fromIndex)
             currentBefore in fromIndex until end -> fromIndex
             else -> currentBefore
         }
+        playlist = PlaylistState(nextItems, nextIndex)
         if (mediaItems.isEmpty() || currentBefore in fromIndex until end) {
             bindCurrentAfterRemoval()
         } else {
@@ -415,8 +426,7 @@ class SessionPlaybackPlayer(
         pendingSeekTransitionIndex = -1
         disposeStandby()
         runCatching { kernel.stop() }
-        mediaItems.clear()
-        currentIndex = -1
+        playlist = PlaylistState.empty()
         resetCurrentSourceState()
         setState(Player.STATE_IDLE)
         closeProxies()
@@ -788,7 +798,7 @@ class SessionPlaybackPlayer(
 
     private fun bindCurrentAfterRemoval() {
         if (mediaItems.isEmpty()) {
-            currentIndex = -1
+            playlist = PlaylistState.empty()
             nextQueuedMediaId = null
             pendingSeekTransitionIndex = -1
             disposeStandby()
