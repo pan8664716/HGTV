@@ -44,13 +44,15 @@ open class PlaybackView @JvmOverloads constructor(
     private var surfaceView: SurfaceView? = null
     private var textureView: TextureView? = null
     private var textureSurface: Surface? = null
-    private var standbyTextureView: TextureView? = null
-    private var standbySurface: Surface? = null
-    private var standbySurfaceCallback: ((Surface) -> Unit)? = null
     private var surface: Surface? = null
     private var playerListener: Player.Listener? = null
     private var keepContentOnReset = true
     private var aspectRatioListener: ((Float, Int, Int) -> Unit)? = null
+    private val standbySurfaceController = StandbySurfaceController(
+        parent = contentFrame,
+        onCommitted = ::bindPrimaryStandbySurface,
+        forceShutterHidden = ::forceShutterHidden,
+    )
 
     private var firstFrameSeen = false
     private val aspectRatioController = PlaybackAspectRatioController(
@@ -243,62 +245,15 @@ open class PlaybackView @JvmOverloads constructor(
 
     override fun acquireStandbySurface(onReady: (Surface) -> Unit) {
         if (surfaceType != SURFACE_TYPE_TEXTURE) return
-        // standby TextureView 已存在但 Surface 已销毁/尚未生成时，不能一直等旧回调；
-        // 重建一个新的 standby 输出面，避免无缝换集卡在 standby 等待上。
-        if (standbyTextureView != null && standbySurface?.isValid != true) {
-            releaseStandbySurface()
-        }
-        standbySurfaceCallback = onReady
-        val existing = standbySurface?.takeIf { it.isValid }
-        if (existing != null) {
-            onReady(existing)
-            return
-        }
-        if (standbyTextureView != null) return
-        val standby = TextureView(context).apply {
-            // 极小正透明度确保 ViewGroup.drawChild 正常触发 getHardwareLayer()，
-            // 同时完全被前景的当前 TextureView 遮住，不会在新集首帧前露画。
-            alpha = 0.01f
-        }
-        standby.surfaceTextureListener = createStandbyTextureListener(standby)
-        standbyTextureView = standby
-        contentFrame.addView(standby, 0, FrameLayout.LayoutParams(-1, -1))
+        standbySurfaceController.acquire(onReady)
     }
 
     override fun commitStandbySurface() {
-        val nextView = standbyTextureView ?: return
-        val nextSurface = standbySurface?.takeIf { it.isValid } ?: return
-        val prevView = textureView
-        val prevSurface = textureSurface
-        nextView.alpha = 1f
-        nextView.bringToFront()
-        textureView = nextView
-        textureSurface = nextSurface
-        surface = nextSurface
-        standbyTextureView = null
-        standbySurface = null
-        standbySurfaceCallback = null
-        nextView.surfaceTextureListener = createPrimaryTextureListener(nextView)
-        if (prevView != null) {
-            prevView.surfaceTextureListener = null
-            contentFrame.removeView(prevView)
-        }
-        prevSurface?.release()
-        contentFrame.requestLayout()
-        nextView.invalidate()
-        forceShutterHidden()
+        standbySurfaceController.commit()
     }
 
     override fun releaseStandbySurface() {
-        standbySurfaceCallback = null
-        val view = standbyTextureView
-        standbyTextureView = null
-        standbySurface?.release()
-        standbySurface = null
-        if (view != null) {
-            view.surfaceTextureListener = null
-            contentFrame.removeView(view)
-        }
+        standbySurfaceController.release()
     }
 
     private fun createPrimaryTextureListener(view: TextureView) =
@@ -332,36 +287,19 @@ open class PlaybackView @JvmOverloads constructor(
             override fun onSurfaceTextureUpdated(surfaceTexture: SurfaceTexture) = Unit
         }
 
-    private fun createStandbyTextureListener(view: TextureView) =
-        object : TextureView.SurfaceTextureListener {
-            override fun onSurfaceTextureAvailable(
-                surfaceTexture: SurfaceTexture,
-                width: Int,
-                height: Int,
-            ) {
-                if (standbyTextureView !== view) return
-                standbySurface?.release()
-                val created = Surface(surfaceTexture)
-                standbySurface = created
-                standbySurfaceCallback?.invoke(created)
-            }
-
-            override fun onSurfaceTextureSizeChanged(
-                surfaceTexture: SurfaceTexture,
-                width: Int,
-                height: Int,
-            ) = Unit
-
-            override fun onSurfaceTextureDestroyed(surfaceTexture: SurfaceTexture): Boolean {
-                if (standbyTextureView === view) {
-                    standbySurface?.release()
-                    standbySurface = null
-                }
-                return true
-            }
-
-            override fun onSurfaceTextureUpdated(surfaceTexture: SurfaceTexture) = Unit
+    private fun bindPrimaryStandbySurface(nextView: TextureView, nextSurface: Surface) {
+        val prevView = textureView
+        val prevSurface = textureSurface
+        textureView = nextView
+        textureSurface = nextSurface
+        surface = nextSurface
+        nextView.surfaceTextureListener = createPrimaryTextureListener(nextView)
+        if (prevView != null) {
+            prevView.surfaceTextureListener = null
+            contentFrame.removeView(prevView)
         }
+        prevSurface?.release()
+    }
 
     private fun buildSurface() {
         if (surfaceType == SURFACE_TYPE_TEXTURE) {
