@@ -42,7 +42,9 @@ class RemoteVideo(private val http: OkHttpClient, val info: StreamInfo, private 
      */
     val host: String get() = runCatching { java.net.URI(activeUrl).host }.getOrNull().orEmpty()
     val streamCacheKey: String? get() = cacheKey
-    var total: Long=0; private set
+    @Volatile
+    var total: Long=0
+        private set
     private lateinit var prepared: MediaCrypto.Prepared
     /**
      * 已经拿到手的文件头部字节（`[0, size)`），从 0 开始连续。
@@ -57,6 +59,8 @@ class RemoteVideo(private val http: OkHttpClient, val info: StreamInfo, private 
     @Volatile private var head=byteArrayOf()
     private val headLock=Any()
     @Volatile private var headJob: Thread?=null
+    /** close 后递增；所有后台写入和跨线程读取都要确认代际没有变化。 */
+    @Volatile private var generation=0L
     /**
      * 首块是不是**已经在盘上**了（本次命中盘上缓存，或本次已经写过一次）。
      *
@@ -77,6 +81,7 @@ class RemoteVideo(private val http: OkHttpClient, val info: StreamInfo, private 
         val candidates=(listOf(activeUrl)+info.backupUrls).distinct()
         var last: IOException?=null
         for(url in candidates) {
+            if(closed) throw IOException("播放请求已取消")
             try {
                 val result=rangeOnce(url,start,end)
                 if(url!=activeUrl) {
@@ -148,6 +153,7 @@ class RemoteVideo(private val http: OkHttpClient, val info: StreamInfo, private 
      */
     val isReusable: Boolean get() = ::prepared.isInitialized && !closed
     @Synchronized fun prepare(): RemoteVideo {
+        if(closed) throw IOException("播放请求已取消")
         if(::prepared.isInitialized) return this
         if(info.hls) {
             total=0L
@@ -225,6 +231,8 @@ class RemoteVideo(private val http: OkHttpClient, val info: StreamInfo, private 
      * 失败静默：真要用的时候 [read] 自己会再取一次（与改动前完全一样）。
      */
     private fun startHeadPrefetch() {
+        if(closed) return
+        val closeGeneration=generation
         val target=minOf(total,headTarget)
         // 从**已经连续拿到的长度**开始：索引区（`moov`）常常落在第一个 256KB 里，
         // 那时 `head` 已经覆盖它，从这里接着取正好接上，不会重复拉一段。
@@ -233,6 +241,7 @@ class RemoteVideo(private val http: OkHttpClient, val info: StreamInfo, private 
         headJob=Thread({
             runCatching {
                 val bytes=range(from,target-1).bytes
+                if(closed || closeGeneration!=generation) return@runCatching
                 var reached=0
                 synchronized(headLock) {
                     val current=head
@@ -260,8 +269,10 @@ class RemoteVideo(private val http: OkHttpClient, val info: StreamInfo, private 
         if(info.plainText) return
         val key=cacheKey ?: return
         if(headPersisted) return
+        val closeGeneration=generation
         val size=minOf(total,HEAD_CHUNK).toInt()
         val snapshot=synchronized(headLock) { if(head.size>=size) head.copyOf(size) else null } ?: return
+        if(closed || closeGeneration!=generation) return
         headPersisted=true
         PlaybackCache.saveHead(key,total,snapshot)
     }
@@ -321,6 +332,7 @@ class RemoteVideo(private val http: OkHttpClient, val info: StreamInfo, private 
         val current=head
         if(current.size<size) {
             val more=range(current.size.toLong(),size-1L).bytes
+            if(closed) throw IOException("视频预热已取消")
             synchronized(headLock) { if(head.size<size) head=current+more }
         }
         // 预热走的这条补拉路径也写一份首块：这样「划回来」时连 512KB 都不用等。
@@ -390,6 +402,7 @@ class RemoteVideo(private val http: OkHttpClient, val info: StreamInfo, private 
         }
         val decryptedAt=System.nanoTime()
         val plain=MediaCrypto.decryptInPlace(raw,start,info.key,prepared)
+        if(closed) throw IOException("播放请求已取消")
         if(NetLog.timing) {
             val done=System.nanoTime()
             NetLog.log(
@@ -409,7 +422,12 @@ class RemoteVideo(private val http: OkHttpClient, val info: StreamInfo, private 
      * 切集时 `video` / `queuedVideo` / `retiringVideo` 可能同时存在，最多就是 3 MB。
      */
     override fun close() {
-        synchronized(calls) { closed=true; calls.toList().forEach { it.cancel() }; calls.clear() }
+        synchronized(calls) {
+            generation++
+            closed=true
+            calls.toList().forEach { it.cancel() }
+            calls.clear()
+        }
         synchronized(headLock) { head=byteArrayOf() }
     }
 
