@@ -326,7 +326,6 @@ fun TvMainActivity.dropQueuedEpisode() {
         playbackResources.releaseQueued { closeTransport(it) }
     } else {
         // 摘不掉：所有权移交给 [releasePlayer] 统一释放，避免泄漏或过早关闭。
-        // 摘不掉：所有权移交给 [releasePlayer] 统一释放，避免泄漏或过早关闭。
         playbackResources.orphanQueued()
     }
     if(removed) TvCastRuntime.cancelNext()

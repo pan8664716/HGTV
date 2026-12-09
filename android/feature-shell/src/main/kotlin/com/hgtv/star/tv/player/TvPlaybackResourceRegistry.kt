@@ -76,7 +76,55 @@ internal class TvPlaybackResourceRegistry {
         orphanResources.clear()
     }
 
+    /**
+     * 页面切回首页时只摘 Surface，传输延迟关闭。
+     * 这条路径要求“先原子摘除所有权，再延迟释放”，因此方法只负责取走状态，
+     * 关闭动作由返回值在延迟回调里执行。
+     */
+    fun takeDeferredRelease(
+        currentVideo: RemoteVideo?,
+        currentHttp: okhttp3.OkHttpClient?,
+    ): TvDeferredPlaybackResources {
+        val deferred = TvDeferredPlaybackResources(
+            current = TvPlaybackResource(currentVideo, currentHttp),
+            queued = TvPlaybackResource(queuedVideo, queuedHttp),
+            retiring = TvPlaybackResource(retiringVideo, retiringHttp),
+            orphans = orphanResources.map { TvPlaybackResource(it.first, it.second) },
+        )
+        queuedVideo = null
+        queuedHttp = null
+        clearQueuedMetadata()
+        retiringVideo = null
+        retiringHttp = null
+        orphanResources.clear()
+        return deferred
+    }
+
     private fun runCatchingClose(resource: AutoCloseable) {
         runCatching { resource.close() }
+    }
+}
+
+internal data class TvPlaybackResource(
+    val video: RemoteVideo?,
+    val http: okhttp3.OkHttpClient?,
+) {
+    fun release(closeTransport: (okhttp3.OkHttpClient?) -> Unit) {
+        video?.let { runCatching { it.close() } }
+        closeTransport(http)
+    }
+}
+
+internal data class TvDeferredPlaybackResources(
+    val current: TvPlaybackResource,
+    val queued: TvPlaybackResource,
+    val retiring: TvPlaybackResource,
+    val orphans: List<TvPlaybackResource>,
+) {
+    fun release(closeTransport: (okhttp3.OkHttpClient?) -> Unit) {
+        current.release(closeTransport)
+        queued.release(closeTransport)
+        retiring.release(closeTransport)
+        orphans.forEach { it.release(closeTransport) }
     }
 }
