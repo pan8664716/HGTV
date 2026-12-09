@@ -166,7 +166,9 @@ internal fun TvMainActivity.releasePlayerForKernelMismatch() {
     builtPlayerDecoderMode=null
     builtPlayerKernel=null
     builtPlayerBufferProfile=null
-    playbackReady=false
+    // `playbackReady=false` 是只读投影的兼容层；prepared 已经为 true 时不会清。
+    // 旧播放器现在已停止，必须显式把状态机退回 IDLE，否则下一次 open 前仍会读到“可播”。
+    playbackSessionState.release()
     runCatching { old.stop(); old.clearMediaItems(); old.release() }
 }
 
@@ -194,7 +196,7 @@ internal fun TvMainActivity.releasePlayerForBufferMismatch() {
     builtPlayerDecoderMode=null
     builtPlayerKernel=null
     builtPlayerBufferProfile=null
-    playbackReady=false
+    playbackSessionState.release()
     runCatching { old.stop(); old.clearMediaItems(); old.release() }
 }
 
