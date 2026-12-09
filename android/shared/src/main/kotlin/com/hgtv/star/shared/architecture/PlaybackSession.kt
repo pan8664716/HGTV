@@ -259,12 +259,19 @@ class PlaybackSession(
             FailureAction.SkipRecommend -> RecoveryAction.SkipRecommend
             FailureAction.GiveUpRecommend -> RecoveryAction.GiveUpRecommend
         }
+        val request = recoveryRequestFromFacts(
+            facts = facts,
+            layer = layer,
+            currentQuality = attr.currentQuality,
+            available = available,
+            currentMode = currentMode,
+        )
         return RecoveryDecision(
             layer = layer,
-            kind = RecoveryErrorKind.UNKNOWN,
+            kind = com.hgtv.star.core.UnifiedPlaybackRecoveryPolicy.classify(request),
             action = recoveryAction,
-            attempt = 0,
-            maxAttempts = 0,
+            attempt = recovery.budget.attempts(layer),
+            maxAttempts = recovery.budget.limit,
         )
     }
 }
