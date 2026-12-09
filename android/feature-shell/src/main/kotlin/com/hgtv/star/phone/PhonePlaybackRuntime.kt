@@ -1,0 +1,341 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.hgtv.star.phone
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import com.hgtv.star.core.RemoteVideo
+import com.hgtv.star.core.VideoDecoderMode
+import com.hgtv.star.player.api.PlaybackPlayer
+import com.hgtv.star.shared.data.Library
+import com.hgtv.star.shared.debug.PlaybackStartupTrace
+import com.hgtv.star.shared.player.session.PlaybackEngine
+import com.hgtv.star.shared.player.session.SessionPlaybackPlayer
+import com.hgtv.star.shared.player.uiKernel
+
+/**
+ * Phone 端进程级播放运行时。
+ *
+ * 它拥有“当前主播放器”所有权、播放期内核回退状态、预热任务和诊断指标；
+ * 页面只能通过明确的生命周期方法交接 / 读取播放器。`PhoneServices` 保留为门面，
+ * 后续页面逐步迁移到 runtime 后，门面可以继续退役。
+ */
+class PhonePlaybackRuntime(
+    private val library: (Context) -> Library,
+) {
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    /**
+     * 正式播放页当前接手的播放器。
+     *
+     * 推荐页使用有上限的播放器池；当前活动实例通过 [activate] 登记到这里，
+     * 正式播放页仍能原样接手，相邻页独立播放器不会被全局字段覆盖。
+     */
+    @Volatile private var activePlayer: PlaybackPlayer? = null
+
+    /**
+     * 播放期回退用的临时内核。
+     *
+     * 只在当前播放会话里生效：插件内核播放中报错后，下一次重建强制走内置 Exo；
+     * 用户重新选内核时清掉，设置本身不被改写。
+     */
+    @Volatile private var forcedKernel: com.hgtv.star.core.PlayerKernel? = null
+    private var warmPlayerScheduled = false
+
+    /** 解码现场：解码器名、初始化耗时、编码格式、丢帧、欠载。 */
+    val metrics = com.hgtv.star.shared.media.PlaybackMetrics()
+
+    /**
+     * 异步创建一台不接管进程主播放器的实例；回调固定在主线程。
+     *
+     * 相邻集预热和播放器池都应使用这条路径，避免推荐页滚动时等待内核安装、
+     * DexClassLoader 和 MediaCodec 扫描。
+     */
+    fun newPlayerAsync(
+        context: Context,
+        decoder: VideoDecoderMode? = null,
+        handleAudioFocus: Boolean = true,
+        callback: (Result<PlaybackPlayer>) -> Unit,
+    ) {
+        val selected = desiredKernel(context, decoder)
+        if (!uiKernel.supportsConcurrentInstances(context, selected)) {
+            synchronized(this) {
+                val idleWarm = activePlayer
+                if (idleWarm != null &&
+                    !idleWarm.isReleased() &&
+                    idleWarm.mediaItemCount == 0 &&
+                    idleWarm.playbackState == com.hgtv.star.player.api.Player.STATE_IDLE
+                ) {
+                    activePlayer = null
+                    runCatching { idleWarm.release() }
+                    metrics.reset()
+                }
+            }
+        }
+        createPlayerWithFallbackAsync(
+            context = context,
+            kernelId = selected.id,
+            decoder = decoder,
+            handleAudioFocus = handleAudioFocus,
+            allowFallback = selected.id != com.hgtv.star.core.PlayerKernel.SYSTEM_ID,
+        ) { result ->
+            result.onSuccess { player ->
+                runCatching { metrics.attach(player) }
+                PlaybackStartupTrace.point("player.built", "phone-${selected.id}")
+            }
+            callback(result)
+        }
+    }
+
+    /**
+     * 异步获取/创建正式播放页主播放器；回调固定在主线程。
+     *
+     * 已有目标内核实例直接复用；内核变化时按能力决定并行候选还是顺序重建。
+     */
+    fun playerAsync(
+        context: Context,
+        decoder: VideoDecoderMode? = null,
+        callback: (Result<PlaybackPlayer>) -> Unit,
+    ) {
+        val deliver: (Result<PlaybackPlayer>) -> Unit = { result ->
+            mainHandler.post { callback(result) }
+        }
+        val desired = desiredKernel(context, decoder)
+        val reusable = synchronized(this) {
+            activePlayer?.takeIf { kernelIdOf(it) == desired.id && !it.isReleased() }
+        }
+        if (reusable != null) {
+            deliver(Result.success(reusable))
+            return
+        }
+        val stale = synchronized(this) { activePlayer }
+        val needsSequential = stale != null &&
+            needsSequentialPlayerSwap(context, desired, stale)
+        if (stale != null && needsSequential) {
+            android.util.Log.i(
+                "HGTV-PHONE",
+                "kernel changed ${kernelIdOf(stale)} -> ${desired.id}; async rebuild player",
+            )
+            runCatching { stale.release() }
+            synchronized(this) { activePlayer = null; metrics.reset() }
+        }
+        newPlayerAsync(context, decoder, handleAudioFocus = true) { result ->
+            result.onSuccess { player ->
+                synchronized(this) {
+                    if (activePlayer == null || activePlayer === stale) activePlayer = player
+                }
+                if (stale != null && !needsSequential) {
+                    // 支持并发的目标内核已经 READY 才释放旧实例；候选失败时旧实例还能继续播。
+                    // deliver 先把候选交给页面 attach，随后再回收旧输出面。
+                    deliver(result)
+                    mainHandler.post {
+                        runCatching { stale.release() }
+                    }
+                    return@onSuccess
+                }
+                synchronized(this) {
+                    if (activePlayer == null) activePlayer = player
+                }
+            }
+            deliver(result)
+        }
+    }
+
+    private fun createPlayerWithFallbackAsync(
+        context: Context,
+        kernelId: String,
+        decoder: VideoDecoderMode?,
+        handleAudioFocus: Boolean,
+        allowFallback: Boolean,
+        callback: (Result<PlaybackPlayer>) -> Unit,
+    ) {
+        val mode = decoder ?: PhoneDecoder.mode
+        val bufferProfile = com.hgtv.star.shared.player.session.KernelSelectionPolicy
+            .resolveBufferTier(context)
+            .apiBufferProfile
+        PlaybackEngine.createAsync(
+            context,
+            kernelId,
+            mode,
+            bufferProfile = bufferProfile,
+            audioFocus = handleAudioFocus,
+        ) { result ->
+            result.fold(
+                onSuccess = { callback(Result.success(it)) },
+                onFailure = { problem ->
+                    if (!allowFallback) {
+                        callback(Result.failure(problem))
+                        return@createAsync
+                    }
+                    android.util.Log.e(
+                        "HGTV",
+                        "Kernel $kernelId unavailable, async fallback to system",
+                        problem,
+                    )
+                    PlaybackEngine.createAsync(
+                        context,
+                        com.hgtv.star.core.PlayerKernel.SYSTEM_ID,
+                        mode,
+                        bufferProfile = bufferProfile,
+                        audioFocus = handleAudioFocus,
+                    ) { fallbackResult ->
+                        fallbackResult.onFailure { fallbackProblem ->
+                            android.util.Log.e(
+                                "HGTV",
+                                "System kernel fallback unavailable",
+                                fallbackProblem,
+                            )
+                        }
+                        callback(fallbackResult)
+                    }
+                },
+            )
+        }
+    }
+
+    /** 设置页换了内核后调用：丢掉进程级实例，下一次起播按新设置重建。 */
+    fun invalidateKernel() {
+        synchronized(this) {
+            forcedKernel = null
+            val current = activePlayer
+            activePlayer = null
+            if (current != null) {
+                runCatching { current.release() }
+                metrics.reset()
+            }
+        }
+    }
+
+    /** 播放期回退：只影响本会话后续重建，不写用户设置。 */
+    fun forceKernelForSession(kernel: com.hgtv.star.core.PlayerKernel?) {
+        synchronized(this) { forcedKernel = kernel }
+    }
+
+    fun desiredKernelId(
+        context: Context,
+        decoder: VideoDecoderMode? = null,
+    ): String = desiredKernel(context, decoder).id
+
+    fun matchesDesiredKernel(
+        context: Context,
+        player: PlaybackPlayer?,
+        decoder: VideoDecoderMode? = null,
+    ): Boolean = kernelIdOf(player) == desiredKernel(context, decoder).id
+
+    /** 当前设置的内核是否允许相邻集预热 / 多实例并存。 */
+    fun supportsConcurrentPlayers(context: Context): Boolean =
+        uiKernel.supportsConcurrentInstances(context, desiredKernel(context, null))
+
+    private fun desiredKernel(
+        context: Context,
+        decoder: VideoDecoderMode?,
+    ): com.hgtv.star.core.PlayerKernel {
+        val requested = runCatching { library(context).playerKernel }.getOrNull()
+        val mode = decoder ?: PhoneDecoder.mode
+        return com.hgtv.star.shared.player.session.KernelSelectionPolicy.resolveEngineKernel(
+            context = context,
+            requested = requested,
+            decoderMode = mode,
+            forcedKernel = forcedKernel,
+        )
+    }
+
+    private fun kernelIdOf(player: PlaybackPlayer?): String? =
+        (player as? SessionPlaybackPlayer)?.kernelId
+
+    /**
+     * MPV 这类单实例内核，以及共用同一个解密器的加密 MP4，必须先释放旧实例；
+     * HLS / 原始明文且目标内核支持并发时，可以先建候选再换。
+     */
+    private fun needsSequentialPlayerSwap(
+        context: Context,
+        desired: com.hgtv.star.core.PlayerKernel,
+        old: PlaybackPlayer,
+    ): Boolean {
+        if (!uiKernel.supportsConcurrentInstances(context, desired)) return true
+        val remote = old.currentMediaItem?.localConfiguration?.tag as? RemoteVideo
+        return remote != null && !remote.info.hls && !remote.info.raw
+    }
+
+    /**
+     * 把推荐页池中的当前播放器登记为正式播放页可接手的实例。
+     *
+     * 只切换“当前”指针，不释放旧实例：旧实例可能仍是推荐池里的相邻页。
+     */
+    fun activate(player: PlaybackPlayer) {
+        synchronized(this) { activePlayer = player }
+        runCatching { metrics.attach(player) }
+    }
+
+    /** 池内播放器被回收时清掉全局当前指针；只清同一实例，不影响新接手的播放器。 */
+    fun deactivate(player: PlaybackPlayer) {
+        synchronized(this) {
+            if (activePlayer === player) activePlayer = null
+        }
+    }
+
+    /** 首屏之后预热一台空播放器，把 MediaCodec 扫描从首帧路径挪开。 */
+    fun warmPlayer(
+        context: Context,
+        decoder: VideoDecoderMode? = null,
+        delayMs: Long = 120L,
+    ) {
+        val app = context.applicationContext
+        synchronized(this) {
+            if (activePlayer != null || warmPlayerScheduled) return
+            warmPlayerScheduled = true
+        }
+        Handler(Looper.getMainLooper()).postDelayed({
+            var shouldBuild = false
+            synchronized(this) {
+                warmPlayerScheduled = false
+                shouldBuild = activePlayer == null
+            }
+            if (shouldBuild) {
+                playerAsync(app, decoder = decoder) { result ->
+                    result.onFailure { problem ->
+                        android.util.Log.w(
+                            "HGTV-PHONE",
+                            "播放器预热失败 ${problem.javaClass.simpleName}",
+                            problem,
+                        )
+                    }
+                }
+            }
+        }, delayMs.coerceAtLeast(0L))
+    }
+
+    /** 把播放器从某个 `PlaybackView` 上解下来（切页时调，别 release）。 */
+    fun detach(view: com.hgtv.star.shared.player.ui.PlaybackView?) {
+        if (view != null && view.player === activePlayer) view.player = null
+    }
+
+    /**
+     * 页面退出时清掉 SurfaceView 保留的最后一帧。
+     *
+     * 正式播放页会复用两个 PlaybackView。若只解绑 player，keep-content 会让旧集的
+     * 最后一帧留在 Surface 上，下一次复用时就会在首帧前露出上一集。
+     */
+    fun detachAndClear(view: com.hgtv.star.shared.player.ui.PlaybackView?) {
+        if (view == null || view.player !== activePlayer) return
+        view.setKeepContentOnPlayerReset(false)
+        view.player = null
+        view.setKeepContentOnPlayerReset(true)
+    }
+
+    /** 用户主动退出：释放进程级播放器，随后由 AppExit 结束进程。 */
+    fun releaseForExit() {
+        synchronized(this) {
+            runCatching { activePlayer?.release() }
+            activePlayer = null
+            metrics.reset()
+        }
+    }
+
+    /**
+     * 看一眼现在的播放器，**不新建**。
+     *
+     * 给「接手」用：判断进程里是不是已经有一路在放。
+     */
+    fun peekPlayer(): PlaybackPlayer? = activePlayer
+}
