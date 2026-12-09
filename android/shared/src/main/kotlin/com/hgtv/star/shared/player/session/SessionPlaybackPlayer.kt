@@ -90,7 +90,7 @@ class SessionPlaybackPlayer(
     var seamlessFrameListener: SeamlessFrameListener? = null
     private var pendingAdvance = false
     internal var nextQueuedMediaId: String? = null
-    private var pendingSeekTransitionIndex = -1
+    internal var pendingSeekTransitionIndex = -1
 
     internal var standbySurfaceHost: StandbySurfaceHost? = null
 
@@ -103,8 +103,8 @@ class SessionPlaybackPlayer(
     internal var audioFocusEnabledFlag = config.audioFocus()
     internal var wakeLockEnabledFlag = config.wakeLock()
     internal var videoScalingModeFlag: Int? = null
-    private val isTvDevice = context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
-    private val audioPolicy = AudioPolicy()
+    internal val isTvDevice = context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+    internal val audioPolicy = AudioPolicy()
 
     val kernelId: String get() = activeHandle.descriptor.id()
     val kernelLabel: String get() = activeHandle.descriptor.displayName()
@@ -526,251 +526,6 @@ class SessionPlaybackPlayer(
 
     override fun onReleased() = Unit
 
-    // ---------------------------------------------------------------- handle-routed events
-
-    internal fun onHandleStateChanged(source: KernelHandle, state: Int) {
-        if (released || source === seamless.retiringHandle) return
-        if (source === seamless.standbyHandle) {
-            when (state) {
-                KernelState.READY -> {
-                    seamless.standbyReady = true
-                    seamless.standbyDurationMs = runCatching { source.kernel.getDuration() }.getOrDefault(seamless.standbyDurationMs)
-                    runCatching { source.kernel.setVolume(volume) }
-                    runCatching { source.kernel.setSpeed(speed) }
-                    if (!seamless.pendingStandbySwap) {
-                        runCatching { source.kernel.setPlayWhenReady(false) }
-                    }
-                }
-                KernelState.ERROR -> disposeStandby()
-            }
-            return
-        }
-        if (source !== activeHandle) return
-        when (state) {
-            KernelState.READY -> {
-                prepared = true
-                durationMs = runCatching { kernel.getDuration() }.getOrDefault(durationMs)
-                if (this.state != Player.STATE_READY) setState(Player.STATE_READY)
-                kernel.setVolume(volume)
-                kernel.setSpeed(speed)
-                kernel.setPlayWhenReady(playWhenReadyFlag)
-            }
-            KernelState.BUFFERING -> {
-                if (this.state != Player.STATE_BUFFERING) setState(Player.STATE_BUFFERING)
-            }
-            KernelState.ENDED -> onEnded()
-            // 具体错误由 onError 上报；这里不再补一条泛化错误，避免页面收到两次。
-            // 但无论错误走哪条回调，源级“已可信”状态都必须失效。
-            KernelState.ERROR -> resetRenderedSourceStateForError()
-            else -> {
-                if (this.state != Player.STATE_IDLE) setState(Player.STATE_IDLE)
-            }
-        }
-    }
-
-    internal fun onHandlePlayWhenReadyChanged(source: KernelHandle, playWhenReady: Boolean) {
-        if (released || source !== activeHandle) return
-        playWhenReadyFlag = playWhenReady
-        dispatch { it.onPlayWhenReadyChanged(playWhenReady, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) }
-    }
-
-    internal fun onHandleIsPlayingChanged(source: KernelHandle, isPlaying: Boolean) {
-        if (released || source !== activeHandle) return
-        dispatch { it.onIsPlayingChanged(isPlaying) }
-        if (seamless.pendingStandbySwap && isPlaying && seamless.standbyFirstFrameSeen) {
-            finishPendingStandbyCommit(commitView = true)
-        }
-    }
-
-    internal fun onHandleVideoSizeChanged(source: KernelHandle, width: Int, height: Int) {
-        if (released || source === seamless.retiringHandle) return
-        if (source === seamless.standbyHandle) {
-            if (width > 0 && height > 0) {
-                seamless.standbyVideoWidth = width
-                seamless.standbyVideoHeight = height
-            }
-            return
-        }
-        if (source !== activeHandle) return
-        videoWidth = width
-        videoHeight = height
-        val size = VideoSize(width, height)
-        dispatch { it.onVideoSizeChanged(size) }
-        eventBus.onVideoSizeChanged(size)
-    }
-
-    internal fun onHandleVideoFormat(
-        source: KernelHandle,
-        mimeType: String?,
-        codecs: String?,
-        width: Int,
-        height: Int,
-        frameRate: Float,
-        bitrate: Int,
-        rotationDegrees: Int,
-    ) {
-        if (released || source === seamless.retiringHandle) return
-        val fmt = Format(
-            mimeType.orEmpty(),
-            codecs.orEmpty(),
-            "",
-            width,
-            height,
-            frameRate,
-            bitrate,
-            rotationDegrees,
-        )
-        if (source === seamless.standbyHandle) {
-            if (width > 0) seamless.standbyVideoWidth = width
-            if (height > 0) seamless.standbyVideoHeight = height
-            seamless.standbyVideoFormat = fmt
-            return
-        }
-        if (source !== activeHandle) return
-        if (width > 0) videoWidth = width
-        if (height > 0) videoHeight = height
-        videoFormat = fmt
-        eventBus.onVideoInputFormatChanged(fmt)
-    }
-
-    internal fun onHandleVideoDecoderInitialized(
-        source: KernelHandle,
-        decoderName: String?,
-        initializationDurationMs: Long,
-    ) {
-        if (released || source === seamless.retiringHandle || decoderName.isNullOrBlank()) return
-        if (source === seamless.standbyHandle) {
-            seamless.standbyDecoderName = decoderName
-            seamless.standbyDecoderInitMs = initializationDurationMs
-            return
-        }
-        if (source !== activeHandle) return
-        eventBus.onVideoDecoderInitialized(decoderName, initializationDurationMs)
-    }
-
-    internal fun onHandleFirstFrameRendered(source: KernelHandle) {
-        if (released || source === seamless.retiringHandle) return
-        if (source === seamless.standbyHandle) {
-            seamless.standbyFirstFrameSeen = true
-            return
-        }
-        if (source !== activeHandle) return
-        if (seamless.pendingStandbySwap) {
-            finishPendingStandbyCommit(commitView = true)
-            return
-        }
-        if (!firstFrameSeen) {
-            firstFrameSeen = true
-            dispatch { it.onRenderedFirstFrame() }
-            seamlessFrameListener?.onSeamlessFirstFrame()
-            eventBus.onRenderedFirstFrame(surfaceCoordinator.surface ?: Any())
-        }
-        frameMonitor.notifyFrame()
-    }
-
-    internal fun onHandleVideoFrameRendered(source: KernelHandle) {
-        if (released || source === seamless.retiringHandle || source !== activeHandle) return
-        frameMonitor.noteKernelFrame()
-    }
-
-    internal fun onHandleBufferedPositionChanged(source: KernelHandle, positionMs: Long) {
-        if (released || source === seamless.retiringHandle) return
-        if (source === seamless.standbyHandle) {
-            seamless.standbyBufferedMs = positionMs
-            return
-        }
-        if (source !== activeHandle) return
-        bufferedMs = positionMs
-    }
-
-    internal fun onHandlePositionDiscontinuity(source: KernelHandle, positionMs: Long) {
-        if (released || source !== activeHandle) return
-        dispatch {
-            it.onPositionDiscontinuity(
-                Player.PositionInfo(null, currentIndex, null, currentIndex, positionMs, positionMs, -1, -1),
-                Player.PositionInfo(null, currentIndex, null, currentIndex, positionMs, positionMs, -1, -1),
-                Player.DISCONTINUITY_REASON_SEEK,
-            )
-        }
-    }
-
-    internal fun onHandleSeamlessTransitionStarting(source: KernelHandle) {
-        if (released || source !== activeHandle || !playWhenReadyFlag) return
-        // TextureView（手机）原位保留上一帧且连续渲染，不需要主线程 getBitmap() 抢占 GPU；
-        // SurfaceView（电视）切流前截一帧定格兜底即可。
-        if (standbySurfaceHost != null) return
-        seamlessFrameListener?.onBeforeSeamlessAdvance {}
-    }
-
-    internal fun onHandleMediaItemTransition(source: KernelHandle, mediaId: String) {
-        if (released || source !== activeHandle) return
-        val index = mediaItems.indexOfFirst { it.mediaId == mediaId }
-        if (index < 0) return
-        val reason = if (pendingSeekTransitionIndex == index) {
-            pendingSeekTransitionIndex = -1
-            Player.MEDIA_ITEM_TRANSITION_REASON_SEEK
-        } else {
-            Player.MEDIA_ITEM_TRANSITION_REASON_AUTO
-        }
-        val wasSurfaceHot = firstFrameSeen && surfaceCoordinator.hasValidSurface
-        val instantNativeFrame = wasSurfaceHot &&
-            activeHandle.descriptor.behavior().instantNativeFrame() &&
-            !useHostDualSeamless
-        currentIndex = index
-        nextQueuedMediaId = null
-        for (i in 0 until index) {
-            closeProxy(mediaItems[i].mediaId)
-        }
-        durationMs = 0L
-        bufferedMs = 0L
-        videoWidth = 0
-        videoHeight = 0
-        syncNextSource()
-        dispatch { it.onMediaItemTransition(mediaItems[index], reason) }
-        if (instantNativeFrame) {
-            firstFrameSeen = true
-            dispatch { it.onRenderedFirstFrame() }
-            seamlessFrameListener?.onSeamlessFirstFrame()
-        } else {
-            firstFrameSeen = false
-        }
-    }
-
-    internal fun onHandleSpeedChanged(source: KernelHandle, speed: Float) {
-        if (released || source !== activeHandle) return
-        this.speed = speed
-        dispatch { it.onPlaybackParametersChanged(PlaybackParameters(speed)) }
-    }
-
-    internal fun onHandleAudioSessionId(source: KernelHandle, audioSessionId: Int) {
-        if (released || source === seamless.retiringHandle || audioSessionId <= 0) return
-        if (source === seamless.standbyHandle) {
-            seamless.standbyAudioSessionId = audioSessionId
-            return
-        }
-        if (source !== activeHandle || isTvDevice) return
-        audioPolicy.attach(audioSessionId)
-    }
-
-    private fun releaseLoudnessEnhancer() {
-        audioPolicy.release()
-    }
-
-    internal fun onHandleError(source: KernelHandle, error: KernelError) {
-        if (released || source === seamless.retiringHandle) return
-        if (source === seamless.standbyHandle) {
-            disposeStandby()
-            return
-        }
-        if (source !== activeHandle) return
-        resetRenderedSourceStateForError()
-        val mapped = toPlaybackException(error, videoFormat)
-        lastError = mapped
-        setState(Player.STATE_IDLE)
-        dispatch { it.onPlayerError(mapped) }
-        dispatch { it.onIsPlayingChanged(false) }
-    }
-
     // ---------------------------------------------------------------- internals
 
     private fun bindCurrentAfterRemoval() {
@@ -808,7 +563,7 @@ class SessionPlaybackPlayer(
         kernel.prepare()
     }
 
-    private fun resetRenderedSourceStateForError() {
+    internal fun resetRenderedSourceStateForError() {
         resetCurrentSourceState()
     }
 
@@ -849,12 +604,12 @@ class SessionPlaybackPlayer(
 
 
     // P1-01：无缝换集方法委托给 SeamlessCoordinator（方法体已搬入）。
-    private fun syncNextSource() = seamlessCoordinator.syncNextSource()
+    internal fun syncNextSource() = seamlessCoordinator.syncNextSource()
     private fun syncStandbyNextSource() = seamlessCoordinator.syncStandbyNextSource()
     private fun prepareStandbyHandle(handle: com.hgtv.star.player.host.KernelHandle) = seamlessCoordinator.prepareStandbyHandle(handle)
     private fun promoteStandbyIfReady(reason: Int) = seamlessCoordinator.promoteIfReady(reason)
-    private fun finishPendingStandbyCommit(commitView: Boolean) = seamlessCoordinator.finishPendingCommit(commitView)
-    private fun disposeStandby() = seamlessCoordinator.dispose()
+    internal fun finishPendingStandbyCommit(commitView: Boolean) = seamlessCoordinator.finishPendingCommit(commitView)
+    internal fun disposeStandby() = seamlessCoordinator.dispose()
 
     internal fun buildSource(item: MediaItem, startPositionMs: Long): PlaybackSource =
         buildSource(item, startPositionMs) { id, proxy -> proxyLifecycle.put(id, proxy) }
@@ -871,7 +626,7 @@ class SessionPlaybackPlayer(
         onProxyCreated: (String, AutoCloseable) -> Unit,
     ): PlaybackSource = sourceFactory.build(item, startPositionMs, onProxyCreated)
 
-    private fun onEnded() {
+    internal fun onEnded() {
         if (repeatMode == Player.REPEAT_MODE_ONE && mediaItems.isNotEmpty()) {
             // Exo/Media3 自己处理 looping；System/IJK/MPV 可能丢掉 prepare 前的标志，
             // 或者内核仍然上报 ENDED。会话层这里是最后一道兜底：有下一集也不推进。
@@ -954,7 +709,7 @@ class SessionPlaybackPlayer(
         proxyLifecycle.closeAll()
     }
 
-    private fun closeProxy(mediaId: String) {
+    internal fun closeProxy(mediaId: String) {
         proxyLifecycle.close(mediaId)
     }
 
