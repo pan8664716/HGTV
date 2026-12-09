@@ -78,7 +78,7 @@ internal fun PhoneFeedView.ensurePooledPlayerSlotAsync(
         current.seriesId == seriesId &&
         current.episodeId == episodeId &&
         current.player.isFeedPlayerAlive() &&
-        PhoneServices.matchesDesiredKernel(context, current.player, decoder)
+        PhoneServices.playbackRuntime.matchesDesiredKernel(context, current.player, decoder)
     if (validCurrent && current != null) {
         callback(Result.success(current))
         return
@@ -93,11 +93,11 @@ internal fun PhoneFeedView.ensurePooledPlayerSlotAsync(
     }
     pending.callbacks += PendingPoolPlayerCallback(seriesId, episodeId, callback)
     if (current != null) releasePooledPlayerSlot(index)
-    if (!PhoneServices.supportsConcurrentPlayers(context)) {
+    if (!PhoneServices.playbackRuntime.supportsConcurrentPlayers(context)) {
         // 单实例内核（如 MPV）不能与旧池槽并存；建新实例前先把池内其他实例全部释放归还锁。
         releasePooledPlayersExcept(null)
     }
-    PhoneServices.newPlayerAsync(
+    PhoneServices.playbackRuntime.newPlayerAsync(
         context,
         decoder,
         handleAudioFocus = false,
@@ -218,7 +218,7 @@ internal fun PhoneFeedView.releasePooledPlayerSlot(index: Int) {
     }
     val wasActive = feedPlayer === slot.player
     val ownedByPlayerPage = PhoneSession.owner == PhoneSession.Owner.PLAYER &&
-        slot.player === PhoneServices.peekPlayer()
+        slot.player === PhoneServices.playbackRuntime.peekPlayer()
     detachFeedListener(slot.player)
     feedPageAt(index)?.let { page ->
         if (page.playerView.player === slot.player) page.playerView.detachPooledOutput(false)
@@ -234,7 +234,7 @@ internal fun PhoneFeedView.releasePooledPlayerSlot(index: Int) {
         }
         return
     }
-    PhoneServices.deactivate(slot.player)
+    PhoneServices.playbackRuntime.deactivate(slot.player)
     runCatching { slot.player.pause() }
     runCatching { slot.player.release() }
     val remote = slot.remote
@@ -255,7 +255,7 @@ internal fun PhoneFeedView.releaseAllPooledPlayers(resetSession: Boolean = false
     feedPoolIdleRelease = null
     val sessionRemote = PhoneSession.remote
     val playerPageOwnsSession = PhoneSession.owner == PhoneSession.Owner.PLAYER &&
-        PhoneServices.peekPlayer() != null
+        PhoneServices.playbackRuntime.peekPlayer() != null
     feedPooledPlayers.keys.toList().forEach(::releasePooledPlayerSlot)
     feedPlayerSlot = null
     feedRemoteSlot = null
@@ -295,7 +295,7 @@ internal fun PhoneFeedView.discardReleasedPooledPlayer(player: PlaybackPlayer): 
         feedPlayerSlot = null
         found = true
     }
-    PhoneServices.deactivate(player)
+    PhoneServices.playbackRuntime.deactivate(player)
     return found
 }
 
@@ -380,7 +380,7 @@ internal fun PhoneFeedView.pausePooledPlayersExcept(
             if (preservePreRendering && slot.preRendering) {
                 slot.previewPlaying = false
                 runCatching { slot.player.volume = 0f }
-                PhoneServices.enableAudioFocus(slot.player, false)
+                PhoneServices.playbackRuntime.enableAudioFocus(slot.player, false)
                 return@forEach
             }
             slot.preRendering = false
@@ -390,7 +390,7 @@ internal fun PhoneFeedView.pausePooledPlayersExcept(
                 slot.player.playWhenReady = false
                 slot.player.pause()
             }
-            PhoneServices.enableAudioFocus(slot.player, false)
+            PhoneServices.playbackRuntime.enableAudioFocus(slot.player, false)
         }
     }
 }
@@ -578,7 +578,7 @@ internal fun PhoneFeedView.primePooledPlayerImpl(
 ): Unit {
     if (feedHidden || !isAttachedToWindow || index !in feedItems.indices ||
         abs(index - feedPlayingIndex) > 1 ||
-        !PhoneServices.supportsConcurrentPlayers(context)
+        !PhoneServices.playbackRuntime.supportsConcurrentPlayers(context)
     ) {
         runCatching { video.close() }
         return
@@ -696,7 +696,7 @@ internal fun PhoneFeedView.activatePreparedPooledPlayerImpl(
     publishPooledSession(detail, slot.episodeIndex, remote, remote.info.quality)
     slot.player.setPlaybackSpeed(feedUserSpeed)
     runCatching { slot.player.volume = 1f }
-    PhoneServices.enableAudioFocus(slot.player, true)
+    PhoneServices.playbackRuntime.enableAudioFocus(slot.player, true)
     slot.player.playWhenReady = !feedPaused
     if (slot.firstFrameRendered || slot.player.playbackState == Player.STATE_READY) {
         // 预渲染的播放器在未激活时已经出过首帧，onRenderedFirstFrame 被 active 判断挡掉了；

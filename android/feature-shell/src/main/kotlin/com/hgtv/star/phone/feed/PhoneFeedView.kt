@@ -207,7 +207,7 @@ class PhoneFeedView(
         get()=player
         set(value) {
             player=value
-            if (value != null) PhoneServices.activate(value)
+            if (value != null) PhoneServices.playbackRuntime.activate(value)
         }
     /**
      * 推荐流播放器池：每个保留的页面都有自己的播放器，索引就是适配器位置。
