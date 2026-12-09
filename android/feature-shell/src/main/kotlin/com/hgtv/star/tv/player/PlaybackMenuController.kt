@@ -544,8 +544,7 @@ fun TvMainActivity.detachPlayerSurface(
         // 列表已经空了：队列项与上一集的资源现在都可以直接关。
         dropQueuedEpisode(); forceRetirePrevious()
         // 极端情况下没能当场关闭的资源，在这里统一收尾。
-        orphanResources.forEach { (v,h) -> v?.let { runCatching { it.close() } }; closeTransport(h) }
-        orphanResources.clear()
+        playbackResources.releaseOrphans { closeTransport(it) }
         video?.close(); video=null
         detachPlaybackViewForRebuild()
         closeTransport(playbackHttp); playbackHttp=null

@@ -282,7 +282,10 @@ fun TvMainActivity.playEpisode(
         // 同档重建例外（`keep`）：`video` / `playbackHttp` **还是这一集的**，
         // 记成「旧一集」会被下面那句 `forceRetirePrevious()` 当场 `close()`——
         // 索引与首块白读一遍，改法也就白改了。
-        if(!keep) { retiringVideo=video; retiringHttp=playbackHttp; video=null; playbackHttp=null }
+        if(!keep) {
+            playbackResources.retire(video, playbackHttp)
+            video=null; playbackHttp=null
+        }
         // 非无感路径刚刚 stop + clearMediaItems，旧项已不可能再被读，直接收。
         if(!softSwitch) forceRetirePrevious()
         else if(prefetched!=null) scheduleRetire()
