@@ -262,7 +262,17 @@ internal class SeamlessCoordinator(
         val newSurface = state.pendingCommitSurface
         state.pendingCommitSurface = null
         val committed = commitView && wasPending
+        val old = state.retiringHandle
+        state.retiringHandle = null
+        if (old != null) {
+            runCatching { old.kernel.clearSurface() }
+            runCatching { old.kernel.stop() }
+            old.release()
+        }
+        host.proxyLifecycle.flushRetiring()
         if (committed) {
+            // 旧内核已经 clear/stop/release，才能安全地释放旧 TextureView 的 Surface。
+            // commit 内部会移除旧 view、释放旧 Surface，并把新 view 提为主输出面。
             host.standbySurfaceHost?.commitStandbySurface()
             if (newSurface != null && newSurface.isValid) {
                 host.surfaceCoordinator.commit(newSurface)
@@ -273,14 +283,6 @@ internal class SeamlessCoordinator(
                 host.seamlessFrameListener?.onSeamlessFirstFrame()
             }
         }
-        val old = state.retiringHandle
-        state.retiringHandle = null
-        if (old != null) {
-            runCatching { old.kernel.clearSurface() }
-            runCatching { old.kernel.stop() }
-            old.release()
-        }
-        host.proxyLifecycle.flushRetiring()
         if (committed && !host.released) {
             syncNextSource()
         }

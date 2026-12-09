@@ -278,8 +278,13 @@ open class PlaybackView @JvmOverloads constructor(
             override fun onSurfaceTextureDestroyed(surfaceTexture: SurfaceTexture): Boolean {
                 if (textureView === view) {
                     detachSurface()
-                    textureSurface?.release()
+                    val surfaceToRelease = textureSurface
                     textureSurface = null
+                    // detachSurface() 里的 clearVideoSurface 可能仍是一条内核消息；
+                    // 不立即释放 SurfaceTexture，给旧内核一拍完成摘面，避免 native_setSurface 撞上已释放面。
+                    post {
+                        surfaceToRelease?.release()
+                    }
                 }
                 return true
             }

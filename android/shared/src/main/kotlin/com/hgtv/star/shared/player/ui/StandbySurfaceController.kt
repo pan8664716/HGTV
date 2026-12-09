@@ -97,8 +97,11 @@ internal class StandbySurfaceController(
 
             override fun onSurfaceTextureDestroyed(surfaceTexture: SurfaceTexture): Boolean {
                 if (view === target) {
-                    surface?.release()
+                    val surfaceToRelease = surface
                     surface = null
+                    target.post {
+                        surfaceToRelease?.release()
+                    }
                 }
                 return true
             }
