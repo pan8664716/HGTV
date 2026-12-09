@@ -315,8 +315,8 @@ class SessionPlaybackPlayer(
         pendingSeekTransitionIndex = -1
         disposeStandby()
         runCatching { kernel.stop() }
-        prepared = false
         releaseLoudnessEnhancer()
+        resetCurrentSourceState()
         setState(Player.STATE_IDLE)
         closeProxies()
     }
@@ -333,6 +333,7 @@ class SessionPlaybackPlayer(
         runCatching { kernel.clearSurface() }
         runCatching { kernel.stop() }
         releaseLoudnessEnhancer()
+        resetCurrentSourceState()
         closeProxies()
         activeHandle.release()
         listeners.clear()
@@ -415,7 +416,7 @@ class SessionPlaybackPlayer(
         runCatching { kernel.stop() }
         mediaItems.clear()
         currentIndex = -1
-        prepared = false
+        resetCurrentSourceState()
         setState(Player.STATE_IDLE)
         closeProxies()
         dispatch { it.onPlaylistChanged(Player.PLAYLIST_CHANGE_REASON_SOURCE_UPDATE) }
@@ -845,6 +846,10 @@ class SessionPlaybackPlayer(
     }
 
     private fun resetRenderedSourceStateForError() {
+        resetCurrentSourceState()
+    }
+
+    private fun resetCurrentSourceState() {
         prepared = false
         firstFrameSeen = false
         kernelReportsVideoFrames = false
@@ -853,6 +858,7 @@ class SessionPlaybackPlayer(
         videoWidth = 0
         videoHeight = 0
         videoFormat = Format("", "", "", 0, 0, 0f, 0, 0)
+        lastError = null
     }
 
 

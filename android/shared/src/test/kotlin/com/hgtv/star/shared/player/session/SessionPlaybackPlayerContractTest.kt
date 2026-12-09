@@ -9,6 +9,7 @@ import com.hgtv.star.player.api.MediaItem
 import com.hgtv.star.player.api.Player
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -119,6 +120,48 @@ class SessionPlaybackPlayerContractTest {
         fake.emitReady()
         idle()
         assertEquals(Player.STATE_READY, session.playbackState)
+    }
+
+    @Test
+    fun stop_resetsCurrentSourceState() {
+        fake.emitReady()
+        fake.emit { it.onVideoSizeChanged(640, 360) }
+        fake.emit { it.onBufferedPositionChanged(100L) }
+        fake.emitFirstFrame()
+        fake.emitError(
+            KernelError.builder("KERNEL_INTERNAL")
+                .stage("contract-test")
+                .message("simulate decode error")
+                .build(),
+        )
+        idle()
+
+        session.stop()
+        idle()
+
+        assertFalse(session.hasRenderedFirstFrame)
+        assertEquals(0, session.videoSize.width)
+        assertEquals(0, session.videoSize.height)
+        assertEquals(0L, session.getBufferedPosition())
+        assertNull(session.playerError)
+    }
+
+    @Test
+    fun clearMediaItems_resetsCurrentSourceState() {
+        fake.emitReady()
+        fake.emit { it.onVideoSizeChanged(640, 360) }
+        fake.emit { it.onBufferedPositionChanged(100L) }
+        fake.emitFirstFrame()
+        idle()
+
+        session.clearMediaItems()
+        idle()
+
+        assertEquals(-1, session.currentMediaItemIndex)
+        assertFalse(session.hasRenderedFirstFrame)
+        assertEquals(0, session.videoSize.width)
+        assertEquals(0, session.videoSize.height)
+        assertEquals(0L, session.getBufferedPosition())
     }
 
     @Test
