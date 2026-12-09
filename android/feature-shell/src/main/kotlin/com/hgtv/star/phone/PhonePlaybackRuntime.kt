@@ -23,7 +23,8 @@ import com.hgtv.star.shared.player.uiKernel
 class PhonePlaybackRuntime(
     private val library: (Context) -> Library,
 ) {
-    private val mainHandler = Handler(Looper.getMainLooper())
+    // 只在异步创建 / 预热路径访问；纯所有权测试不依赖 Android Looper。
+    private val mainHandler: Handler by lazy { Handler(Looper.getMainLooper()) }
 
     /**
      * 正式播放页当前接手的播放器。
