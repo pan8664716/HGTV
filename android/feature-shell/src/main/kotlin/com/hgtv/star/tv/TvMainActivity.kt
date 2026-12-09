@@ -31,6 +31,7 @@ import com.hgtv.star.shared.data.Library
 import com.hgtv.star.shared.compat.lowEndTv
 import com.hgtv.star.shared.media.PlayerLetterboxMask
 import com.hgtv.star.tv.player.PlaybackMenu
+import com.hgtv.star.tv.player.TvPlaybackResourceRegistry
 import com.hgtv.star.tv.PosterCard
 import com.hgtv.star.tv.SeekIndicator
 import com.hgtv.star.tv.TvButton
@@ -145,14 +146,6 @@ class TvMainActivity: Activity() {
     var recommendAfterFirstFrameScheduled=false
     var bufferingSuppressed=false
     var bufferingDots: com.hgtv.star.shared.ui.LoadingDotsView?=null
-    var retiringVideo: RemoteVideo?=null
-    var retiringHttp: okhttp3.OkHttpClient?=null
-    var queuedEpisodeId: String?=null
-    var queuedVideo: RemoteVideo?=null
-    var queuedHttp: okhttp3.OkHttpClient?=null
-    var queuedQuality: String=""
-    var queuedDetail: Detail?=null
-    var queuedAt=0L
     var advancedAt=0L
     val playback=com.hgtv.star.shared.architecture.PlaybackController()
     val playbackPower by lazy { com.hgtv.star.shared.architecture.PlaybackPower(this) }
@@ -168,7 +161,32 @@ class TvMainActivity: Activity() {
     var transitionDropRequested=false
     var transitionConfirmAttempts=0
     var lastRenderedMediaId=""
-    val orphanResources=mutableListOf<Pair<RemoteVideo?,okhttp3.OkHttpClient?>>()
+    internal val playbackResources=TvPlaybackResourceRegistry()
+    var retiringVideo: RemoteVideo?
+        get()=playbackResources.retiringVideo
+        set(value) { playbackResources.retiringVideo=value }
+    var retiringHttp: okhttp3.OkHttpClient?
+        get()=playbackResources.retiringHttp
+        set(value) { playbackResources.retiringHttp=value }
+    var queuedEpisodeId: String?
+        get()=playbackResources.queuedEpisodeId
+        set(value) { playbackResources.queuedEpisodeId=value }
+    var queuedVideo: RemoteVideo?
+        get()=playbackResources.queuedVideo
+        set(value) { playbackResources.queuedVideo=value }
+    var queuedHttp: okhttp3.OkHttpClient?
+        get()=playbackResources.queuedHttp
+        set(value) { playbackResources.queuedHttp=value }
+    var queuedQuality: String
+        get()=playbackResources.queuedQuality
+        set(value) { playbackResources.queuedQuality=value }
+    var queuedDetail: Detail?
+        get()=playbackResources.queuedDetail
+        set(value) { playbackResources.queuedDetail=value }
+    var queuedAt: Long
+        get()=playbackResources.queuedAt
+        set(value) { playbackResources.queuedAt=value }
+    val orphanResources get()=playbackResources.orphanResources
     var lastEpisodeDuration=0L
     lateinit var artwork: ArtworkLoader
     val artworkReady: Boolean get() = ::artwork.isInitialized
