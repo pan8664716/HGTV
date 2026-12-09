@@ -138,7 +138,7 @@ internal fun PhonePlayerActivity.scheduleAdjacentEpisodeWarmup() {
 internal fun PhonePlayerActivity.ensureAdjacentEpisode(target: Int) {
     if (!playerForeground) return
     // MPV 是进程级单实例；相邻集再建一台只会失败并回落到 system。
-    if (!PhoneServices.supportsConcurrentPlayers(this)) return
+    if (!PhoneServices.playbackRuntime.supportsConcurrentPlayers(this)) return
     val d = detail ?: return
     syncAdjacentDetail(d)
     if (target !in d.episodes.indices || target == index || abs(target - index) != 1) return
@@ -182,7 +182,7 @@ internal fun PhonePlayerActivity.ensureAdjacentEpisode(target: Int) {
             }
 
             runCatching {
-                PhoneServices.newPlayerAsync(
+                PhoneServices.playbackRuntime.newPlayerAsync(
                     this@ensureAdjacentEpisode,
                     playbackDecoderMode,
                     handleAudioFocus = false,
@@ -246,7 +246,7 @@ internal fun PhonePlayerActivity.ensureAdjacentEpisode(target: Int) {
  */
 internal fun PhonePlayerActivity.ensureNextSeasonEpisode(targetDetail: Detail) {
     if (!playerForeground) return
-    if (!PhoneServices.supportsConcurrentPlayers(this)) return
+    if (!PhoneServices.playbackRuntime.supportsConcurrentPlayers(this)) return
     val current = detail ?: return
     syncAdjacentDetail(current)
     if (index != current.episodes.lastIndex) return
@@ -298,7 +298,7 @@ internal fun PhonePlayerActivity.ensureNextSeasonEpisode(targetDetail: Detail) {
                 runCatching { old.remote.close() }
             }
             runCatching {
-                PhoneServices.newPlayerAsync(
+                PhoneServices.playbackRuntime.newPlayerAsync(
                     this@ensureNextSeasonEpisode,
                     playbackDecoderMode,
                     handleAudioFocus = false,
@@ -555,7 +555,7 @@ private fun PhonePlayerActivity.playAdjacentPreview(slot: PhonePlayerAdjacentSlo
     slot.preRendering = false
     slot.preRenderToken++
     slot.player.volume = 1f
-    PhoneServices.enableAudioFocus(slot.player, true)
+    PhoneServices.playbackRuntime.enableAudioFocus(slot.player, true)
     slot.player.playWhenReady = true
     return true
 }
@@ -568,7 +568,7 @@ internal fun PhonePlayerActivity.stopAdjacentSwipePreview(target: Int = swipePla
     slot.player.volume = 0f
     slot.player.playWhenReady = false
     runCatching { slot.player.pause() }
-    PhoneServices.enableAudioFocus(slot.player, false)
+    PhoneServices.playbackRuntime.enableAudioFocus(slot.player, false)
 }
 
 internal fun PhonePlayerActivity.restoreAdjacentGhostOffscreen() {
@@ -609,7 +609,7 @@ internal fun PhonePlayerActivity.activateAdjacentEpisode(
     playerListener = null
     oldPlayer.playWhenReady = false
     oldPlayer.volume = 0f
-    PhoneServices.enableAudioFocus(oldPlayer, false)
+    PhoneServices.playbackRuntime.enableAudioFocus(oldPlayer, false)
     runCatching {
         val current = oldPlayer.currentMediaItemIndex.coerceAtLeast(0)
         if (oldPlayer.mediaItemCount > current + 1) {
@@ -661,12 +661,12 @@ internal fun PhonePlayerActivity.activateAdjacentEpisode(
             capturedHandoff = true
         }
     }
-    PhoneServices.activate(slot.player)
+    PhoneServices.playbackRuntime.activate(slot.player)
     player = slot.player
     remote = slot.remote
     slot.player.setPlaybackSpeed(sessionUserSpeed)
     slot.player.volume = 1f
-    PhoneServices.enableAudioFocus(slot.player, true)
+    PhoneServices.playbackRuntime.enableAudioFocus(slot.player, true)
     slot.player.playWhenReady = true
     listenerLastDuration = previousDuration
     attachCurrentPlayerOutput()
@@ -729,7 +729,7 @@ internal fun PhonePlayerActivity.releaseAdjacentSlot(target: Int) {
     }
     runCatching { slot.player.pause() }
     runCatching { slot.player.release() }
-    if (PhoneServices.peekPlayer() === slot.player) PhoneServices.deactivate(slot.player)
+    if (PhoneServices.playbackRuntime.peekPlayer() === slot.player) PhoneServices.playbackRuntime.deactivate(slot.player)
     if (slot.remote !== PhoneSession.remote) {
         android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
             { runCatching { slot.remote.close() } },
@@ -766,7 +766,7 @@ internal fun PhonePlayerActivity.pauseAdjacentPlayers() {
             slot.player.playWhenReady = false
             slot.player.pause()
         }
-        PhoneServices.enableAudioFocus(slot.player, false)
+        PhoneServices.playbackRuntime.enableAudioFocus(slot.player, false)
     }
     detachAdjacentGhostOutput()
 }
@@ -800,7 +800,7 @@ private fun PhonePlayerActivity.silenceAdjacentPlayers(except: PlaybackPlayer?) 
                 slot.player.playWhenReady = false
                 slot.player.pause()
             }
-            PhoneServices.enableAudioFocus(slot.player, false)
+            PhoneServices.playbackRuntime.enableAudioFocus(slot.player, false)
         }
     }
 }

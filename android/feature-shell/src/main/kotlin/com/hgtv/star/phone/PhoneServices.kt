@@ -17,7 +17,7 @@ import kotlin.coroutines.resume
  * 本对象只保留手机端独有的播放器、解码器与网络日志接线。
  */
 object PhoneServices {
-    private val playbackRuntime = PhonePlaybackRuntime(library = { AppRuntime.library(it) })
+    internal val playbackRuntime = PhonePlaybackRuntime(library = { AppRuntime.library(it) })
 
     init {
         PhoneNetDebug.install()

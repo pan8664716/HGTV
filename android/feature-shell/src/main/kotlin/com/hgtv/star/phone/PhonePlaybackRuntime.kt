@@ -339,4 +339,20 @@ class PhonePlaybackRuntime(
      * 给「接手」用：判断进程里是不是已经有一路在放。
      */
     fun peekPlayer(): PlaybackPlayer? = activePlayer
+
+    /**
+     * 相邻预渲染播放器必须关闭音频焦点，否则 0 音量播放也会抢走当前集的焦点，
+     * 系统会把正在播放的实例暂停。真正切为当前集时再重新启用。
+     */
+    fun enableAudioFocus(player: PlaybackPlayer, enabled: Boolean) {
+        runCatching {
+            player.setAudioAttributes(
+                com.hgtv.star.player.api.AudioAttributes.Builder()
+                    .setUsage(com.hgtv.star.player.api.C.USAGE_MEDIA)
+                    .setContentType(com.hgtv.star.player.api.C.AUDIO_CONTENT_TYPE_MOVIE)
+                    .build(),
+                enabled,
+            )
+        }
+    }
 }

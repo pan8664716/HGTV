@@ -333,9 +333,9 @@ internal fun PhonePlayerActivity.activateNextSeasonPool(target: Detail): Boolean
         oldPlayer.playWhenReady = false
         oldPlayer.pause()
     }
-    PhoneServices.enableAudioFocus(oldPlayer, false)
+    PhoneServices.playbackRuntime.enableAudioFocus(oldPlayer, false)
     playerAdjacentState.slots.keys.toList().forEach(::releaseAdjacentSlot)
-    if (PhoneServices.peekPlayer() === oldPlayer) PhoneServices.deactivate(oldPlayer)
+    if (PhoneServices.playbackRuntime.peekPlayer() === oldPlayer) PhoneServices.playbackRuntime.deactivate(oldPlayer)
     runCatching { oldPlayer.release() }
 
     slot.listener?.let(slot.player::removeListener)
@@ -346,10 +346,10 @@ internal fun PhonePlayerActivity.activateNextSeasonPool(target: Detail): Boolean
     player = slot.player
     remote = slot.remote
     queuedVideo = slot.remote
-    PhoneServices.activate(slot.player)
+    PhoneServices.playbackRuntime.activate(slot.player)
     slot.player.setPlaybackSpeed(sessionUserSpeed)
     slot.player.volume = 1f
-    PhoneServices.enableAudioFocus(slot.player, true)
+    PhoneServices.playbackRuntime.enableAudioFocus(slot.player, true)
     slot.player.playWhenReady = true
 
     detail = target
