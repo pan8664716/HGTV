@@ -6,7 +6,6 @@ import com.hgtv.star.player.api.Format
 import com.hgtv.star.player.api.MediaItem
 import com.hgtv.star.player.api.Player
 import com.hgtv.star.player.api.VideoSize
-import com.hgtv.star.player.api.AnalyticsListener
 import com.hgtv.star.player.host.KernelHandle
 import com.hgtv.star.player.host.KernelHost
 
@@ -215,13 +214,10 @@ internal class SeamlessCoordinator(
         if (host.videoWidth > 0 && host.videoHeight > 0) {
             val size = VideoSize(host.videoWidth, host.videoHeight)
             host.dispatch { it.onVideoSizeChanged(size) }
-            host.analytics.forEach { runCatching { it.onVideoSizeChanged(AnalyticsListener.EventTime(host.now()), size) } }
+            host.eventBus.onVideoSizeChanged(size)
         }
         if (!decoderName.isNullOrBlank()) {
-            val event = AnalyticsListener.EventTime(host.now())
-            host.analytics.forEach {
-                runCatching { it.onVideoDecoderInitialized(event, decoderName, host.now(), decoderInitMs) }
-            }
+            host.eventBus.onVideoDecoderInitialized(decoderName, decoderInitMs)
         }
         host.dispatch { it.onMediaItemTransition(nextItem, reason) }
 

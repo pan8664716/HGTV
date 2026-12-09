@@ -28,7 +28,6 @@ import com.hgtv.star.player.api.VideoFrameMetadataListener
 import com.hgtv.star.player.api.VideoSize
 import com.hgtv.star.player.host.KernelHandle
 import com.hgtv.star.player.host.KernelHost
-import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * 统一播放器会话：页面只认这个类，底下是任意 [PlayerKernel]。
@@ -54,8 +53,7 @@ class SessionPlaybackPlayer(
     internal var activeHandle: KernelHandle = initialHandle
     internal val kernel get() = activeHandle.kernel
     internal val main = Handler(Looper.getMainLooper())
-    private val listeners = CopyOnWriteArrayList<Player.Listener>()
-    internal val analytics = CopyOnWriteArrayList<AnalyticsListener>()
+    internal val eventBus = SessionEventBus { now() }
     internal val mediaItems = ArrayList<MediaItem>()
     internal val proxyLifecycle = ProxyLifecycle()
     internal val sourceFactory = SessionSourceFactory { activeHandle.descriptor }
@@ -145,13 +143,13 @@ class SessionPlaybackPlayer(
     }
 
     override fun addListener(listener: Player.Listener) {
-        listeners += listener
+        eventBus.addListener(listener)
         // 推荐页会把已经预渲染过的播放器重新挂到另一块 PlaybackView 上。
         // ExoPlayer 的 onRenderedFirstFrame 每个媒体项只发一次；新 View 挂上来时
         // 收不到，快门就会一直盖着。这里给新监听补发一次，让 View 立刻开快门。
         if (firstFrameSeen) {
             main.post {
-                if (!released && listeners.contains(listener)) {
+                if (!released && eventBus.containsListener(listener)) {
                     runCatching { listener.onRenderedFirstFrame() }
                 }
             }
@@ -159,7 +157,7 @@ class SessionPlaybackPlayer(
     }
 
     override fun removeListener(listener: Player.Listener) {
-        listeners -= listener
+        eventBus.removeListener(listener)
     }
 
     override fun setPlayWhenReady(playWhenReady: Boolean) {
@@ -337,8 +335,7 @@ class SessionPlaybackPlayer(
         resetCurrentSourceState()
         closeProxies()
         activeHandle.release()
-        listeners.clear()
-        analytics.clear()
+        eventBus.clear()
         frameListener = null
         surfaceCoordinator.clear()
     }
@@ -474,11 +471,11 @@ class SessionPlaybackPlayer(
     }
 
     override fun addAnalyticsListener(listener: AnalyticsListener) {
-        analytics += listener
+        eventBus.addAnalyticsListener(listener)
     }
 
     override fun removeAnalyticsListener(listener: AnalyticsListener) {
-        analytics -= listener
+        eventBus.removeAnalyticsListener(listener)
     }
 
     override fun setVideoSurfaceView(surfaceView: SurfaceView?) {
@@ -606,7 +603,7 @@ class SessionPlaybackPlayer(
         videoHeight = height
         val size = VideoSize(width, height)
         dispatch { it.onVideoSizeChanged(size) }
-        analytics.forEach { runCatching { it.onVideoSizeChanged(AnalyticsListener.EventTime(now()), size) } }
+        eventBus.onVideoSizeChanged(size)
     }
 
     internal fun onHandleVideoFormat(
@@ -640,15 +637,7 @@ class SessionPlaybackPlayer(
         if (width > 0) videoWidth = width
         if (height > 0) videoHeight = height
         videoFormat = fmt
-        analytics.forEach {
-            runCatching {
-                it.onVideoInputFormatChanged(
-                    AnalyticsListener.EventTime(now()),
-                    fmt,
-                    null,
-                )
-            }
-        }
+        eventBus.onVideoInputFormatChanged(fmt)
     }
 
     internal fun onHandleVideoDecoderInitialized(
@@ -663,12 +652,7 @@ class SessionPlaybackPlayer(
             return
         }
         if (source !== activeHandle) return
-        val event = AnalyticsListener.EventTime(now())
-        analytics.forEach {
-            runCatching {
-                it.onVideoDecoderInitialized(event, decoderName, now(), initializationDurationMs)
-            }
-        }
+        eventBus.onVideoDecoderInitialized(decoderName, initializationDurationMs)
     }
 
     internal fun onHandleFirstFrameRendered(source: KernelHandle) {
@@ -686,10 +670,7 @@ class SessionPlaybackPlayer(
             firstFrameSeen = true
             dispatch { it.onRenderedFirstFrame() }
             seamlessFrameListener?.onSeamlessFirstFrame()
-            val event = AnalyticsListener.EventTime(now())
-            analytics.forEach {
-                runCatching { it.onRenderedFirstFrame(event, surfaceCoordinator.surface ?: Any(), 0L) }
-            }
+            eventBus.onRenderedFirstFrame(surfaceCoordinator.surface ?: Any())
         }
         frameListener?.let {
             runCatching { it.onVideoFrameAboutToBeRendered(0L, System.nanoTime(), videoFormat, null) }
@@ -984,7 +965,7 @@ class SessionPlaybackPlayer(
     }
 
     internal fun dispatch(block: (Player.Listener) -> Unit) {
-        listeners.forEach { runCatching { block(it) } }
+        eventBus.dispatch(block)
     }
 
     private fun closeProxies() {
