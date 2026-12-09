@@ -12,7 +12,6 @@ import com.hgtv.star.content.host.ContentPluginHost
 import com.hgtv.star.content.host.PluginEnvironment
 import com.hgtv.star.content.host.PluginStatus
 import com.hgtv.star.content.host.PluginStore
-import com.hgtv.star.core.AppConfig
 import com.hgtv.star.core.content.platform.ContentGateway
 import com.hgtv.star.core.content.platform.GitHubPluginSource
 import com.hgtv.star.core.content.platform.GitHubPluginSources
@@ -172,7 +171,7 @@ object ContentPlatforms {
     fun hasCatalog(): Boolean = catalog.isNotEmpty()
 
     private fun defaultCatalogUrl(): String =
-        if (BuildConfig.DEBUG) AppConfig.Content.CONTENT_PLUGIN_CATALOG_URL else ""
+        if (BuildConfig.DEBUG) BuildConfig.CONTENT_PLUGIN_CATALOG_URL else ""
 
     fun catalogUrl(context: Context? = appContext): String {
         val ctx = context?.applicationContext ?: appContext
@@ -196,6 +195,7 @@ object ContentPlatforms {
 
     fun isUsingDebugDefault(context: Context? = appContext): Boolean {
         if (!BuildConfig.DEBUG) return false
+        if (BuildConfig.CONTENT_PLUGIN_CATALOG_URL.isBlank()) return false
         val ctx = context?.applicationContext ?: appContext
         val saved = ctx?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             ?.getString(KEY_SOURCE_URL, "")

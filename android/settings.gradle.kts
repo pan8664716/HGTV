@@ -35,10 +35,12 @@ rootProject.name = "HGTV"
  */
 include(
     ":content-api", ":content-host",
-    ":content-plugin-huangguo",
-    ":content-plugin-hongguo",
-    ":hongguo-sign",
     ":player-api", ":player-host",
     ":player-exo", ":player-system",
     ":core", ":shared", ":feature-shell", ":app",
 )
+
+// 内容插件源码只保留在本机；目录存在时参与本地构建，缺失时宿主仍可构建。
+listOf("content-plugin-huangguo", "content-plugin-hongguo", "hongguo-sign")
+    .filter { file("$it/build.gradle.kts").isFile }
+    .forEach { include(":$it") }

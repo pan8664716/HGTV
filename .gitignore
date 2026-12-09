@@ -30,6 +30,13 @@ tools/huangguo-content-plugin/output/
 tools/player-kernels/work/
 tools/player-kernels/output/
 
+# Local-only dynamic content plugin sources
+/android/content-plugin-*/
+/android/hongguo-sign/
+
+# Local-only debug defaults
+/android/debug-defaults.properties
+
 # Secrets and signing material
 keystore.properties
 android/keystore.properties

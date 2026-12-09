@@ -134,34 +134,41 @@ abstract class PrepareDebugPluginsTask : DefaultTask() {
 
 androidComponents {
     onVariants(selector().withBuildType("debug")) { variant ->
+        val hasLocalContentPlugins = listOf(
+            "content-plugin-hongguo",
+            "content-plugin-huangguo",
+            "hongguo-sign",
+        ).all { rootProject.file("$it/build.gradle.kts").isFile }
         val repoRoot = rootProject.projectDir.parentFile
         val sdkDir = android.sdkDirectory
         val androidJar = file("${sdkDir}/platforms/android-${android.compileSdk}/android.jar")
-        val prepareTask = tasks.register<PrepareDebugPluginsTask>("prepare${variant.name.replaceFirstChar { it.uppercase() }}Plugins") {
-            group = "build"
-            description = "Build and bundle all local content & player kernel plugins into debug assets."
-            contentApiJar.from(project(":content-api").tasks.named("jar").map { it.outputs.files })
-            coreJar.from(project(":core").tasks.named("jar").map { it.outputs.files })
-            hongguoSignJar.from(project(":hongguo-sign").tasks.named("jar").map { it.outputs.files })
-            hongguoPluginJar.from(project(":content-plugin-hongguo").tasks.named("jar").map { it.outputs.files })
-            huangguoPluginJar.from(project(":content-plugin-huangguo").tasks.named("jar").map { it.outputs.files })
-            playerApiJar.from(project(":player-api").tasks.named("bundleLibCompileToJarDebug").map { it.outputs.files })
-            kernelSources.from(
-                fileTree(rootProject.file("player-ijk/src/main")) { include("**/*.java") },
-                fileTree(rootProject.file("player-media3/src/main")) { include("**/*.java") },
-                fileTree(rootProject.file("player-mpv/src/main")) { include("**/*.java") },
-            )
-            versionFiles.from(
-                File(repoRoot, "tools/content-plugins/version.json"),
-                File(repoRoot, "tools/huangguo-content-plugin/version.json"),
-            )
-            helperScript.from(File(repoRoot, "tools/build_debug_plugins.py"))
-            repoRootPath.set(repoRoot.absolutePath)
-            sdkDirPath.set(sdkDir.absolutePath)
-            androidJarPath.set(androidJar.absolutePath)
-            outputDir.set(layout.buildDirectory.dir("generated/debugPluginsAssets/${variant.name}"))
+        if (hasLocalContentPlugins) {
+            val prepareTask = tasks.register<PrepareDebugPluginsTask>("prepare${variant.name.replaceFirstChar { it.uppercase() }}Plugins") {
+                group = "build"
+                description = "Build and bundle all local content & player kernel plugins into debug assets."
+                contentApiJar.from(project(":content-api").tasks.named("jar").map { it.outputs.files })
+                coreJar.from(project(":core").tasks.named("jar").map { it.outputs.files })
+                hongguoSignJar.from(project(":hongguo-sign").tasks.named("jar").map { it.outputs.files })
+                hongguoPluginJar.from(project(":content-plugin-hongguo").tasks.named("jar").map { it.outputs.files })
+                huangguoPluginJar.from(project(":content-plugin-huangguo").tasks.named("jar").map { it.outputs.files })
+                playerApiJar.from(project(":player-api").tasks.named("bundleLibCompileToJarDebug").map { it.outputs.files })
+                kernelSources.from(
+                    fileTree(rootProject.file("player-ijk/src/main")) { include("**/*.java") },
+                    fileTree(rootProject.file("player-media3/src/main")) { include("**/*.java") },
+                    fileTree(rootProject.file("player-mpv/src/main")) { include("**/*.java") },
+                )
+                versionFiles.from(
+                    File(repoRoot, "tools/content-plugins/version.json"),
+                    File(repoRoot, "tools/huangguo-content-plugin/version.json"),
+                )
+                helperScript.from(File(repoRoot, "tools/build_debug_plugins.py"))
+                repoRootPath.set(repoRoot.absolutePath)
+                sdkDirPath.set(sdkDir.absolutePath)
+                androidJarPath.set(androidJar.absolutePath)
+                outputDir.set(layout.buildDirectory.dir("generated/debugPluginsAssets/${variant.name}"))
+            }
+            variant.sources.assets?.addGeneratedSourceDirectory(prepareTask, PrepareDebugPluginsTask::outputDir)
         }
-        variant.sources.assets?.addGeneratedSourceDirectory(prepareTask, PrepareDebugPluginsTask::outputDir)
     }
 }
 

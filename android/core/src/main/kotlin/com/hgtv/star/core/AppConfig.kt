@@ -198,16 +198,6 @@ object AppConfig {
      * 内容仓库的请求重试、缓存容量和子域上限。
      */
     object Content {
-        /**
-         * 动态内容平台目录地址。
-         *
-         * 与播放内核一样指向独立仓库的最新 Release 资产；应用只读
-         * `releases/latest/download/content-plugins.json`，不读 main 分支。
-         * 为空时设置页只显示随包内置的红果插件。
-         */
-        const val CONTENT_PLUGIN_CATALOG_URL =
-            "https://gh-proxy.org/https://github.com/pan8664716/HGTV-content-plugins/releases/latest/download/content-plugins.json"
-
         /** 账号仓库预热后延迟多久开始账号请求，避免和首屏内容抢带宽。 */
         const val ACCOUNT_PRECONNECT_DELAY_MS = 2_000L
 

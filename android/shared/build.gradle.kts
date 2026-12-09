@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins { id("com.android.library"); kotlin("android") }
 
 /**
@@ -10,6 +12,18 @@ android {
     namespace = "com.hgtv.star.shared"
     compileSdk = 36
     defaultConfig { minSdk = 19 }
+    defaultConfig {
+        // Debug 默认插件目录地址只放在本机未跟踪配置里；缺失时 Debug 也不自动加源。
+        val debugDefaults = Properties().apply {
+            val file = rootProject.file("debug-defaults.properties")
+            if (file.isFile) file.inputStream().use { load(it) }
+        }
+        val catalogUrl = debugDefaults.getProperty("content.plugin.catalog.url", "")
+            .trim()
+            .replace("\\", "\\\\")
+            .replace("\"", "\\\"")
+        buildConfigField("String", "CONTENT_PLUGIN_CATALOG_URL", "\"$catalogUrl\"")
+    }
     buildFeatures { buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_1_8; targetCompatibility = JavaVersion.VERSION_1_8 }
     kotlinOptions { jvmTarget = "1.8" }
