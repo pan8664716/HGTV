@@ -300,7 +300,7 @@ class PhoneBackgroundPlaybackService : Service() {
     }
 
     private fun refreshPlaybackState(): Boolean {
-        val player = PhoneServices.peekPlayer() ?: return false
+        val player = PhoneServices.playbackRuntime.peekPlayer() ?: return false
         if (player.playbackState == Player.STATE_ENDED || player.playerError != null) return false
         positionMs = player.currentPosition.coerceAtLeast(0L)
         durationMs = player.duration.coerceAtLeast(0L)
@@ -326,7 +326,7 @@ class PhoneBackgroundPlaybackService : Service() {
     }
 
     private fun togglePlayback() {
-        val player = PhoneServices.peekPlayer()
+        val player = PhoneServices.playbackRuntime.peekPlayer()
         if (player == null) {
             stopPlayback()
             return
@@ -335,14 +335,14 @@ class PhoneBackgroundPlaybackService : Service() {
     }
 
     private fun setPlayback(play: Boolean) {
-        val player = PhoneServices.peekPlayer() ?: return
+        val player = PhoneServices.playbackRuntime.peekPlayer() ?: return
         if (play) player.play() else player.pause()
         PhoneSession.resumeOnAdopt = play
         refreshPlayback()
     }
 
     private fun seekBy(deltaMs: Long) {
-        val player = PhoneServices.peekPlayer() ?: return
+        val player = PhoneServices.playbackRuntime.peekPlayer() ?: return
         val duration = player.duration.coerceAtLeast(0L)
         val target = (player.currentPosition + deltaMs).coerceAtLeast(0L).let {
             if (duration > 0L) it.coerceAtMost(duration) else it
@@ -355,7 +355,7 @@ class PhoneBackgroundPlaybackService : Service() {
         val detail = PhoneSession.detail ?: return
         val target = episode + direction
         if (target !in detail.episodes.indices) return
-        val player = PhoneServices.peekPlayer()
+        val player = PhoneServices.playbackRuntime.peekPlayer()
         val switchedInQueue = when {
             direction > 0 && player?.hasNextMediaItem() == true ->
                 runCatching {
@@ -393,14 +393,14 @@ class PhoneBackgroundPlaybackService : Service() {
     }
 
     private fun stopPlayback() {
-        PhoneServices.peekPlayer()?.pause()
+        PhoneServices.playbackRuntime.peekPlayer()?.pause()
         PhoneSession.resumeOnAdopt = false
         PhoneBackgroundPlaybackRuntime.markStopped()
         stopSelf()
     }
 
     private fun buildNotification(): Notification {
-        val player = PhoneServices.peekPlayer()
+        val player = PhoneServices.playbackRuntime.peekPlayer()
         val playing = player?.playWhenReady == true &&
             player.playbackState != Player.STATE_ENDED &&
             player.playerError == null
@@ -532,7 +532,7 @@ class PhoneBackgroundPlaybackService : Service() {
                         override fun onPlay() = setPlayback(true)
                         override fun onPause() = setPlayback(false)
                         override fun onSeekTo(pos: Long) {
-                            PhoneServices.peekPlayer()?.seekTo(pos.coerceAtLeast(0L))
+                            PhoneServices.playbackRuntime.peekPlayer()?.seekTo(pos.coerceAtLeast(0L))
                             refreshPlayback()
                         }
                         override fun onFastForward() = seekBy(SEEK_STEP_MS)
@@ -776,9 +776,9 @@ internal fun PhonePlayerActivity.detachForBackgroundListeningImpl() {
         PhoneSession.markPosition(exo.currentPosition)
         runCatching { saveProgress(exo.currentPosition, exo.duration) }
     }
-    if (hostPortraitVideoInitialized) PhoneServices.detach(hostPortraitVideo)
-    else if (playerPageInitialized) PhoneServices.detach(playerPage.playerView)
-    if (playerLandscapeVideoInitialized) PhoneServices.detach(playerLandscapeVideo)
+    if (hostPortraitVideoInitialized) PhoneServices.playbackRuntime.detach(hostPortraitVideo)
+    else if (playerPageInitialized) PhoneServices.playbackRuntime.detach(playerPage.playerView)
+    if (playerLandscapeVideoInitialized) PhoneServices.playbackRuntime.detach(playerLandscapeVideo)
     // 进程级播放器与 PhoneSession 中的媒体源必须留着；前台服务会继续保活。
     player = null
     remote = null

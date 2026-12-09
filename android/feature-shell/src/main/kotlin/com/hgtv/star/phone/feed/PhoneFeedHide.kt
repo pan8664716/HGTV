@@ -36,7 +36,7 @@ internal fun PhoneFeedView.onHiddenImpl(handoff: Boolean = false) {
     val keepPlayer = if (handoff || PhoneSession.inHandoff() ||
         PhoneSession.owner == PhoneSession.Owner.PLAYER
     ) {
-        PhoneServices.peekPlayer() ?: feedPlayer
+        PhoneServices.playbackRuntime.peekPlayer() ?: feedPlayer
     } else {
         feedPlayer
     }
@@ -91,7 +91,7 @@ internal fun PhoneFeedView.onHiddenImpl(handoff: Boolean = false) {
     // 于是「交出 Surface → 播放页再挂一块新的」中间必然空一帧，就是闪黑。
     val handingOff = handoff || PhoneSession.inHandoff() ||
         PhoneSession.owner != PhoneSession.Owner.FEED
-    if (!handingOff) PhoneServices.detach(feedBoundPage?.playerView)
+    if (!handingOff) PhoneServices.playbackRuntime.detach(feedBoundPage?.playerView)
     if (!handingOff) schedulePoolIdleRelease() else cancelPoolIdleRelease()
     // boundPage 保留：回来时要把它重新绑上去。
     feedHint.visibility = View.GONE

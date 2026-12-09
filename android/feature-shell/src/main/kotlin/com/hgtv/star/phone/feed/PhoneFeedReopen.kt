@@ -14,7 +14,7 @@ internal fun PhoneFeedView.reopenAtCurrentPositionImpl(index: Int): Boolean {
     val d = PhoneSession.detail ?: return false
     val episodeIndex = PhoneSession.index.takeIf { it in d.episodes.indices } ?: return false
     val episodeId = d.episodes.getOrNull(episodeIndex) ?: return false
-    val exo = feedPlayer ?: PhoneServices.peekPlayer() ?: return false
+    val exo = feedPlayer ?: PhoneServices.playbackRuntime.peekPlayer() ?: return false
     // 位置优先问播放器（最准），拿不到才用会话里每秒刷新的那个读数。
     val at = runCatching { exo.currentPosition }.getOrDefault(0L)
         .takeIf { it > 0 } ?: PhoneSession.positionMs

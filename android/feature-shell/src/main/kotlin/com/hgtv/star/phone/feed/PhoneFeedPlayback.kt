@@ -92,7 +92,7 @@ internal fun PhoneFeedView.playIndexImpl(
     val pooled = pooledPlayerSlot(index)
     if (pooled != null && (
             !pooled.sourceFresh() ||
-                !PhoneServices.matchesDesiredKernel(context, pooled.player, feedLibrary?.decoderMode)
+                !PhoneServices.playbackRuntime.matchesDesiredKernel(context, pooled.player, feedLibrary?.decoderMode)
             )
     ) {
         releasePooledPlayerSlot(index)

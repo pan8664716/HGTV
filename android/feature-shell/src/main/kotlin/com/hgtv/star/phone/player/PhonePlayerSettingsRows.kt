@@ -54,7 +54,7 @@ internal fun PhonePlayerActivity.buildSettingsRowsImpl(
             playerSheet.dismiss()
             dismissLandscapeSettings()
             kernelFallbackUsed = false
-            PhoneServices.invalidateKernel()
+            PhoneServices.playbackRuntime.invalidateKernel()
             play(index, at)
         },
         sleepChoice = if (nextSeasonSleepTimer.active) playerSleepChoice else 0,

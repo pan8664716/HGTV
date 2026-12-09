@@ -27,7 +27,7 @@ private fun PhonePlayerActivity.adoptReject(seriesId: String): String? {
     if (wantedPosition >= 0 && kotlin.math.abs(PhoneSession.positionMs - wantedPosition) > 1_500L) {
         return "position-mismatch"
     }
-    val exo = PhoneServices.peekPlayer() ?: return "no-player"
+    val exo = PhoneServices.playbackRuntime.peekPlayer() ?: return "no-player"
     // IDLE **不等于**接不上。swapMediaSource 是「先 stop 再挂源」（见 PlayerSourceSwap），
     // 从挂源到 prepare 之间播放器就是 IDLE；推荐页片尾交接、刚起播一屏时都正好落在
     // 这个窗口里。早先这里按 IDLE 直接拒绝，于是每一次都退化成
@@ -70,9 +70,9 @@ internal fun PhonePlayerActivity.adoptFromSession(seriesId: String): Boolean {
     val sessionIndex = PhoneSession.index
     // 发布前先取：publish 会把会话里的位置清零（那一份是给「下一次接手」用的）。
     val resumeAt = PhoneSession.positionMs
-    val wasIdle = runCatching { PhoneServices.peekPlayer()?.playbackState }
+    val wasIdle = runCatching { PhoneServices.playbackRuntime.peekPlayer()?.playbackState }
         .getOrNull() == Player.STATE_IDLE
-    PhoneServices.playerAsync(this, playbackDecoderMode) { result ->
+    PhoneServices.playbackRuntime.playerAsync(this, playbackDecoderMode) { result ->
         val exo = result.getOrElse { problem ->
             // 目标内核没建出来时退回常规加载；此时没有 current player，
             // adoptReject 会返回 false，不会进入死循环。

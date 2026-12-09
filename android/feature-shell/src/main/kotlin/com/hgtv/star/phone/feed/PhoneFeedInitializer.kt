@@ -114,7 +114,7 @@ internal fun PhoneFeedView.pauseCurrentForFeedSwipeImpl() {
     feedSwipeResumeCurrent = exo.playWhenReady || exo.isPlaying
     exo.playWhenReady = false
     runCatching { exo.pause() }
-    PhoneServices.enableAudioFocus(exo, false)
+    PhoneServices.playbackRuntime.enableAudioFocus(exo, false)
     notifyPlayStateChangedImpl()
 }
 
@@ -126,7 +126,7 @@ internal fun PhoneFeedView.resumeCurrentAfterFeedSwipeImpl() {
     feedPlayer?.let { exo ->
         pausePooledPlayersExcept(exo)
         exo.volume = 1f
-        PhoneServices.enableAudioFocus(exo, true)
+        PhoneServices.playbackRuntime.enableAudioFocus(exo, true)
         exo.playWhenReady = true
     }
     notifyPlayStateChangedImpl()
@@ -176,7 +176,7 @@ internal fun PhoneFeedView.startFeedSwipePreviewImpl(index: Int): Boolean {
     slot.preRendering = false
     slot.previewPlaying = true
     slot.player.volume = 1f
-    PhoneServices.enableAudioFocus(slot.player, true)
+    PhoneServices.playbackRuntime.enableAudioFocus(slot.player, true)
     slot.player.playWhenReady = true
     return true
 }
@@ -192,7 +192,7 @@ internal fun PhoneFeedView.stopFeedSwipePreviewImpl(index: Int = feedSwipePrevie
     slot.player.volume = 0f
     slot.player.playWhenReady = false
     runCatching { slot.player.pause() }
-    PhoneServices.enableAudioFocus(slot.player, false)
+    PhoneServices.playbackRuntime.enableAudioFocus(slot.player, false)
 }
 
 internal fun PhoneFeedView.finishFeedSwipePreviewImpl() {

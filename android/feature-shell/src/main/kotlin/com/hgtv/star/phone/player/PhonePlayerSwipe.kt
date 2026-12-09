@@ -9,7 +9,7 @@ internal fun PhonePlayerActivity.pauseCurrentForSwipeImpl() {
     swipeShouldResumeCurrent = exo.playWhenReady || exo.isPlaying
     exo.playWhenReady = false
     runCatching { exo.pause() }
-    PhoneServices.enableAudioFocus(exo, false)
+    PhoneServices.playbackRuntime.enableAudioFocus(exo, false)
     syncPlayGlyph()
 }
 
@@ -20,7 +20,7 @@ internal fun PhonePlayerActivity.resumeCurrentAfterSwipeImpl() {
     swipeShouldResumeCurrent = false
     if (!resume) return
     val exo = player ?: return
-    PhoneServices.enableAudioFocus(exo, true)
+    PhoneServices.playbackRuntime.enableAudioFocus(exo, true)
     exo.playWhenReady = true
     syncPlayGlyph()
     syncKeepScreenOn()

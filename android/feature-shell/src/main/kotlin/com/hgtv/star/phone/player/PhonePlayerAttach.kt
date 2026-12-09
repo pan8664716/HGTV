@@ -17,7 +17,7 @@ internal fun PhonePlayerActivity.attach(
     val session = playbackSessionState.sessionId
     val episodeId = d?.episodes?.getOrNull(index).orEmpty()
     setBufferingLabel("正在准备播放内核…")
-    PhoneServices.playerAsync(this, playbackDecoderMode) { result ->
+    PhoneServices.playbackRuntime.playerAsync(this, playbackDecoderMode) { result ->
         if (isFinishing || isDestroyed) {
             return@playerAsync
         }

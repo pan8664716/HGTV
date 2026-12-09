@@ -70,9 +70,9 @@ internal fun PhonePlayerActivity.play(
         playerListener = null
         // 借下层 Surface 时**不要动推荐页那一块**：它是本页现在的输出端。
         if (!playerFeedUnderlay) {
-            PhoneServices.detach(if (hostPortraitVideoInitialized) hostPortraitVideo else playerPage.playerView)
+            PhoneServices.playbackRuntime.detach(if (hostPortraitVideoInitialized) hostPortraitVideo else playerPage.playerView)
         }
-        PhoneServices.detach(playerLandscapeVideo)
+        PhoneServices.playbackRuntime.detach(playerLandscapeVideo)
         attach(warm, startAt, rebindSurface = rebindSurfaceAfterAttach)
         return
     }

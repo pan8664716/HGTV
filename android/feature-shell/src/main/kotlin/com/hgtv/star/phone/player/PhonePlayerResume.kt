@@ -46,14 +46,14 @@ internal fun PhonePlayerActivity.handlePlayerResume() {
 /**
  * 回到播放页时对齐内核设置。
  *
- * `PhoneServices.invalidateKernel()` 只放掉了进程级实例，Activity 手里的 `player`
+ * `PhoneServices.playbackRuntime.invalidateKernel()` 只放掉了进程级实例，Activity 手里的 `player`
  * 仍然指向旧内核（已释放）。这里按当前设置重建一次，位置由 [play] 续上。
  */
 private fun PhonePlayerActivity.applyPendingKernelChange(): Boolean {
     val exo = player ?: return false
     val current = (exo as? com.hgtv.star.shared.player.session.SessionPlaybackPlayer)
         ?.kernelId ?: return false
-    val wanted = PhoneServices.desiredKernelId(this, playbackDecoderMode)
+    val wanted = PhoneServices.playbackRuntime.desiredKernelId(this, playbackDecoderMode)
     if (current == wanted) return false
     val at = runCatching { exo.currentPosition }.getOrDefault(0L).coerceAtLeast(0L)
     android.util.Log.i(

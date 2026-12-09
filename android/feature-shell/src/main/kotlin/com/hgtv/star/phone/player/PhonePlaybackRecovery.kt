@@ -120,7 +120,7 @@ private fun PhonePlayerActivity.tryFallbackToBuiltInKernel(error: PlaybackExcept
         "HGTV-PHONE",
         "kernel ${session.kernelId} failed (${error.canonicalCode()}); fallback to built-in exo",
     )
-    PhoneServices.forceKernelForSession(com.hgtv.star.core.PlayerKernel.EXO)
+    PhoneServices.playbackRuntime.forceKernelForSession(com.hgtv.star.core.PlayerKernel.EXO)
     play(index, at)
     return true
 }
@@ -507,12 +507,12 @@ internal fun PhonePlayerActivity.rebuildSameQuality(at: Long) {
     // 用户切软解后，目标内核可能不是当前实例；同步版本会释放旧播放器但继续操作旧变量。
     // 这里改为等目标内核就绪后接管真正要用的实例。
     setBufferingLabel("正在恢复播放…")
-    PhoneServices.playerAsync(this, playbackDecoderMode) { result ->
+    PhoneServices.playbackRuntime.playerAsync(this, playbackDecoderMode) { result ->
         if (isFinishing || isDestroyed) {
             return@playerAsync
         }
         val target = result.getOrElse { problem ->
-            if (PhoneServices.peekPlayer() !== exo) {
+            if (PhoneServices.playbackRuntime.peekPlayer() !== exo) {
                 // 旧实例在内核切换时已被释放；避免页面继续引用释放后的播放器。
                 if (hostPortraitVideoInitialized) hostPortraitVideo.player = null
                 if (playerPageInitialized) playerPage.playerView.player = null

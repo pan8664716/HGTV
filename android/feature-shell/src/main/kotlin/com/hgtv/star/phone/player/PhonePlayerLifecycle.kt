@@ -11,9 +11,9 @@ internal fun PhonePlayerActivity.releasePlayerImpl() {
     playerListener?.let { player?.removeListener(it) }
     playerListener = null
     player?.pause()
-    if (hostPortraitVideoInitialized) PhoneServices.detach(hostPortraitVideo)
-    else if (playerPageInitialized) PhoneServices.detach(playerPage.playerView)
-    if (playerLandscapeVideoInitialized) PhoneServices.detach(playerLandscapeVideo)
+    if (hostPortraitVideoInitialized) PhoneServices.playbackRuntime.detach(hostPortraitVideo)
+    else if (playerPageInitialized) PhoneServices.playbackRuntime.detach(playerPage.playerView)
+    if (playerLandscapeVideoInitialized) PhoneServices.playbackRuntime.detach(playerLandscapeVideo)
     player = null
     runCatching { remote?.close() }
     remote = null
@@ -45,9 +45,9 @@ internal fun PhonePlayerActivity.detachForHandoffImpl() {
             exo.pause()
         }
     }
-    if (hostPortraitVideoInitialized) PhoneServices.detach(hostPortraitVideo)
-    else if (playerPageInitialized) PhoneServices.detach(playerPage.playerView)
-    if (playerLandscapeVideoInitialized) PhoneServices.detach(playerLandscapeVideo)
+    if (hostPortraitVideoInitialized) PhoneServices.playbackRuntime.detach(hostPortraitVideo)
+    else if (playerPageInitialized) PhoneServices.playbackRuntime.detach(playerPage.playerView)
+    if (playerLandscapeVideoInitialized) PhoneServices.playbackRuntime.detach(playerLandscapeVideo)
     // player 字段留在 Activity 里没有意义（Activity 要销毁了），但**进程级实例**必须保住：
     // `PhoneServices.player` 是单例，这里只是不再引用它。
     player = null

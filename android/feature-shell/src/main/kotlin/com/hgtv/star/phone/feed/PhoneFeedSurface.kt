@@ -28,7 +28,7 @@ internal fun PhoneFeedView.bindFeedSurfaceForHandoffImpl() {
         val page = feedBoundPage ?: feedPageAt(index) ?: return@bindFeedSurface false
         val series = feedItems.getOrNull(index) ?: return@bindFeedSurface false
         if (PhoneSession.seriesId != series.id) return@bindFeedSurface false
-        val exo = feedPlayer ?: PhoneServices.peekPlayer() ?: return@bindFeedSurface false
+        val exo = feedPlayer ?: PhoneServices.playbackRuntime.peekPlayer() ?: return@bindFeedSurface false
         feedPlayerSlot = exo
         if (force && page.playerView.player === exo) page.playerView.player = null
         if (page.playerView.player !== exo) page.playerView.player = exo

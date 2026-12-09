@@ -305,7 +305,7 @@ class PhoneMainActivity : PhoneActivity() {
             lastBackAt = 0L
             AppExit.exit(this) {
                 (pages.getOrNull(current) as? PhoneRecommendPage)?.onHidden()
-                PhoneServices.releaseForExit()
+                PhoneServices.playbackRuntime.releaseForExit()
                 PhoneSession.reset()
                 PhoneServices.library(this).flush()
                 runCatching { com.hgtv.star.shared.data.SessionBootstrap.shutdown() }
@@ -407,7 +407,7 @@ class PhoneMainActivity : PhoneActivity() {
 
     private fun warmStartupPlayer(lib: com.hgtv.star.shared.data.Library) {
         if(!lib.isLoaded || current!=0) return
-        PhoneServices.warmPlayer(this,lib.decoderMode)
+        PhoneServices.playbackRuntime.warmPlayer(this, lib.decoderMode)
         PlaybackStartupTrace.point("player.prewarm")
     }
 
@@ -773,7 +773,7 @@ class PhoneMainActivity : PhoneActivity() {
         //（例如按了返回又立刻退到后台）。这时把它按停，别在后台继续出声。
         if (PhoneSession.inHandoff() && PhoneSession.owner == PhoneSession.Owner.FEED) {
             PhoneSession.endHandoff()
-            PhoneServices.peekPlayer()?.pause()
+            PhoneServices.playbackRuntime.peekPlayer()?.pause()
         }
     }
 

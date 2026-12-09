@@ -51,7 +51,7 @@ internal fun PhoneFeedView.openSettingsImpl() {
                 val position = feedPlayer?.currentPosition ?: 0L
                 feedSheet.dismiss()
                 releaseAllPooledPlayers(resetSession = false)
-                PhoneServices.invalidateKernel()
+                PhoneServices.playbackRuntime.invalidateKernel()
                 playIndexForSettings(feedPlayingIndex, position)
             },
             onScale = { value -> feedBoundPage?.setVideoScale(value / 100f) },

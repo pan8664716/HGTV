@@ -23,7 +23,7 @@ internal fun PhoneFeedView.adoptPlayingImpl(
     // 但进程里那一台还在放。这时照样能接——这正是「退回来内容不断」要覆盖的场景。
     // 正式页换集会激活相邻集播放器，此时本页字段仍指向进入正式页时的旧实例；
     // 必须先接进程里真正匹配当前剧集的那一台，否则返回后会接错实例并出现双音轨。
-    val processPlayer = PhoneServices.peekPlayer()
+    val processPlayer = PhoneServices.playbackRuntime.peekPlayer()
     val processOwnsSession = PhoneSession.owner == PhoneSession.Owner.PLAYER &&
         processPlayer?.isFeedPlayerAlive() == true
     val exo = processPlayer?.takeIf { belongsToSession(it) || processOwnsSession }
@@ -38,7 +38,7 @@ internal fun PhoneFeedView.adoptPlayingImpl(
             stale.playWhenReady = false
             stale.pause()
         }
-        PhoneServices.enableAudioFocus(stale, false)
+        PhoneServices.playbackRuntime.enableAudioFocus(stale, false)
     }
     if (com.hgtv.star.shared.BuildConfig.DEBUG) {
         // 接手前后的读数：位置有没有被谁清零 / 播放列表有没有被谁改过，

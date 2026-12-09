@@ -22,7 +22,7 @@ internal fun PhoneFeedView.scrollToTopImpl() {
 
 internal fun PhoneFeedView.stopOrphanPlaybackImpl() {
     if (PhoneSession.owner != PhoneSession.Owner.PLAYER) return
-    runCatching { PhoneServices.peekPlayer()?.pause() }
+    runCatching { PhoneServices.playbackRuntime.peekPlayer()?.pause() }
     PhoneSession.takeOver(PhoneSession.Owner.FEED)
     PhoneSession.endHandoff()
 }

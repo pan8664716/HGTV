@@ -39,7 +39,7 @@ internal fun PhoneFeedView.releaseImpl() {
     val playerOwnsCurrent = PhoneSession.owner == PhoneSession.Owner.PLAYER ||
         PhoneSession.inHandoff()
     if (playerOwnsCurrent) {
-        releasePooledPlayersExcept(PhoneServices.peekPlayer() ?: feedPlayer)
+        releasePooledPlayersExcept(PhoneServices.playbackRuntime.peekPlayer() ?: feedPlayer)
     } else {
         val ownsSession = PhoneSession.owner == PhoneSession.Owner.FEED &&
             feedSessionBelongsToThisFeed()

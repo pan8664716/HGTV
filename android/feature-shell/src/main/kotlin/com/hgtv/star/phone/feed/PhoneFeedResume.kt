@@ -50,14 +50,14 @@ internal fun PhoneFeedView.resumeOnShownImpl(): Boolean {
     feedPooledPlayers.entries
         .filter { (_, slot) ->
             !slot.player.isFeedPlayerAlive() ||
-                !PhoneServices.matchesDesiredKernel(context, slot.player, decoder)
+                !PhoneServices.playbackRuntime.matchesDesiredKernel(context, slot.player, decoder)
         }
         .map { it.key }
         .toList()
         .forEach(::releasePooledPlayerSlot)
     feedPlayer?.let { active ->
         if (!active.isFeedPlayerAlive() ||
-            !PhoneServices.matchesDesiredKernel(context, active, decoder)
+            !PhoneServices.playbackRuntime.matchesDesiredKernel(context, active, decoder)
         ) {
             feedPlayerSlot = null
         }

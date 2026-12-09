@@ -83,7 +83,7 @@ internal fun PhoneFeedView.applyPreload(plan: SlideCacheManager.Plan) {
         val series = feedItems.getOrNull(target.index) ?: continue
         // 正在放的那一部不预热。
         if (target.index == anchor) continue
-        val concurrent = PhoneServices.supportsConcurrentPlayers(context)
+        val concurrent = PhoneServices.playbackRuntime.supportsConcurrentPlayers(context)
         val level = when {
             target.level == CacheLevel.NONE -> CacheLevel.NONE
             target.index == mainNeighbor -> if (concurrent) CacheLevel.FULL else CacheLevel.ADDRESS
