@@ -436,10 +436,9 @@ private fun TvMainActivity.finishSeamlessAdvance(
     // 避免下面覆盖 `playbackResources.retiringVideo` 后永久丢失。
     if(playedItemPending) playbackResources.orphanRetiring()
     playbackResources.retire(video, playbackHttp)
-    video=playbackResources.queuedVideo; playbackHttp=playbackResources.queuedHttp
-    playbackResources.queuedVideo=null; playbackResources.queuedHttp=null; playbackResources.queuedEpisodeId=null
-    quality=video?.info?.quality ?: playbackResources.queuedQuality
-    playbackResources.queuedQuality=""; playbackResources.queuedDetail=null; playbackResources.queuedAt=0
+    val queued=playbackResources.takeQueued()
+    video=queued.video; playbackHttp=queued.http
+    quality=video?.info?.quality ?: ""
     episodeIndex=next
     detail=nextData
     sessionSeriesId=nextData.series.id

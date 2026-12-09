@@ -58,6 +58,15 @@ internal class TvPlaybackResourceRegistry {
         return resource
     }
 
+    /** 自动换集路径不依赖 id 校验，由调用方已经完成 mediaId 匹配。 */
+    fun takeQueued(): TvPlaybackResource {
+        val resource = TvPlaybackResource(queuedVideo, queuedHttp)
+        queuedVideo = null
+        queuedHttp = null
+        clearQueuedMetadata()
+        return resource
+    }
+
     fun clearQueuedMetadata() {
         queuedEpisodeId = null
         queuedQuality = ""
