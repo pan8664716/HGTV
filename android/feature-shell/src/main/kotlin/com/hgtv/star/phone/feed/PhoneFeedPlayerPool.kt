@@ -265,6 +265,10 @@ internal fun PhoneFeedView.releaseAllPooledPlayers(resetSession: Boolean = false
             closeRemoteLater(sessionRemote)
         }
     }
+    // 播放会话没有任何存活播放器时才解锁；设置页的内核偏好在下一次会话生效。
+    if (!playerPageOwnsSession && PhoneServices.playbackRuntime.peekPlayer() == null) {
+        PhoneServices.playbackRuntime.invalidateKernel()
+    }
 }
 
 /** PlaybackPlayer 已携带 released 标记，池层统一用它，避免误判线程是否存活。 */

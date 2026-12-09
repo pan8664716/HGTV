@@ -12,4 +12,6 @@ import com.hgtv.star.core.VideoDecoderMode
 data class PlaybackEngineLock(
     val kernelId: String,
     val decoderMode: VideoDecoderMode,
+    /** 用户会话开始时选中的内核；解码重建仍从这里解析，避免中途设置偷偷生效。 */
+    val requestedKernelId: String = kernelId,
 )

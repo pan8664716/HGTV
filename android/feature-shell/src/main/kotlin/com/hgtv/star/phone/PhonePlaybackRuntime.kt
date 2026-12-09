@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import com.hgtv.star.core.RemoteVideo
+import com.hgtv.star.core.PlayerKernel
 import com.hgtv.star.core.VideoDecoderMode
 import com.hgtv.star.player.api.PlaybackPlayer
 import com.hgtv.star.shared.data.Library
@@ -52,6 +53,7 @@ class PhonePlaybackRuntime(
         context: Context,
         decoder: VideoDecoderMode? = null,
         handleAudioFocus: Boolean = true,
+        allowDecoderRebuild: Boolean = false,
         callback: (Result<PlaybackPlayer>) -> Unit,
     ) {
         val selected = desiredKernel(context, decoder, allowDecoderRebuild = false)
@@ -74,7 +76,8 @@ class PhonePlaybackRuntime(
             kernelId = selected.id,
             decoder = decoder,
             handleAudioFocus = handleAudioFocus,
-            allowFallback = selected.id != com.hgtv.star.core.PlayerKernel.SYSTEM_ID,
+            // 引擎锁不允许自动回落；动态内核创建失败必须走显式错误 / 终止会话。
+            allowFallback = false,
         ) { result ->
             result.onSuccess { player ->
                 runCatching { metrics.attach(player) }
@@ -117,7 +120,12 @@ class PhonePlaybackRuntime(
             runCatching { stale.release() }
             synchronized(this) { activePlayer = null; metrics.reset() }
         }
-        newPlayerAsync(context, decoder, handleAudioFocus = true) { result ->
+        newPlayerAsync(
+            context,
+            decoder,
+            handleAudioFocus = true,
+            allowDecoderRebuild = true,
+        ) { result ->
             result.onSuccess { player ->
                 synchronized(this) {
                     if (activePlayer == null || activePlayer === stale) activePlayer = player
@@ -235,9 +243,13 @@ class PhonePlaybackRuntime(
             if (lock.decoderMode == mode || !allowDecoderRebuild) {
                 return com.hgtv.star.core.PlayerKernel(lock.kernelId, lock.kernelId)
             }
-            // 解码方式是唯一允许的受控重建维度；内核 id 仍取用户偏好重新解析。
+            // 解码方式是唯一允许的受控重建维度；内核仍从会话开始时的偏好解析。
         }
-        val requested = runCatching { library(context).playerKernel }.getOrNull()
+        val requested = runCatching {
+            val preference = library(context).playerKernel
+            val requestedId = lock?.requestedKernelId ?: preference.id
+            if (requestedId == preference.id) preference else PlayerKernel(requestedId, requestedId)
+        }.getOrNull()
         return com.hgtv.star.shared.player.session.KernelSelectionPolicy.resolveEngineKernel(
             context = context,
             requested = requested,
@@ -246,7 +258,15 @@ class PhonePlaybackRuntime(
     }
 
     private fun bindEngineLock(player: PlaybackPlayer, decoder: VideoDecoderMode) {
-        kernelIdOf(player)?.let { engineLock = PlaybackEngineLock(it, decoder) }
+        kernelIdOf(player)?.let { actualKernelId ->
+            val old = engineLock
+            val requestedKernelId = when {
+                old == null -> actualKernelId
+                old.decoderMode != decoder -> old.requestedKernelId
+                else -> old.requestedKernelId
+            }
+            engineLock = PlaybackEngineLock(actualKernelId, decoder, requestedKernelId)
+        }
     }
 
     private fun kernelIdOf(player: PlaybackPlayer?): String? =
