@@ -401,6 +401,19 @@ fun TvMainActivity.playEpisode(
     // 它与上面的类预热、下面的取地址三条并行；`work` 里只等它的结果，不重复建。
     val playerBuild=runCatching { buildPlayerAsync() }.getOrNull()
     var failureLayer=RecoveryLayer.ADDRESS
+
+    val sourceRequest=TvEpisodeSourceRequest(
+        data=data,
+        requestedId=requestedId,
+        selectedIndex=selectedIndex,
+        maxQuality=maxQuality,
+        positionMs=position,
+        modelQueue=modelQueue,
+        directRequest=directRequest,
+        recommendEntry=recommendEntry,
+        prefetched=prefetched,
+        keepMedia=keep,
+    )
     work({
         // 这一段在跑 = 正在起播（建播放器 / 取播放地址 / 本地准备）。下一集预热
         //（[maybePrefetch]）看到这个标志就让路：两条取地址请求叠在一起会把这一轮两边都
@@ -433,151 +446,8 @@ fun TvMainActivity.playEpisode(
             stage("register")
             // 播放固定按 4 档请求，不再因空响应动态升档。
             stage("deviceLevel ${com.hgtv.star.shared.session.SessionGateway.deviceLevel()}")
-            // 预热命中这条路不取地址，域名只能从预热结果里读（见 [lastStreamHost]）。
-            if(prefetched!=null) lastStreamHost=prefetched.host
-            // 同档重建命中：下面整段取地址 + 本地准备都跳过。调试包打一行，
-            // 与前面几条 `Stage ...` 一比就能看出这次重建只花了多少。
-            if(keep) stage("keepMedia")
-            // 取地址走仓库自己的 client（内容接口），**读视频走播放专用传输层**：
-            // 后者钉死 HTTP/1.1、进程级共享，切集不再关连接池（见 PlaybackTransport）。
-            val castInfo = if (prefetched == null && !keep && TvCastRuntime.isEnabled(this)) {
-                failureLayer = RecoveryLayer.ADDRESS
-                val started = PlaybackStartupTrace.begin("cast.session", "episode=$requestedId")
-                val playback = detail?.playback ?: com.hgtv.star.core.PlaybackProfile()
-                val info = TvCastRuntime.createStreamInfo(
-                    context = this,
-                    videoId = requestedId,
-                    contentType = playback.contentType,
-                    videoPlatform = playback.videoPlatform,
-                    maxQuality = maxQuality,
-                    startPositionMs = position,
-                    seriesTitle = data.series.title,
-                    episodeNumber = selectedIndex + 1,
-                )
-                PlaybackStartupTrace.done(
-                    "cast.session",
-                    started,
-                    "episode=$requestedId quality=${info?.quality.orEmpty()}",
-                )
-                info
-            } else null
-            if (castInfo != null) {
-                // 手机解密投屏：电视只拿到局域网明文流，不再请求官方 video_model，
-                // 也不接触内容密钥。RemoteVideo 在这里只负责 HTTP Range，key 为空。
-                failureLayer = RecoveryLayer.PREPARE
-                lastStreamHost = ""
-                val prepareStarted = PlaybackStartupTrace.begin(
-                    "prepare",
-                    "episode=$requestedId cast=true",
-                )
-                val remote = try {
-                    StageDeadline("playback.prepare", StartupBudgets.PREPARE_MS).use { deadline ->
-                        deadline.run {
-                            playbackSource.forSeries(detail?.series).prepare(requestedId, castInfo)
-                        }
-                    }
-                } finally {
-                    PlaybackStartupTrace.done("prepare", prepareStarted, "episode=$requestedId cast=true")
-                }
-                stage("cast ${castInfo.quality} ${remote.total / 1024}KB")
-                remote
-            } else prefetched ?: run {
-                val activeSource = playbackSource.forSeries(detail?.series)
-                // 只有 HEVC 一种编码，取流只剩「上限之内取最高」这一条规则。
-                val streamStarted=PlaybackStartupTrace.begin(
-                    "stream",
-                    "episode=$requestedId recommend=$recommendEntry",
-                )
-                var streamInfo=StageDeadline("playback.stream",StartupBudgets.STREAM_MS).use { deadline ->
-                    deadline.run {
-                        activeSource.stream(
-                            requestedId,
-                            maxQuality,
-                            detail?.playback ?: com.hgtv.star.core.PlaybackProfile(),
-                            queue=modelQueue,
-                            direct=directRequest,
-                        )
-                    }
-                }
-                if(hostSwitchPending) {
-                    streamInfo=playbackSource.switchHost(streamInfo)
-                    hostSwitchPending=false
-                }
-                PlaybackStartupTrace.done(
-                    "stream",
-                    streamStarted,
-                    "episode=$requestedId quality=${streamInfo.quality}",
-                )
-                // 记下这一集的视频域名：`prepare()` 里建连失败时 [video] 还是上一集的，
-                // 自愈清 DNS 只能按这一条来（见 [TvMainActivity.lastStreamHost]）。
-                lastStreamHost=playbackSource.host(streamInfo)
-                stage("stream ${streamInfo.quality}")
-                // CDN 缺档：实际选中的档位与请求上限不一致时提示一次。
-                // 去重键带集与档位：连播一百集时同一部剧的同一个缺档只弹一次，
-                // 换一集真的降到别的档位才会再弹（见 [com.hgtv.star.core.ToastDeduper]）。
-                if(streamInfo.actualQuality>0 && streamInfo.actualQuality!=maxQuality) {
-                    val toastKey="$requestedId:select:${streamInfo.actualQuality}"
-                    val text=if(streamInfo.actualQuality<maxQuality)
-                        "CDN 没有 ${maxQuality}P，已用 ${streamInfo.actualQuality}P"
-                    else "CDN 没有 ≤${maxQuality}P 的片源，已用 ${streamInfo.actualQuality}P 兼容资源"
-                    main.post {
-                        if(isDestroyed || screen!="player") return@post
-                        if(playbackToasts.shown(toastKey)) runCatching { tvTools.toast(text) }
-                    }
-                }
-                // 索引缓存键：**只跟「哪一集 + 实际档位」有关**，与播放地址无关。
-                // 地址不按时间主动失效；索引只要文件没换就一直有效（见 [PlaybackCache]）。
-                //
-                // 用**实际档位**而不是请求上限：CDN 在「只有兼容 1080」与「有 720」之间变动时，
-                // 请求上限没变、文件却换了。按上限做键的话，旧索引会撞上新文件，
-                // 只能靠 `VideoChangedException` 兜一次（白等一轮）才自愈。
-                // 「取地址」与「本地准备」分开包：前者失败是没有资源 / 没有可用清晰度，
-                // 后者是容器不认、索引不在文件头、加密索引读不出来——后者与设备无关，
-                // 但界面上同样说「解码失败」。换成 [PlaybackPrepareException]，上报里就能分开。
-                failureLayer=RecoveryLayer.PREPARE
-                val prepareStarted=PlaybackStartupTrace.begin(
-                    "prepare",
-                    "episode=$requestedId recommend=$recommendEntry",
-                )
-                val remote=try {
-                    StageDeadline("playback.prepare",StartupBudgets.PREPARE_MS).use { deadline ->
-                        deadline.run {
-                            activeSource.prepare(requestedId,streamInfo) {
-                                // 调试包的故障注入：本地准备阶段直接失败（见 [DebugFaults]）。
-                                if(BuildConfig.DEBUG && DebugFaults.mode(this@playEpisode)==DebugFaults.Mode.PREPARE_FAIL) {
-                                    throw PlaybackPrepareException("调试注入：视频索引不可用")
-                                }
-                            }
-                        }
-                    }
-                } catch(e: PlaybackPrepareException) {
-                    throw e
-                } catch(e: StreamExpiredException) {
-                    // 服务端明确拒绝这条地址：原样抛出去，让外面换成新地址重来一次
-                    // （见 [playerFailure] 里的 `streamExpiredOf`）。
-                    throw e
-                } catch(e: VideoChangedException) {
-                    // 这一集的文件换过了（旧索引 / 旧首块对不上新文件）：同样要原样抛出去，
-                    // 由 [playerFailure] 丢掉索引重来一次——包进 [PlaybackPrepareException] 之后
-                    // 只会在界面上变成一句「本地准备失败」，救不回来。
-                    throw e
-                } catch(e: java.io.IOException) {
-                    // 网络层没通（DNS 解析不出来 / 连接超时 / 连不上）：这不是「本地准备失败」，
-                    // 包成 [PlaybackPrepareException] 会把上报阶段记成 `playback_prepare`，
-                    // 下一步的排查方向就全错了（现场那次真因是视频 CDN 域名解析不出来）。
-                    // 原样抛出，让它落到 `playback_io`，并由 [playerFailure] 换一条地址重来。
-                    if(networkFailureOf(e)!=null) throw e
-                    throw PlaybackPrepareException(e.message ?: "播放准备失败",e)
-                } finally {
-                    PlaybackStartupTrace.done(
-                        "prepare",
-                        prepareStarted,
-                        "episode=$requestedId",
-                    )
-                }
-                stage("prepare ${remote.total/1024}KB")
-                remote
-            }
+            val remote=loadEpisodeSource(sourceRequest, stage = { stage(it) }) { failureLayer = it }
+            remote
         } finally {
             // 只由**这一次**起播来放下这个标志。
             //
