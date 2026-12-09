@@ -250,32 +250,15 @@ internal fun TvMainActivity.buildPlayer(
     handleAudioFocus: Boolean = true,
     forceExo: Boolean = false,
 ): BuiltPlayer {
-    val selected = effectiveEngineKernel(mode, needsExo = forceExo)
-    val target = if (selected.id == PlayerKernel.EXO_ID && !uiKernel.isInstalled(this, PlayerKernel.EXO_ID)) {
-        PlayerKernel.SYSTEM
-    } else {
-        selected
-    }
-    val player = runCatching {
-        PlaybackEngine.create(
-            this,
-            target.id,
-            mode,
-            uiKernel.bufferProfile(profile.name),
-            audioFocus = handleAudioFocus,
-            wakeLock = true,
-        )
-    }.getOrElse { problem ->
-        KernelLog.error("Kernel ${target.id} failed to load, fallback to system", problem)
-        PlaybackEngine.create(
-            this,
-            PlayerKernel.SYSTEM_ID,
-            mode,
-            uiKernel.bufferProfile(profile.name),
-            audioFocus = handleAudioFocus,
-            wakeLock = true,
-        )
-    }
+    val target = effectiveEngineKernel(mode, needsExo = forceExo)
+    val player = PlaybackEngine.create(
+        this,
+        target.id,
+        mode,
+        uiKernel.bufferProfile(profile.name),
+        audioFocus = handleAudioFocus,
+        wakeLock = true,
+    )
     PlaybackStartupTrace.point("player.built", "tv-${target.id}")
     return BuiltPlayer(player, target)
 }
@@ -293,12 +276,7 @@ internal fun TvMainActivity.createPlayerAsync(
     forceExo: Boolean = false,
     callback: (Result<BuiltPlayer>) -> Unit,
 ) {
-    val selected = effectiveEngineKernel(mode, needsExo = forceExo)
-    val target = if (selected.id == PlayerKernel.EXO_ID && !uiKernel.isInstalled(this, PlayerKernel.EXO_ID)) {
-        PlayerKernel.SYSTEM
-    } else {
-        selected
-    }
+    val target = effectiveEngineKernel(mode, needsExo = forceExo)
     val bufferProfile = uiKernel.bufferProfile(profile.name)
     PlaybackEngine.createAsync(
         this,
@@ -314,23 +292,8 @@ internal fun TvMainActivity.createPlayerAsync(
                 callback(Result.success(BuiltPlayer(player, target)))
             },
             onFailure = { problem ->
-                KernelLog.error("Kernel ${target.id} failed to load, async fallback to system", problem)
-                PlaybackEngine.createAsync(
-                    this,
-                    PlayerKernel.SYSTEM_ID,
-                    mode,
-                    bufferProfile,
-                    audioFocus = handleAudioFocus,
-                    wakeLock = true,
-                ) { fallbackResult ->
-                    fallbackResult.fold(
-                        onSuccess = { player ->
-                            PlaybackStartupTrace.point("player.built", "tv-system")
-                            callback(Result.success(BuiltPlayer(player, PlayerKernel.SYSTEM)))
-                        },
-                        onFailure = { callback(Result.failure(it)) },
-                    )
-                }
+                KernelLog.error("Kernel ${target.id} failed to load", problem)
+                callback(Result.failure(problem))
             },
         )
     }
