@@ -17,6 +17,14 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: android-actions/setup-android@v3
+      - name: Add Android build-tools to PATH
+        run: |
+          d8_path="$(find "$ANDROID_HOME/build-tools" -type f -name d8 | sort | tail -1)"
+          if [[ -z "$d8_path" ]]; then
+            echo "d8 not found under ANDROID_HOME/build-tools" >&2
+            exit 1
+          fi
+          echo "$(dirname "$d8_path")" >> "$GITHUB_PATH"
       - name: Gradle verification
         run: |
           ./android/gradlew -p android \
@@ -28,3 +36,5 @@ jobs:
             :app:assembleDebug \
             --stacktrace \
             --console=plain
+      - name: Build and verify player kernels
+        run: tools/player-kernels/build.sh
