@@ -5,8 +5,21 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.hgtv.star.core.RemoteVideo
+import com.hgtv.star.core.StreamInfo
 
 class TvPlaybackResourceRegistryTest {
+    private fun video(): RemoteVideo =
+        RemoteVideo(
+            http = okhttp3.OkHttpClient(),
+            info = StreamInfo(
+                url = "https://example.com/video.mp4",
+                key = null,
+                quality = "720P",
+                contentLength = 1024L,
+            ),
+        )
+
     @Test
     fun `takeDeferredRelease clears owned state and returns resources`() {
         val registry = TvPlaybackResourceRegistry()
@@ -46,5 +59,21 @@ class TvPlaybackResourceRegistryTest {
 
         assertTrue(registry.orphanResources.isEmpty())
         assertEquals(listOf<okhttp3.OkHttpClient?>(orphanHttp), closed)
+    }
+
+    @Test
+    fun `takeQueuedIf transfers queued ownership and clears metadata`() {
+        val registry = TvPlaybackResourceRegistry()
+        val queuedHttp = okhttp3.OkHttpClient()
+        registry.queue("ep-2", video(), queuedHttp, "720P", null, 456L)
+
+        val queued = registry.takeQueuedIf("ep-2")
+
+        assertNull(registry.queuedEpisodeId)
+        assertNull(registry.queuedHttp)
+        assertEquals("", registry.queuedQuality)
+        assertEquals(0L, registry.queuedAt)
+        assertEquals(queuedHttp, queued?.http)
+        assertNull(registry.takeQueuedIf("ep-2"))
     }
 }

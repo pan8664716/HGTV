@@ -272,9 +272,14 @@ fun TvMainActivity.enqueuePreparedNext() {
         TvCastRuntime.cancelNext()
         return
     }
-    playbackResources.queuedEpisodeId=id; playbackResources.queuedVideo=remote; playbackResources.queuedHttp=http; playbackResources.queuedQuality="${quality}P"
-    playbackResources.queuedDetail=if(seasonBoundary) targetDetail else null
-    playbackResources.queuedAt=if(fetchedAt>0L) fetchedAt else android.os.SystemClock.elapsedRealtime()
+    playbackResources.queue(
+        episodeId=id,
+        video=remote,
+        http=http,
+        quality="${quality}P",
+        detail=if(seasonBoundary) targetDetail else null,
+        queuedAt=if(fetchedAt>0L) fetchedAt else android.os.SystemClock.elapsedRealtime(),
+    )
     val source=castMediaItem(remote,id)
     if(runCatching { p.addMediaItem(source) }.isFailure) {
         playbackResources.releaseQueued { closeTransport(it) }

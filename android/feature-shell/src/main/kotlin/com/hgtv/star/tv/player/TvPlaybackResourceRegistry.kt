@@ -29,6 +29,35 @@ internal class TvPlaybackResourceRegistry {
 
     fun hasQueuedEpisode(id: String?): Boolean = queuedEpisodeId != null && queuedEpisodeId == id
 
+    fun queue(
+        episodeId: String,
+        video: RemoteVideo,
+        http: okhttp3.OkHttpClient?,
+        quality: String,
+        detail: Detail?,
+        queuedAt: Long,
+    ) {
+        queuedEpisodeId = episodeId
+        queuedVideo = video
+        queuedHttp = http
+        queuedQuality = quality
+        queuedDetail = detail
+        this.queuedAt = queuedAt
+    }
+
+    /**
+     * 起播路径从队列接管预热资源。
+     * 返回后 registry 立即清空所有权，调用方必须把 video / http 转交给当前播放状态。
+     */
+    fun takeQueuedIf(episodeId: String?): TvPlaybackResource? {
+        if (episodeId == null || queuedEpisodeId != episodeId) return null
+        val resource = TvPlaybackResource(queuedVideo, queuedHttp)
+        queuedVideo = null
+        queuedHttp = null
+        clearQueuedMetadata()
+        return resource
+    }
+
     fun clearQueuedMetadata() {
         queuedEpisodeId = null
         queuedQuality = ""

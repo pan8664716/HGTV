@@ -209,6 +209,7 @@ fun TvMainActivity.playEpisode(
     //
     val fromQueue=playbackResources.queuedEpisodeId==targetId && position==0L && !recovering
     if(fromQueue) TvCastRuntime.promoteNext()
+    val queuedResource=if(fromQueue) playbackResources.takeQueuedIf(targetId) else null
     // [prepared] 是调用方**已经预热好**的一份（推荐页上下切换：详情与首集数据都在本地），
     // 所有权当场转移过来，走的是与「预取下一集」同一条无感切集路径。
     val prefetched=when {
@@ -216,7 +217,7 @@ fun TvMainActivity.playEpisode(
         // 原地接着用。`playbackSource.stream()` 与 `remote.prepare()` 两步因此全部省掉。
         keep -> video
         position!=0L || recovering -> null
-        fromQueue -> playbackResources.queuedVideo
+        fromQueue -> queuedResource?.video
         else -> prepared ?: preparedNext.take(preparedKeyFor(targetId))
     }
     // 投屏的下一集也可能从推荐页预热槽直接接管，不一定经过 PlaybackPlayer 的自动 transition。
@@ -226,14 +227,13 @@ fun TvMainActivity.playEpisode(
         // 数据没换，传输也不用换：这条 client 还是这一集的分片读用着的。
         keep -> playbackHttp
         prefetched==null -> null
-        fromQueue -> playbackResources.queuedHttp.also { playbackResources.queuedHttp=null }
+        fromQueue -> queuedResource?.http
         prepared!=null -> null
         else -> prefetchHttp.also { prefetchHttp=null }
     }
     // 传进来的预热结果这一下没用上（例如从后台回来按原位置续播）：当场收掉，
     // 否则那 1MB 与它的连接会一直挂着，没人再来取。
     if(prepared!=null && prefetched!==prepared) runCatching { prepared.close() }
-    if(fromQueue) { playbackResources.queuedVideo=null; playbackResources.queuedEpisodeId=null; playbackResources.queuedQuality=""; playbackResources.queuedDetail=null; playbackResources.queuedAt=0 }
     // 正式播放的同一部剧分集切换不释放解码器：片源格式一致，直接替换 MediaSource，
     // 让 MediaCodecRenderer 复用现有解码器。目标已经预热时旧一集继续播到新源挂上；
     // 目标未预热时先暂停旧画面并盖过渡层，等取源完成后同样不清播放器。
