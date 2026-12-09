@@ -267,10 +267,8 @@ internal fun PhoneFeedView.releaseAllPooledPlayers(resetSession: Boolean = false
     }
 }
 
-/** 以底层 SessionPlaybackPlayer 的 released 标记为准（避免 main looper 恒为 alive 误判）。 */
-internal fun PlaybackPlayer.isFeedPlayerAlive(): Boolean =
-    if (this is com.hgtv.star.shared.player.session.SessionPlaybackPlayer) !isReleased
-    else runCatching { playbackLooper.thread.isAlive }.getOrDefault(false)
+/** PlaybackPlayer 已携带 released 标记，池层统一用它，避免误判线程是否存活。 */
+internal fun PlaybackPlayer.isFeedPlayerAlive(): Boolean = !isReleased
 
 /**
  * 丢弃已经 release 的实例，不再次调用 pause / release。

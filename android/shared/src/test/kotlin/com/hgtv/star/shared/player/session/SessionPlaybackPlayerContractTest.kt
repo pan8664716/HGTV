@@ -165,6 +165,23 @@ class SessionPlaybackPlayerContractTest {
     }
 
     @Test
+    fun release_marksReleasedAndClearsRuntime() {
+        fake.emitReady()
+        fake.emitFirstFrame()
+        idle()
+        assertTrue(session.hasRenderedFirstFrame)
+
+        session.release()
+        idle()
+
+        assertTrue(session.isReleased())
+        assertTrue(fake.releaseCalled)
+        assertFalse(session.hasRenderedFirstFrame)
+        assertEquals(0, session.videoSize.width)
+        assertEquals(0, session.videoSize.height)
+    }
+
+    @Test
     fun prepare_beforeItem_noCrash() {
         // 空 mediaItems 时 prepare() 是 no-op（contract：不崩溃、不置 READY）。
         val freshFake = FakeKernel()

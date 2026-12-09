@@ -91,7 +91,7 @@ object PhoneServices {
             synchronized(this) {
                 val idleWarm = exo
                 if (idleWarm != null &&
-                    (idleWarm as? SessionPlaybackPlayer)?.isReleased != true &&
+                    !idleWarm.isReleased() &&
                     idleWarm.mediaItemCount == 0 &&
                     idleWarm.playbackState == com.hgtv.star.player.api.Player.STATE_IDLE
                 ) {
@@ -130,7 +130,9 @@ object PhoneServices {
             mainHandler.post { callback(result) }
         }
         val desired = desiredKernel(context, decoder)
-        val reusable = synchronized(this) { exo?.takeIf { kernelIdOf(it) == desired.id } }
+        val reusable = synchronized(this) {
+            exo?.takeIf { kernelIdOf(it) == desired.id && !it.isReleased() }
+        }
         if (reusable != null) {
             deliver(Result.success(reusable))
             return

@@ -78,7 +78,7 @@ class SessionPlaybackPlayer(
     internal var firstFrameSeen = false
     internal var prepared = false
     internal var released = false
-    val isReleased: Boolean get() = released
+    override fun isReleased(): Boolean = released
     private var frameListener: VideoFrameMetadataListener? = null
     private var frameHeartbeat: Runnable? = null
     @Volatile
