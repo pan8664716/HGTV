@@ -126,9 +126,7 @@ fun TvMainActivity.retirePreviousEpisode() {
     // 播完的那一项还挂在播放列表里时不能关：播放线程可能仍在释放旧 period。
     // 必须等新集 READY + 首帧、旧项确实从列表移除后再关。
     if(playedItemPending) return
-    retiringVideo?.let { runCatching { it.close() } }
-    retiringVideo=null
-    closeTransport(retiringHttp); retiringHttp=null
+    playbackResources.releaseRetiring { closeTransport(it) }
 }
 /** 作废当前自动切集的清理任务；下一次自动切集会生成新令牌。 */
 fun TvMainActivity.cancelAutoTransitionCleanup() {
@@ -279,8 +277,8 @@ fun TvMainActivity.enqueuePreparedNext() {
     queuedAt=if(fetchedAt>0L) fetchedAt else android.os.SystemClock.elapsedRealtime()
     val source=castMediaItem(remote,id)
     if(runCatching { p.addMediaItem(source) }.isFailure) {
-        queuedEpisodeId=null; queuedVideo=null; queuedHttp=null; queuedQuality=""; queuedDetail=null; queuedAt=0
-        runCatching { remote.close() }; closeTransport(http); TvCastRuntime.cancelNext()
+        playbackResources.releaseQueued { closeTransport(it) }
+        TvCastRuntime.cancelNext()
         return
     }
     android.util.Log.i(
@@ -321,17 +319,16 @@ fun TvMainActivity.dropQueuedEpisode() {
         val index=p.currentMediaItemIndex
         removed=runCatching { p.removeMediaItems(minOf(index+1,p.mediaItemCount),p.mediaItemCount) }.isSuccess
     }
-    queuedEpisodeId=null; queuedQuality=""; queuedDetail=null; queuedAt=0
+    playbackResources.clearQueuedMetadata()
     // 没摘掉就别关：那一项还在播放列表里，PlaybackPlayer 随时可能去读它的数据源。
     // 这种情况只会出现在播放器正在重建的瞬间，退出播放器时整条列表一起释放。
     if(removed) {
-        queuedVideo?.let { runCatching { it.close() } }
-        closeTransport(queuedHttp)
+        playbackResources.releaseQueued { closeTransport(it) }
     } else {
         // 摘不掉：所有权移交给 [releasePlayer] 统一释放，避免泄漏或过早关闭。
-        orphanResources+=queuedVideo to queuedHttp
+        // 摘不掉：所有权移交给 [releasePlayer] 统一释放，避免泄漏或过早关闭。
+        playbackResources.orphanQueued()
     }
-    queuedVideo=null; queuedHttp=null
     if(removed) TvCastRuntime.cancelNext()
 }
 /**
@@ -433,11 +430,8 @@ private fun TvMainActivity.finishSeamlessAdvance(
     retirePreviousEpisode()
     // 极端情况下上一次切集的旧项还没确认移除：先把它的资源托管到播放器释放时，
     // 避免下面覆盖 `retiringVideo` 后永久丢失。
-    if(playedItemPending) {
-        orphanResources+=retiringVideo to retiringHttp
-        retiringVideo=null; retiringHttp=null
-    }
-    retiringVideo=video; retiringHttp=playbackHttp
+    if(playedItemPending) playbackResources.orphanRetiring()
+    playbackResources.retire(video, playbackHttp)
     video=queuedVideo; playbackHttp=queuedHttp
     queuedVideo=null; queuedHttp=null; queuedEpisodeId=null
     quality=video?.info?.quality ?: queuedQuality
