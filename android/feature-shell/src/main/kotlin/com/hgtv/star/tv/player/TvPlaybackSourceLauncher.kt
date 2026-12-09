@@ -147,15 +147,19 @@ internal fun TvMainActivity.launchPlaybackSource(
         // 只有没声明 HLS 的内核（例如系统 MediaPlayer）才在这一次起播回落。
         // 预热线程可能已经按设置建好了别的实例，下面先放掉再补建。
         val selectedKernel = effectivePlayerKernel()
-        // 记下这一次起播按用户设置选的内核；tick 用它发现设置页换了内核却没重建。
-        appliedUserKernelId = selectedKernel.id
+        // 判定能力时必须看“实际锁定的引擎”。系统 + 软解的受控重建实际是 Exo，
+        // 不能因为用户偏好还是系统就误报片源不兼容。
+        val actualKernel = builtPlayerKernel
+            ?: effectiveEngineKernel()
         val needsExo = remote.info.raw ||
             (remote.info.hls && !uiKernel.supports(
                 this,
-                selectedKernel,
+                actualKernel,
                 PlayerKernelCapabilities.HLS,
             ))
-        if (needsExo && selectedKernel.id != PlayerKernel.EXO_ID) {
+        // 记下这一次起播按用户设置选的内核；tick 不再用它实时重建。
+        appliedUserKernelId = selectedKernel.id
+        if (needsExo && actualKernel.id != PlayerKernel.EXO_ID) {
             runCatching { remote.close() }
             if (video === remote) {
                 video = null
