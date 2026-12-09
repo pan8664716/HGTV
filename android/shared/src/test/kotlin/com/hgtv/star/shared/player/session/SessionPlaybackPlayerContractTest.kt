@@ -7,6 +7,9 @@ import com.hgtv.star.player.api.KernelError
 import com.hgtv.star.player.host.KernelHandle
 import com.hgtv.star.player.api.MediaItem
 import com.hgtv.star.player.api.Player
+import com.hgtv.star.core.RemoteVideo
+import com.hgtv.star.core.StreamInfo
+import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -144,6 +147,39 @@ class SessionPlaybackPlayerContractTest {
         assertEquals(0, session.videoSize.height)
         assertEquals(0L, session.getBufferedPosition())
         assertNull(session.playerError)
+    }
+
+    @Test
+    fun stop_keepsDirectProviderForReuse() {
+        val remote = RemoteVideo(
+            OkHttpClient(),
+            StreamInfo(
+                url = "https://cdn.invalid/ep-1.mp4",
+                key = null,
+                quality = "1080P",
+                requestedQuality = 1080,
+                actualQuality = 1080,
+            ),
+        )
+        session.setMediaItem(
+            MediaItem.builder()
+                .setMediaId("ep-1")
+                .setTag(remote)
+                .build(),
+        )
+        assertTrue(session.proxyLifecycle.hasProxy("ep-1"))
+
+        session.stop()
+        idle()
+        assertTrue(session.proxyLifecycle.hasProxy("ep-1"))
+
+        session.prepare()
+        idle()
+        assertTrue(fake.prepareCalled)
+
+        session.release()
+        idle()
+        assertFalse(session.proxyLifecycle.hasProxy("ep-1"))
     }
 
     @Test

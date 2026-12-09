@@ -25,6 +25,9 @@ internal class ProxyLifecycle {
     /** 摘掉并返回指定集的代理（不移交给 standby / retiring 时调用方自行关闭）。 */
     fun take(mediaId: String): AutoCloseable? = proxies.remove(mediaId)
 
+    /** 只读检查；测试与 prepare 前的失效判断需要知道当前源代理是否还在。 */
+    fun hasProxy(mediaId: String): Boolean = proxies.containsKey(mediaId)
+
     /** 只关不摘：通常用于手动移除列表项后立刻释放传输。 */
     fun close(mediaId: String) {
         proxies.remove(mediaId)?.let { runCatching { it.close() } }

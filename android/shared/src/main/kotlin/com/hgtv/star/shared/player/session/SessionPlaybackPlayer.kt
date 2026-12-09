@@ -326,7 +326,6 @@ class SessionPlaybackPlayer(
         releaseLoudnessEnhancer()
         resetCurrentSourceState()
         setState(Player.STATE_IDLE)
-        closeProxies()
     }
 
     override fun release() {
