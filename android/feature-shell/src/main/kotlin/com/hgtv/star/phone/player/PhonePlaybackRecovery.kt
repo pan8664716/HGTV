@@ -118,10 +118,16 @@ private fun PhonePlayerActivity.tryFallbackToBuiltInKernel(error: PlaybackExcept
     val at = runCatching { session.currentPosition }.getOrDefault(0L).coerceAtLeast(0L)
     android.util.Log.i(
         "HGTV-PHONE",
-        "kernel ${session.kernelId} failed (${error.canonicalCode()}); fallback to built-in exo",
+        "kernel ${session.kernelId} failed (${error.canonicalCode()}); staying locked",
     )
-    PhoneServices.playbackRuntime.forceKernelForSession(com.hgtv.star.core.PlayerKernel.EXO)
-    play(index, at)
+    val attr = com.hgtv.star.shared.media.PlaybackFailures.attribution(
+        problem = error,
+        code = error.errorCode,
+        info = remote?.info,
+        fallbackQuality = playbackMaxQuality,
+        mode = playbackDecoderMode,
+    )
+    showPlaybackError(attr, reason = null, autoRetryDelayMs = null)
     return true
 }
 

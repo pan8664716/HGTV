@@ -10,6 +10,7 @@ import com.hgtv.star.player.api.PlaybackPlayer
 import com.hgtv.star.shared.data.Library
 import com.hgtv.star.shared.debug.PlaybackStartupTrace
 import com.hgtv.star.shared.player.session.PlaybackEngine
+import com.hgtv.star.shared.player.session.PlaybackEngineLock
 import com.hgtv.star.shared.player.session.SessionPlaybackPlayer
 import com.hgtv.star.shared.player.uiKernel
 
@@ -34,13 +35,8 @@ class PhonePlaybackRuntime(
      */
     @Volatile private var activePlayer: PlaybackPlayer? = null
 
-    /**
-     * 播放期回退用的临时内核。
-     *
-     * 只在当前播放会话里生效：插件内核播放中报错后，下一次重建强制走内置 Exo；
-     * 用户重新选内核时清掉，设置本身不被改写。
-     */
-    @Volatile private var forcedKernel: com.hgtv.star.core.PlayerKernel? = null
+    /** 当前播放会话锁定的引擎；null = 还没有进入任何播放会话。 */
+    @Volatile private var engineLock: PlaybackEngineLock? = null
     private var warmPlayerScheduled = false
 
     /** 解码现场：解码器名、初始化耗时、编码格式、丢帧、欠载。 */
@@ -58,7 +54,7 @@ class PhonePlaybackRuntime(
         handleAudioFocus: Boolean = true,
         callback: (Result<PlaybackPlayer>) -> Unit,
     ) {
-        val selected = desiredKernel(context, decoder)
+        val selected = desiredKernel(context, decoder, allowDecoderRebuild = false)
         if (!uiKernel.supportsConcurrentInstances(context, selected)) {
             synchronized(this) {
                 val idleWarm = activePlayer
@@ -83,6 +79,7 @@ class PhonePlaybackRuntime(
             result.onSuccess { player ->
                 runCatching { metrics.attach(player) }
                 PlaybackStartupTrace.point("player.built", "phone-${selected.id}")
+                bindEngineLock(player, decoder ?: PhoneDecoder.mode)
             }
             callback(result)
         }
@@ -101,7 +98,7 @@ class PhonePlaybackRuntime(
         val deliver: (Result<PlaybackPlayer>) -> Unit = { result ->
             mainHandler.post { callback(result) }
         }
-        val desired = desiredKernel(context, decoder)
+        val desired = desiredKernel(context, decoder, allowDecoderRebuild = true)
         val reusable = synchronized(this) {
             activePlayer?.takeIf { kernelIdOf(it) == desired.id && !it.isReleased() }
         }
@@ -125,6 +122,7 @@ class PhonePlaybackRuntime(
                 synchronized(this) {
                     if (activePlayer == null || activePlayer === stale) activePlayer = player
                 }
+                bindEngineLock(player, decoder ?: PhoneDecoder.mode)
                 if (stale != null && !needsSequential) {
                     // 支持并发的目标内核已经 READY 才释放旧实例；候选失败时旧实例还能继续播。
                     // deliver 先把候选交给页面 attach，随后再回收旧输出面。
@@ -137,6 +135,7 @@ class PhonePlaybackRuntime(
                 synchronized(this) {
                     if (activePlayer == null) activePlayer = player
                 }
+                bindEngineLock(player, decoder ?: PhoneDecoder.mode)
             }
             deliver(result)
         }
@@ -194,10 +193,13 @@ class PhonePlaybackRuntime(
         }
     }
 
-    /** 设置页换了内核后调用：丢掉进程级实例，下一次起播按新设置重建。 */
+    /**
+     * 显式终止播放会话时调用。设置页不再调用它：改内核只保存偏好，
+     * 当前会话仍按 [PlaybackEngineLock] 继续播放和预热。
+     */
     fun invalidateKernel() {
         synchronized(this) {
-            forcedKernel = null
+            engineLock = null
             val current = activePlayer
             activePlayer = null
             if (current != null) {
@@ -207,38 +209,44 @@ class PhonePlaybackRuntime(
         }
     }
 
-    /** 播放期回退：只影响本会话后续重建，不写用户设置。 */
-    fun forceKernelForSession(kernel: com.hgtv.star.core.PlayerKernel?) {
-        synchronized(this) { forcedKernel = kernel }
-    }
-
     fun desiredKernelId(
         context: Context,
         decoder: VideoDecoderMode? = null,
-    ): String = desiredKernel(context, decoder).id
+    ): String = desiredKernel(context, decoder, allowDecoderRebuild = true).id
 
     fun matchesDesiredKernel(
         context: Context,
         player: PlaybackPlayer?,
         decoder: VideoDecoderMode? = null,
-    ): Boolean = kernelIdOf(player) == desiredKernel(context, decoder).id
+    ): Boolean = kernelIdOf(player) == desiredKernel(context, decoder, allowDecoderRebuild = false).id
 
     /** 当前设置的内核是否允许相邻集预热 / 多实例并存。 */
     fun supportsConcurrentPlayers(context: Context): Boolean =
-        uiKernel.supportsConcurrentInstances(context, desiredKernel(context, null))
+        uiKernel.supportsConcurrentInstances(context, desiredKernel(context, null, allowDecoderRebuild = false))
 
     private fun desiredKernel(
         context: Context,
         decoder: VideoDecoderMode?,
+        allowDecoderRebuild: Boolean,
     ): com.hgtv.star.core.PlayerKernel {
-        val requested = runCatching { library(context).playerKernel }.getOrNull()
         val mode = decoder ?: PhoneDecoder.mode
+        val lock = engineLock
+        if (lock != null) {
+            if (lock.decoderMode == mode || !allowDecoderRebuild) {
+                return com.hgtv.star.core.PlayerKernel(lock.kernelId, lock.kernelId)
+            }
+            // 解码方式是唯一允许的受控重建维度；内核 id 仍取用户偏好重新解析。
+        }
+        val requested = runCatching { library(context).playerKernel }.getOrNull()
         return com.hgtv.star.shared.player.session.KernelSelectionPolicy.resolveEngineKernel(
             context = context,
             requested = requested,
             decoderMode = mode,
-            forcedKernel = forcedKernel,
         )
+    }
+
+    private fun bindEngineLock(player: PlaybackPlayer, decoder: VideoDecoderMode) {
+        kernelIdOf(player)?.let { engineLock = PlaybackEngineLock(it, decoder) }
     }
 
     private fun kernelIdOf(player: PlaybackPlayer?): String? =
@@ -265,6 +273,11 @@ class PhonePlaybackRuntime(
      */
     fun activate(player: PlaybackPlayer) {
         synchronized(this) { activePlayer = player }
+        if (engineLock == null) {
+            kernelIdOf(player)?.let {
+                engineLock = PlaybackEngineLock(it, PhoneDecoder.mode)
+            }
+        }
         runCatching { metrics.attach(player) }
     }
 
@@ -329,6 +342,7 @@ class PhonePlaybackRuntime(
         synchronized(this) {
             runCatching { activePlayer?.release() }
             activePlayer = null
+            engineLock = null
             metrics.reset()
         }
     }
