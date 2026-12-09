@@ -46,17 +46,6 @@ internal fun PhonePlayerActivity.buildSettingsRowsImpl(
             playbackSessionState.onManualDecoderChange()
             syncChips()
         },
-        onKernel = {
-            // 立即按新内核重建当前这一集：invalidateKernel 放掉进程单例，
-            // play() 会按新设置重新建播放器并把位置续上。
-            val at = runCatching { player?.currentPosition ?: 0L }
-                .getOrDefault(0L).coerceAtLeast(0L)
-            playerSheet.dismiss()
-            dismissLandscapeSettings()
-            kernelFallbackUsed = false
-            PhoneServices.playbackRuntime.invalidateKernel()
-            play(index, at)
-        },
         sleepChoice = if (nextSeasonSleepTimer.active) playerSleepChoice else 0,
         onSleep = { choice -> applySleepChoiceForSettings(choice) },
         onRelated = {

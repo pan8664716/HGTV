@@ -49,10 +49,7 @@ private fun PhoneSettingsActivity.handleKernelChoice(option: KernelOption) {
 
 private fun PhoneSettingsActivity.selectKernel(option: KernelOption) {
     settingsLibrary.playerKernel = PlayerKernel(option.id, option.label)
-    // 进程级播放器可能已经用旧内核建好了；不主动丢掉的话，下次起播仍会复用它，
-    // 设置页看起来“切了”，播放页却还是旧内核。
-    PhoneServices.playbackRuntime.invalidateKernel()
-    toastImpl("播放内核：${option.label}")
+    toastImpl("播放内核已保存，退出播放后生效")
     renderSettings()
 }
 
@@ -149,8 +146,6 @@ private fun PhoneSettingsActivity.installPhoneKernelFromManager(option: KernelOp
         if (isDestroyed) return@installFromUrl
         result.onSuccess { installed ->
             toastImpl("已安装 ${installed.label} ${installed.installedVersionName}")
-            // 更新后丢掉可能还活着的旧实例，下一次起播直接用新版本。
-            PhoneServices.playbackRuntime.invalidateKernel()
             renderSettings()
         }.onFailure { problem ->
             toastImpl("内核安装失败：${problem.message ?: "请稍后重试"}")
@@ -165,7 +160,6 @@ private fun PhoneSettingsActivity.uninstallPhoneKernelFromManager(option: Kernel
             if (!option.hasBuiltIn && settingsLibrary.playerKernel.id == option.id) {
                 settingsLibrary.playerKernel = PlayerKernel.EXO
             }
-            PhoneServices.playbackRuntime.invalidateKernel()
             toastImpl("已卸载 ${option.label}")
             renderSettings()
         }.onFailure { problem ->

@@ -45,15 +45,6 @@ internal fun PhoneFeedView.openSettingsImpl() {
             onDecoder = {
                 PhoneSession.resetRecoveryOverrides()
             },
-            onKernel = {
-                // 信息流：换内核前先释放池中全部旧实例（含相邻预热），再清进程单例并按新内核重建。
-                PhoneSession.resetRecoveryOverrides()
-                val position = feedPlayer?.currentPosition ?: 0L
-                feedSheet.dismiss()
-                releaseAllPooledPlayers(resetSession = false)
-                PhoneServices.playbackRuntime.invalidateKernel()
-                playIndexForSettings(feedPlayingIndex, position)
-            },
             onScale = { value -> feedBoundPage?.setVideoScale(value / 100f) },
             onDanmaku = {
                 val page = feedPageAt(feedPlayingIndex) ?: feedBoundPage

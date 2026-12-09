@@ -2,7 +2,10 @@
 package com.hgtv.star.phone
 
 import com.hgtv.star.core.RemoteVideo
+import com.hgtv.star.core.PlayerKernel
+import com.hgtv.star.player.api.PlayerKernelCapabilities
 import com.hgtv.star.shared.media.swapMediaItem
+import com.hgtv.star.shared.player.uiKernel
 import com.hgtv.star.shared.player.ui.SeamlessFrameHold
 
 /** 把已准备好的视频源挂到当前形态对应的 PlaybackView，并安排首帧前的 prepare。 */
@@ -12,6 +15,10 @@ internal fun PhonePlayerActivity.attach(
     rebindSurface: Boolean = false,
 ) {
     remote = video
+    if (!currentKernelSupports(video)) {
+        if (remote === video) remote = null
+        return
+    }
     val d = detail
     val episodeIndex = index
     val session = playbackSessionState.sessionId
@@ -40,6 +47,20 @@ internal fun PhonePlayerActivity.attach(
             exo = exo,
         )
     }
+}
+
+/** raw / HLS 不满足时直接终止本次 attach，不允许运行中换内核。 */
+private fun PhonePlayerActivity.currentKernelSupports(video: RemoteVideo): Boolean {
+    val kernelId = PhoneServices.playbackRuntime.desiredKernelId(this, playbackDecoderMode)
+    val kernel = PlayerKernel(kernelId, kernelId)
+    val needsExo = video.info.raw ||
+        (video.info.hls && !uiKernel.supports(this, kernel, PlayerKernelCapabilities.HLS))
+    if (!needsExo) return true
+    runCatching { video.close() }
+    playbackSessionState.release()
+    setBufferingLabel("当前内核不支持此片源，请退出后在设置中更换内核")
+    toast("当前内核不支持此片源，请退出后在设置中更换内核")
+    return false
 }
 
 private fun PhonePlayerActivity.continueAttach(
