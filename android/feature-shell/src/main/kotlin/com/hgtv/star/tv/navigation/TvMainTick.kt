@@ -26,8 +26,6 @@ internal fun TvMainActivity.runTvMainTick(task: Runnable) {
         // 播放器实例可能在监听器挂上之前已经 READY；每秒用真实播放状态收口一次，
         // 防止旧 playbackReady 让“正在缓冲”永久留在画面上。
         syncBufferingDots()
-        // 设置页换了内核：单 Activity 从设置页返回不会触发 onResume，这里补一次比对。
-        maybeApplyKernelChange()
         if(sleepTimer.poll()) stopForSleep()
         if(hud.visibility==View.VISIBLE) updatePlaybackText()
         // 顶部信息条是常驻的：时间每分钟跳一格、网速每秒刷一次，与控制层收没收起无关。

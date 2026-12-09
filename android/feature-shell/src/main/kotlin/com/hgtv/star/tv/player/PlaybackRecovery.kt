@@ -242,7 +242,6 @@ private fun TvMainActivity.tryFallbackToBuiltInKernel(problem: Throwable): Boole
     if(!com.hgtv.star.shared.player.session.KernelFallback.shouldFallBackToBuiltIn(
             id,error,kernelFallbackUsed)) return false
     kernelFallbackUsed=true
-    forceExoForSession=true
     // 与正常失败路径共用同一个去重窗：重建期间旧监听再报一次也不会多弹一张卡。
     failureHandledSession=playbackSession
     failureHandledAt=android.os.SystemClock.elapsedRealtime()
@@ -252,7 +251,11 @@ private fun TvMainActivity.tryFallbackToBuiltInKernel(problem: Throwable): Boole
         "HGTV-RECOVER",
         "kernel $id failed (${error?.canonicalCode()}); fallback to built-in exo",
     )
-    playEpisode(episodeIndex,at,requestedAutoplay && !sleepStopped,recovering=true)
+    // 引擎锁不允许错误恢复自动换内核；只能停在当前内核并提示用户显式终止会话。
+    showPassivePlaybackHint(
+        message="当前播放内核异常，请退出播放后在设置中更换内核",
+        onRetry={ clearPassivePlaybackHint() },
+    )
     return true
 }
 

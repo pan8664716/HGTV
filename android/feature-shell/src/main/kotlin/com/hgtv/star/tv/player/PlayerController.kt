@@ -146,6 +146,8 @@ fun TvMainActivity.playEpisode(
     val recommendEntry=screen=="recommend"
     // 设置页改档不会经过 [applyDecoderMode]；进播放前发现实例档位不一致就先放掉。
     releasePlayerForDecoderMismatch()
+    // 设置页在播放会话外改过的内核，在这里生效；播放会话内不会调用它。
+    releasePlayerForKernelMismatch()
     // 首帧 EWMA 更新后，下一次起播按新的缓冲档位重建；当前这一集不打断。
     // 推荐流内冻结缓冲档位：这里换作频繁，不能因为 EWMA 跨档而重建整个播放器。
     if(!recommendEntry) releasePlayerForBufferMismatch()

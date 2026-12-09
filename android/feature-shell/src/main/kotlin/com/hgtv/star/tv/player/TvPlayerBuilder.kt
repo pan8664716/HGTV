@@ -5,6 +5,7 @@ import com.hgtv.star.player.api.C
 import com.hgtv.star.shared.player.uiKernel
 import com.hgtv.star.player.api.PlaybackPlayer
 import com.hgtv.star.player.api.AudioAttributes
+import com.hgtv.star.player.api.PlayerKernelCapabilities
 import com.hgtv.star.core.AppConfig
 import com.hgtv.star.core.PlayerKernel
 import com.hgtv.star.core.VideoDecoderMode
@@ -110,12 +111,33 @@ internal fun TvMainActivity.effectivePlayerKernel(): PlayerKernel =
 internal fun TvMainActivity.effectiveEngineKernel(
     mode: VideoDecoderMode = playbackDecoderMode,
     needsExo: Boolean = false,
-): PlayerKernel = KernelSelectionPolicy.resolveEngineKernel(
-    context = this,
-    requested = library.playerKernel,
-    decoderMode = mode,
-    forceExo = needsExo || forceExoForSession,
-)
+): PlayerKernel {
+    // 播放会话内锁定实际内核。设置页改了偏好也只保存，不在重建 / 错误恢复时偷换。
+    val locked = builtPlayerKernel
+    if (locked != null &&
+        builtPlayerDecoderMode == mode &&
+        !forceExoForSession &&
+        !needsExo
+    ) {
+        return locked
+    }
+    return KernelSelectionPolicy.resolveEngineKernel(
+        context = this,
+        requested = library.playerKernel,
+        decoderMode = mode,
+        forceExo = forceExoForSession,
+    )
+}
+
+/** raw 流固定要求 Exo；HLS 只允许声明了 HLS 能力的内核。不满足时直接终止，不回落。 */
+internal fun TvMainActivity.sourceRequiresExo(
+    hls: Boolean,
+    raw: Boolean,
+): Boolean = raw || (hls && !uiKernel.supports(
+    this,
+    effectivePlayerKernel(),
+    PlayerKernelCapabilities.HLS,
+))
 
 /**
  * 设置页换了内核之后，播放页要自己发现并重建。
@@ -125,7 +147,8 @@ internal fun TvMainActivity.effectiveEngineKernel(
  * 不一致就按当前位置重起播——`playEpisode` 内部会做内核不匹配的释放与重建。
  */
 internal fun TvMainActivity.maybeApplyKernelChange() {
-    if(screen!="player") return
+    // 设置只在播放会话外生效；TV 单 Activity 的 tick 不再实时重建内核。
+    if(screen=="player" || screen=="recommend") return
     val applied=appliedUserKernelId ?: return
     if(player==null) return
     if(detail==null) return

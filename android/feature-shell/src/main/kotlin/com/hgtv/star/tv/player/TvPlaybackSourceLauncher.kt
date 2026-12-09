@@ -4,6 +4,7 @@ package com.hgtv.star.tv.player
 import com.hgtv.star.core.Detail
 import com.hgtv.star.core.RemoteVideo
 import com.hgtv.star.core.RecoveryLayer
+import com.hgtv.star.core.PlayerKernel
 import com.hgtv.star.player.api.PlayerKernelCapabilities
 import com.hgtv.star.shell.BuildConfig
 import com.hgtv.star.shared.architecture.player
@@ -154,6 +155,17 @@ internal fun TvMainActivity.launchPlaybackSource(
                 selectedKernel,
                 PlayerKernelCapabilities.HLS,
             ))
+        if (needsExo && selectedKernel.id != PlayerKernel.EXO_ID) {
+            runCatching { remote.close() }
+            if (video === remote) {
+                video = null
+                quality = ""
+            }
+            cancelRecovery(); cancelPrefetch()
+            player?.pause()
+            showHint("当前内核不支持此片源，请退出播放后在设置中更换内核")
+            return@work
+        }
         if (remote.info.hls || remote.info.raw) {
             android.util.Log.i(
                 "HGTV",

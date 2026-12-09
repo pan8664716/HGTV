@@ -67,80 +67,11 @@ private fun TvMainActivity.showPlayerKernelPickerNow(anchor: TextView,inPlayer: 
 internal fun TvMainActivity.selectPlayerKernel(option: KernelOption,anchor: TextView?,inPlayer: Boolean) {
     val selected=PlayerKernel(option.id,option.label)
     if(selected.id==library.playerKernel.id) return
-    // 用户重新选内核：清掉播放期回退的「本会话强制 Exo」，否则选了插件也还会走 Exo。
-    kernelFallbackUsed=false
-    forceExoForSession=false
     val previous=library.playerKernel
     library.playerKernel=selected
     if(anchor!=null && anchor.tag!="playback-settings") anchor.text="播放内核  ·  ${selected.label}"
     if(inPlayer && (screen=="player" || screen=="recommend")) {
-        val old=player
-        if(old==null) {
-            playEpisode(episodeIndex,currentPosition(),requestedAutoplay)
-            return
-        }
-        // 顺序切换（mpv / 加密 MP4）会先释放旧实例；失败时只能按这个落点重建。
-        val resumeAt=currentPosition()
-        val switchTicket=com.hgtv.star.shared.player.session.KernelSwitchCoordinator.Ticket(
-            sessionId=playbackSession.toLong(),
-            generation=generation.toLong(),
-            episodeIndex=episodeIndex,
-            targetKernelId=option.id,
-        )
-        com.hgtv.star.shared.player.session.KernelSwitchCoordinator.switchTo(
-            this,
-            old,
-            option.id,
-            playbackDecoderMode,
-            bufferProfile = PlayerKernels.bufferProfile(resolveTvBufferProfile().name),
-            ticket=switchTicket,
-            isCurrent={ current ->
-                playbackSession.toLong()==current.sessionId &&
-                    generation.toLong()==current.generation &&
-                    episodeIndex==current.episodeIndex &&
-                    selected.id==current.targetKernelId
-            },
-            onCommitted = { next ->
-                val mediaId=next.currentMediaItem?.mediaId.orEmpty()
-                detachStablePlayerListener()
-                playerView?.player=null
-                playerBuildEpoch++
-                generation++
-                player=next
-                configuredPlayer=null
-                builtPlayerKernel=selected
-                // 这次切换不经过 playEpisode，必须同步「已应用」标记，
-                // 否则下一拍 tick 会把它当成「设置没生效」再重建一次。
-                appliedUserKernelId=selected.id
-                builtPlayerDecoderMode=playbackDecoderMode
-                builtPlayerBufferProfile=resolveTvBufferProfile()
-                // 新实例接管前把上一代状态清掉；candidate 的 READY 回调会重新置位。
-                playbackSessionState.release()
-                playerView?.player=next
-                configurePlayer(next)
-                ensureStablePlayerListener(next)
-                playbackBinding=PlaybackBinding(
-                    player=next,
-                    generation=generation,
-                    session=playbackSession,
-                    mediaId=mediaId,
-                    recommendEntry=screen=="recommend",
-                    playbackStarted=android.os.SystemClock.elapsedRealtime(),
-                    prefetched=true,
-                    reuse=true,
-                )
-                showHint("已切换内核：${selected.label}")
-            },
-            onFailed = { problem,oldReleased ->
-                library.playerKernel=previous
-                appliedUserKernelId=previous.id
-                if(oldReleased) {
-                    // 旧实例已经释放，不重建的话播放页会停在一台死播放器上。
-                    playEpisode(episodeIndex,resumeAt,requestedAutoplay,recovering=true)
-                }
-                showHint("切换失败：${problem.message ?: "请重试"}")
-            },
-        )
+        showHint("内核已保存，退出播放后在设置中生效")
     }
 }
 

@@ -220,22 +220,6 @@ private fun TvMainActivity.buildPlaybackMenu(showsStyle: Boolean): PlaybackMenu 
         applyVideoScale()
     }
     menu.addRow(UiText.get(com.hgtv.star.shared.R.string.ui_0059),sleepChoices(menu))
-    // 播放内核：只列已安装且兼容的内核（下载 / 卸载仍在设置页）。
-    // 正在播放页里切换会走 KernelSwitchCoordinator，按当前位置原子换实例。
-    val kernels = uiKernel.localOptions(this)
-        .distinctBy { it.id }
-    if(kernels.size>1) {
-        menu.addRow("播放内核",kernels.map { option ->
-            PlaybackMenu.Choice(option.label,option.id==library.playerKernel.id) {
-                if(option.id!=library.playerKernel.id) {
-                    dismissPlaybackMenu()
-                    selectPlayerKernel(option,null,inPlayer=true)
-                } else {
-                    updatePlaybackText()
-                }
-            }
-        })
-    }
     menu.wire()
     return menu
 }
