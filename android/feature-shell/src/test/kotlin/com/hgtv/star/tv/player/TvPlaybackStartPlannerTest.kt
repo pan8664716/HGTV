@@ -12,6 +12,7 @@ import org.junit.Test
 class TvPlaybackStartPlannerTest {
     private fun input(
         screen: String = "player",
+        sessionSeriesId: String = "series",
         requestedIndex: Int = 1,
         positionMs: Long = 0L,
         recovering: Boolean = false,
@@ -25,7 +26,7 @@ class TvPlaybackStartPlannerTest {
         episodeIds: List<String> = listOf("ep-1", "ep-2", "ep-3"),
     ) = TvPlaybackStartInput(
         screen = screen,
-        sessionSeriesId = "series",
+        sessionSeriesId = sessionSeriesId,
         seriesId = "series",
         requestedIndex = requestedIndex,
         episodeIds = episodeIds,
@@ -68,6 +69,17 @@ class TvPlaybackStartPlannerTest {
         assertFalse(plan.clearQueuedEpisode)
         assertEquals(listOf("ep-3"), plan.modelQueue)
         assertTrue(plan.resumeAtMs == 0L)
+    }
+
+    @Test
+    fun `different session series marks fresh series entry`() {
+        val plan = TvPlaybackStartPlanner.resolve(
+            input(sessionSeriesId = "previous-series"),
+        )
+
+        assertFalse(plan.sameSeriesEntry)
+        assertTrue(plan.recommendEntry.not())
+        assertTrue(plan.reuse)
     }
 
     @Test

@@ -45,6 +45,7 @@ import com.hgtv.star.tv.player.preparePlaybackUi
 import com.hgtv.star.tv.player.preparePlaybackSession
 import com.hgtv.star.tv.player.launchPlaybackSource
 import com.hgtv.star.tv.player.TvPlaybackSourceLaunchInput
+import com.hgtv.star.tv.player.resetPlaybackStartContext
 
 // 本文件是从 TvMainActivity.kt 拆出来的「播放内核：起播、切集、弹幕加载」这一块。
 // 这些成员仍然属于 TvMainActivity，只是以扩展成员（TvMainActivity.xxx）的形式放在这里，
@@ -137,30 +138,12 @@ fun TvMainActivity.playEpisode(
     if(!recovering) cancelRecovery()
     nextSeasonFinishedFor=""
     val playbackStarted=android.os.SystemClock.elapsedRealtime()
-    // 换了一部剧：上一次的降级结论（有效上限 / 预算 / 手动建议）与提示去重全部作废——
-    // 那是「上一部片在这台机器上放不了」的结论，与这一部无关。
-    //
-    // 判据按**剧**而不是按「有没有重建播放层」：同一部剧换集、换清晰度、重试、换解码方式
-    // 都要沿用已经降下来的上限（否则每次重来都先撞一次 1080，白付一次失败）。
-    // 进这个函数之前是不是**已经在播这一部**。
-    //
-    // 用来区分「首次进正片」和「正片内部换集」：
-    // * 首次进正片：下层可能是详情页 / 推荐页，必须用封面或黑场盖住旧帧；
-    // * 正片内部换集：同一部剧的画面应当连续，盖一层「换台黑」再淡出，
-    //   用户读到的就是「选集先黑一下屏」。
-    val sameSeriesEntry=sessionSeriesId==data.series.id
-    if(!sameSeriesEntry) {
-        sessionSeriesId=data.series.id
-        playbackSessionState.onUserManualChange()
-        playbackToasts.clear()
-    }
+    // Planner 要看到本轮之前的剧 ID，才能判断这是「换剧」还是「同剧换集 / 换清晰度 / 重试」。
+    // 解码 / 缓冲档位不匹配的释放必须在 Planner 前做，否则 `hasPlayer` 会拿到将要被释放的实例。
+    val sessionSeriesIdBeforeStart=sessionSeriesId
     // 推荐页也用这套播放内核：进来时记下「当前是不是推荐」，下面写 `screen` 时原样还回去，
     // 否则一换剧就变成正式播放（返回键会去详情页、上下键会变成选集）。
     val recommendEntry=screen=="recommend"
-    // 从详情页 / 首页 / 搜索结果进的正片：返回键回原来的页面，不是「推荐那条路」。
-    // 只有「推荐页确定 / 自动连播」进来的那一次才置位（见 [enterFormalPlayback]）；
-    // 在正片内部换集 / 重试 / 换清晰度时 `screen` 已经是 `player`，标记原样保留。
-    if(!recommendEntry && screen!="player") playbackFromRecommend=false
     // 设置页改档不会经过 [applyDecoderMode]；进播放前发现实例档位不一致就先放掉。
     releasePlayerForDecoderMismatch()
     // 首帧 EWMA 更新后，下一次起播按新的缓冲档位重建；当前这一集不打断。
@@ -171,7 +154,7 @@ fun TvMainActivity.playEpisode(
     // 后者还包含降档、网络自愈、手动重试，那些真的需要重来一遍。
     val startInput=TvPlaybackStartInput(
         screen=screen,
-        sessionSeriesId=sessionSeriesId,
+        sessionSeriesId=sessionSeriesIdBeforeStart,
         seriesId=data.series.id,
         requestedIndex=index,
         episodeIds=data.episodes,
@@ -186,6 +169,10 @@ fun TvMainActivity.playEpisode(
         currentVideoReusable=video?.isReusable == true,
     )
     val startPlan=TvPlaybackStartPlanner.resolve(startInput)
+    resetPlaybackStartContext(
+        data=data,
+        plan=startPlan,
+    )
     val resourceHandoff=teardownPlaybackResources(
         plan=startPlan,
         positionMs=position,
