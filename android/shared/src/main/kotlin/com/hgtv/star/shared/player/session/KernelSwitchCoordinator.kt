@@ -161,6 +161,9 @@ object KernelSwitchCoordinator {
                     runCatching { candidate.release() }
                     return
                 }
+                // 同一 SurfaceView 不能让两个内核同时渲染。先把旧实例摘面，
+                // 再绑定候选；短暂摘面换来的是 MediaCodec/BufferQueue 的确定性时序。
+                runCatching { old.clearVideoSurface() }
                 runCatching {
                     candidate.setVolume(volume)
                     candidate.setPlaybackSpeed(speed)
@@ -173,11 +176,10 @@ object KernelSwitchCoordinator {
                     candidate.setPlayWhenReady(playIntent)
                 }.onFailure {
                     fail(it)
+                    runCatching { old.release() }
                     return
                 }
                 onCommitted(candidate)
-                // 先摘面再释放，顺序与 SessionPlaybackPlayer.release() 一致。
-                runCatching { old.clearVideoSurface() }
                 runCatching { old.release() }
             }
 
