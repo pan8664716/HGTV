@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.hgtv.star.shared.player.session
+
+import com.hgtv.star.player.api.Format
+import com.hgtv.star.player.api.MediaItem
+import com.hgtv.star.player.api.Player
+
+/**
+ * 当前媒体源与自动切集的生命周期。
+ *
+ * 这里负责「旧源什么时候失效、新源什么时候进内核」；内核事件路由只消费结果。
+ */
+internal fun SessionPlaybackPlayer.bindCurrentAfterRemoval() {
+    if (mediaItems.isEmpty()) {
+        playlist = PlaylistReducer.clear()
+        nextQueuedMediaId = null
+        pendingSeekTransitionIndex = -1
+        disposeStandby()
+        runCatching { kernel.stop() }
+        resetCurrentSourceState()
+        setState(Player.STATE_IDLE)
+        closeProxies()
+        return
+    }
+    currentIndex = currentIndex.coerceIn(0, mediaItems.lastIndex)
+    val nextCurrent = mediaItems[currentIndex]
+    nextQueuedMediaId = null
+    pendingSeekTransitionIndex = -1
+    applySource(nextCurrent, 0L)
+    prepareInternal()
+    kernel.setPlayWhenReady(playWhenReadyFlag)
+    syncNextSource()
+    dispatch {
+        it.onMediaItemTransition(nextCurrent, Player.MEDIA_ITEM_TRANSITION_REASON_SEEK)
+    }
+}
+
+internal fun SessionPlaybackPlayer.prepareInternal() {
+    kernel.prepare()
+}
+
+internal fun SessionPlaybackPlayer.resetRenderedSourceStateForError() {
+    resetCurrentSourceState()
+}
+
+internal fun SessionPlaybackPlayer.resetCurrentSourceState() {
+    prepared = false
+    firstFrameSeen = false
+    frameMonitor.resetKernelFrameReports()
+    durationMs = 0L
+    bufferedMs = 0L
+    videoWidth = 0
+    videoHeight = 0
+    videoFormat = Format("", "", "", 0, 0, 0f, 0, 0)
+    lastError = null
+}
+
+internal fun SessionPlaybackPlayer.applySource(item: MediaItem, startPositionMs: Long) {
+    android.util.Log.i(
+        "HGTV-PLAYER",
+        "applySource media=${item.mediaId} index=$currentIndex size=${mediaItems.size} " +
+            "at=$startPositionMs",
+    )
+    nextQueuedMediaId = null
+    disposeStandby()
+    runCatching { kernel.stop() }
+    closeProxies()
+    firstFrameSeen = false
+    frameMonitor.resetKernelFrameReports()
+    durationMs = 0L
+    bufferedMs = 0L
+    videoWidth = 0
+    videoHeight = 0
+    lastError = null
+    prepared = false
+    kernel.setSource(buildSource(item, startPositionMs))
+    setState(Player.STATE_IDLE)
+}
+
+internal fun SessionPlaybackPlayer.onEnded() {
+    if (repeatMode == Player.REPEAT_MODE_ONE && mediaItems.isNotEmpty()) {
+        // Exo/Media3 自己处理 looping；System/IJK/MPV 可能丢掉 prepare 前的标志，
+        // 或者内核仍然上报 ENDED。会话层这里是最后一道兜底：有下一集也不推进。
+        val current = mediaItems[currentIndex]
+        applySource(current, 0L)
+        prepareInternal()
+        kernel.setPlayWhenReady(true)
+        return
+    }
+    if (currentIndex + 1 < mediaItems.size) {
+        val textureStandbyReady = useHostDualSeamless &&
+            standbySurfaceHost != null &&
+            seamless.standbyHandle != null &&
+            seamless.standbySurface != null
+        val listener = seamlessFrameListener
+        if (listener != null && playWhenReadyFlag && !textureStandbyReady) {
+            if (pendingAdvance) return
+            pendingAdvance = true
+            var advanced = false
+            val proceed = {
+                if (!advanced) {
+                    advanced = true
+                    if (pendingAdvance) {
+                        pendingAdvance = false
+                        advanceNext()
+                    }
+                }
+            }
+            main.postDelayed(proceed, 600L)
+            listener.onBeforeSeamlessAdvance(proceed)
+            return
+        }
+        advanceNext()
+        return
+    }
+    if (repeatMode == Player.REPEAT_MODE_ONE) {
+        applySource(mediaItems[currentIndex], 0L)
+        prepareInternal()
+        kernel.setPlayWhenReady(true)
+        return
+    }
+    setState(Player.STATE_ENDED)
+    dispatch { it.onIsPlayingChanged(false) }
+}
+
+internal fun SessionPlaybackPlayer.advanceNext() {
+    if (currentIndex + 1 >= mediaItems.size) return
+    if (useHostDualSeamless) {
+        if (promoteStandbyIfReady(Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)) return
+    } else if (kernel.supportsSeamlessNext()) {
+        syncNextSource()
+        if (runCatching { kernel.advanceToNext() }.getOrDefault(false)) return
+    }
+    currentIndex++
+    applySource(mediaItems[currentIndex], 0L)
+    prepareInternal()
+    kernel.setPlayWhenReady(playWhenReadyFlag)
+    syncNextSource()
+    dispatch {
+        it.onMediaItemTransition(
+            mediaItems[currentIndex],
+            Player.MEDIA_ITEM_TRANSITION_REASON_AUTO,
+        )
+    }
+}

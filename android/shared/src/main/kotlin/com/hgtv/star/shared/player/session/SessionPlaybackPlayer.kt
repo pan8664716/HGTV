@@ -88,7 +88,7 @@ class SessionPlaybackPlayer(
     override fun isReleased(): Boolean = released
     @Volatile
     var seamlessFrameListener: SeamlessFrameListener? = null
-    private var pendingAdvance = false
+    internal var pendingAdvance = false
     internal var nextQueuedMediaId: String? = null
     internal var pendingSeekTransitionIndex = -1
 
@@ -528,86 +528,11 @@ class SessionPlaybackPlayer(
 
     // ---------------------------------------------------------------- internals
 
-    private fun bindCurrentAfterRemoval() {
-        if (mediaItems.isEmpty()) {
-            playlist = PlaylistReducer.clear()
-            nextQueuedMediaId = null
-            pendingSeekTransitionIndex = -1
-            disposeStandby()
-            runCatching { kernel.stop() }
-            prepared = false
-            firstFrameSeen = false
-            frameMonitor.resetKernelFrameReports()
-            durationMs = 0L
-            bufferedMs = 0L
-            videoWidth = 0
-            videoHeight = 0
-            videoFormat = Format("", "", "", 0, 0, 0f, 0, 0)
-            lastError = null
-            setState(Player.STATE_IDLE)
-            closeProxies()
-            return
-        }
-        currentIndex = currentIndex.coerceIn(0, mediaItems.lastIndex)
-        val nextCurrent = mediaItems[currentIndex]
-        nextQueuedMediaId = null
-        pendingSeekTransitionIndex = -1
-        applySource(nextCurrent, 0L)
-        prepareInternal()
-        kernel.setPlayWhenReady(playWhenReadyFlag)
-        syncNextSource()
-        dispatch { it.onMediaItemTransition(nextCurrent, Player.MEDIA_ITEM_TRANSITION_REASON_SEEK) }
-    }
-
-    private fun prepareInternal() {
-        kernel.prepare()
-    }
-
-    internal fun resetRenderedSourceStateForError() {
-        resetCurrentSourceState()
-    }
-
-    private fun resetCurrentSourceState() {
-        prepared = false
-        firstFrameSeen = false
-        frameMonitor.resetKernelFrameReports()
-        durationMs = 0L
-        bufferedMs = 0L
-        videoWidth = 0
-        videoHeight = 0
-        videoFormat = Format("", "", "", 0, 0, 0f, 0, 0)
-        lastError = null
-    }
-
-
-    private fun applySource(item: MediaItem, startPositionMs: Long) {
-        android.util.Log.i(
-            "HGTV-PLAYER",
-            "applySource media=${item.mediaId} index=$currentIndex size=${mediaItems.size} " +
-                "at=$startPositionMs",
-        )
-        nextQueuedMediaId = null
-        disposeStandby()
-        runCatching { kernel.stop() }
-        closeProxies()
-        firstFrameSeen = false
-        frameMonitor.resetKernelFrameReports()
-        durationMs = 0L
-        bufferedMs = 0L
-        videoWidth = 0
-        videoHeight = 0
-        lastError = null
-        prepared = false
-        kernel.setSource(buildSource(item, startPositionMs))
-        setState(Player.STATE_IDLE)
-    }
-
-
     // P1-01：无缝换集方法委托给 SeamlessCoordinator（方法体已搬入）。
     internal fun syncNextSource() = seamlessCoordinator.syncNextSource()
     private fun syncStandbyNextSource() = seamlessCoordinator.syncStandbyNextSource()
     private fun prepareStandbyHandle(handle: com.hgtv.star.player.host.KernelHandle) = seamlessCoordinator.prepareStandbyHandle(handle)
-    private fun promoteStandbyIfReady(reason: Int) = seamlessCoordinator.promoteIfReady(reason)
+    internal fun promoteStandbyIfReady(reason: Int) = seamlessCoordinator.promoteIfReady(reason)
     internal fun finishPendingStandbyCommit(commitView: Boolean) = seamlessCoordinator.finishPendingCommit(commitView)
     internal fun disposeStandby() = seamlessCoordinator.dispose()
 
@@ -626,71 +551,6 @@ class SessionPlaybackPlayer(
         onProxyCreated: (String, AutoCloseable) -> Unit,
     ): PlaybackSource = sourceFactory.build(item, startPositionMs, onProxyCreated)
 
-    internal fun onEnded() {
-        if (repeatMode == Player.REPEAT_MODE_ONE && mediaItems.isNotEmpty()) {
-            // Exo/Media3 自己处理 looping；System/IJK/MPV 可能丢掉 prepare 前的标志，
-            // 或者内核仍然上报 ENDED。会话层这里是最后一道兜底：有下一集也不推进。
-            val current = mediaItems[currentIndex]
-            applySource(current, 0L)
-            prepareInternal()
-            kernel.setPlayWhenReady(true)
-            return
-        }
-        if (currentIndex + 1 < mediaItems.size) {
-            val textureStandbyReady =
-                useHostDualSeamless && standbySurfaceHost != null && seamless.standbyHandle != null && seamless.standbySurface != null
-            val listener = seamlessFrameListener
-            if (listener != null && playWhenReadyFlag && !textureStandbyReady) {
-                if (pendingAdvance) return
-                pendingAdvance = true
-                var advanced = false
-                val proceed = {
-                    if (!advanced) {
-                        advanced = true
-                        if (pendingAdvance) {
-                            pendingAdvance = false
-                            advanceNext()
-                        }
-                    }
-                }
-                main.postDelayed(proceed, 600L)
-                listener.onBeforeSeamlessAdvance(proceed)
-                return
-            }
-            advanceNext()
-            return
-        }
-        if (repeatMode == Player.REPEAT_MODE_ONE) {
-            applySource(mediaItems[currentIndex], 0L)
-            prepareInternal()
-            kernel.setPlayWhenReady(true)
-            return
-        }
-        setState(Player.STATE_ENDED)
-        dispatch { it.onIsPlayingChanged(false) }
-    }
-
-    private fun advanceNext() {
-        if (currentIndex + 1 >= mediaItems.size) return
-        if (useHostDualSeamless) {
-            if (promoteStandbyIfReady(Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)) return
-        } else if (kernel.supportsSeamlessNext()) {
-            syncNextSource()
-            if (runCatching { kernel.advanceToNext() }.getOrDefault(false)) return
-        }
-        currentIndex++
-        applySource(mediaItems[currentIndex], 0L)
-        prepareInternal()
-        kernel.setPlayWhenReady(playWhenReadyFlag)
-        syncNextSource()
-        dispatch {
-            it.onMediaItemTransition(
-                mediaItems[currentIndex],
-                Player.MEDIA_ITEM_TRANSITION_REASON_AUTO,
-            )
-        }
-    }
-
     fun cancelPendingAdvance() {
         pendingAdvance = false
     }
@@ -705,7 +565,7 @@ class SessionPlaybackPlayer(
         eventBus.dispatch(block)
     }
 
-    private fun closeProxies() {
+    internal fun closeProxies() {
         proxyLifecycle.closeAll()
     }
 
