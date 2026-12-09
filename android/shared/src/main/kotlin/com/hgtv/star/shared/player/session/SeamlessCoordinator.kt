@@ -16,7 +16,7 @@ import com.hgtv.star.player.host.KernelHost
  * 六个方法的逻辑与拆分前逐行一致（只改了字段前缀），时序零改动。
  */
 internal class SeamlessCoordinator(
-    private val host: SessionPlaybackPlayer,
+    private val host: SeamlessHost,
 ) {
     val state = SeamlessState()
 
@@ -49,7 +49,7 @@ internal class SeamlessCoordinator(
         // createAsync 回调可能尚未返回；只要已经为同一集排队，就不能再次创建。
         if (state.standbyMediaId == nextItem.mediaId) return
         dispose()
-        val bridge = StandbyBridge(host)
+        val bridge = host.standbyBridge()
         val targetMediaId = nextItem.mediaId
         state.standbyMediaId = targetMediaId
         state.standbyPrepared = false

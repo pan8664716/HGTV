@@ -90,7 +90,8 @@ class SessionPlaybackPlayer(
     internal var standbySurfaceHost: StandbySurfaceHost? = null
 
     /** P1-01：无缝换集状态机（拥有 SeamlessState + 六个方法）。 */
-    internal val seamlessCoordinator = SeamlessCoordinator(this)
+    internal val seamlessHost: SeamlessHost = SeamlessSessionHost(this)
+    internal val seamlessCoordinator = SeamlessCoordinator(seamlessHost)
 
     /** 兼容别名：现有引用点直接读 `seamless.xxx`。 */
     internal val seamless get() = seamlessCoordinator.state
@@ -875,6 +876,7 @@ class SessionPlaybackPlayer(
         buildSource(item, startPositionMs) { _, proxy ->
             proxyLifecycle.setStandby(proxy)
         }
+
 
     internal fun buildSource(
         item: MediaItem,
