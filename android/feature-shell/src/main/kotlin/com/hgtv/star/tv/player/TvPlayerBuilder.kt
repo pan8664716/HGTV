@@ -152,6 +152,17 @@ internal fun TvMainActivity.maybeApplyKernelChange() {
 internal fun TvMainActivity.releasePlayerForKernelMismatch() {
     val old=player ?: return
     val wanted=effectiveEngineKernel()
+    releasePlayerForKernelMismatch(wanted)
+}
+
+/**
+ * 片源要求切换内核时，旧实例也必须整台放掉。
+ *
+ * 与无参版本的区别：`wanted` 已经结合了片源能力（原始转码 / 投屏 HLS），
+ * 而不是只看设置页选择的内核。
+ */
+internal fun TvMainActivity.releasePlayerForKernelMismatch(wanted: PlayerKernel) {
+    val old=player ?: return
     val built=builtPlayerKernel ?: PlayerKernel.EXO
     if(built.id==wanted.id) return
     android.util.Log.i(

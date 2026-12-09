@@ -507,20 +507,7 @@ fun TvMainActivity.playEpisode(
             )
         }
         val wantedKernel=effectiveEngineKernel(needsExo = needsExo)
-        val currentKernel=builtPlayerKernel ?: PlayerKernel.EXO
-        if(player!=null && currentKernel.id!=wantedKernel.id) {
-            val old=player
-            detachStablePlayerListener()
-            playerView?.player=null
-            playerBuildEpoch++
-            player=null
-            configuredPlayer=null
-            builtPlayerDecoderMode=null
-            builtPlayerKernel=null
-            builtPlayerBufferProfile=null
-            playbackReady=false
-            runCatching { old?.stop(); old?.clearMediaItems(); old?.release() }
-        }
+        releasePlayerForKernelMismatch(wantedKernel)
         // 正常情况这一步在 io 线程的 [warmPlayer] 已经建好（并行那半秒）；
         // 没建起来（预热超时 / 内核不匹配重建 / 解码方式切换）走异步补建：
         // 成功回调已经在主线程，同步 `KernelHost.create` 会阻塞 bundled 安装等待与
