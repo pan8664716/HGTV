@@ -275,6 +275,11 @@ open class PlaybackView @JvmOverloads constructor(
 
     override fun acquireStandbySurface(onReady: (Surface) -> Unit) {
         if (surfaceType != SURFACE_TYPE_TEXTURE) return
+        // standby TextureView 已存在但 Surface 已销毁/尚未生成时，不能一直等旧回调；
+        // 重建一个新的 standby 输出面，避免无缝换集卡在 standby 等待上。
+        if (standbyTextureView != null && standbySurface?.isValid != true) {
+            releaseStandbySurface()
+        }
         standbySurfaceCallback = onReady
         val existing = standbySurface?.takeIf { it.isValid }
         if (existing != null) {
