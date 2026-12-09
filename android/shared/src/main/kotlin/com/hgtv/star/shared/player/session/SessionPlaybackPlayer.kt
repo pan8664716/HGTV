@@ -54,6 +54,12 @@ class SessionPlaybackPlayer(
     internal val kernel get() = activeHandle.kernel
     internal val main = Handler(Looper.getMainLooper())
     internal val eventBus = SessionEventBus { now() }
+    internal val frameMonitor = SessionFrameMonitor(
+        main = main,
+        isPlaying = { isPlaying() },
+        needsHeartbeat = { activeHandle.descriptor.behavior().needsFrameHeartbeat() },
+        videoFormat = { videoFormat },
+    )
     internal val mediaItems = ArrayList<MediaItem>()
     internal val proxyLifecycle = ProxyLifecycle()
     internal val sourceFactory = SessionSourceFactory { activeHandle.descriptor }
@@ -75,10 +81,7 @@ class SessionPlaybackPlayer(
     internal var prepared = false
     internal var released = false
     override fun isReleased(): Boolean = released
-    private var frameListener: VideoFrameMetadataListener? = null
-    private var frameHeartbeat: Runnable? = null
     @Volatile
-    private var kernelReportsVideoFrames = false
     var seamlessFrameListener: SeamlessFrameListener? = null
     private var pendingAdvance = false
     internal var nextQueuedMediaId: String? = null
@@ -325,7 +328,7 @@ class SessionPlaybackPlayer(
         released = true
         pendingAdvance = false
         seamlessFrameListener = null
-        stopFrameHeartbeat()
+        frameMonitor.release()
         disposeStandby()
         // 先摘输出面再停/释放：Media3 的 setVideoSurface 是异步消息，顺序反过来
         // 会让消息落到已经释放的 codec 上（native_setSurface IllegalStateException）。
@@ -336,7 +339,6 @@ class SessionPlaybackPlayer(
         closeProxies()
         activeHandle.release()
         eventBus.clear()
-        frameListener = null
         surfaceCoordinator.clear()
     }
 
@@ -459,15 +461,11 @@ class SessionPlaybackPlayer(
     override fun setVideoTrackEnabled(enabled: Boolean) = Unit
 
     override fun setVideoFrameMetadataListener(listener: VideoFrameMetadataListener?) {
-        frameListener = listener
-        if (listener != null) startFrameHeartbeat() else stopFrameHeartbeat()
+        frameMonitor.setListener(listener)
     }
 
     override fun clearVideoFrameMetadataListener(listener: VideoFrameMetadataListener?) {
-        if (frameListener === listener) {
-            frameListener = null
-            stopFrameHeartbeat()
-        }
+        frameMonitor.clearListener(listener)
     }
 
     override fun addAnalyticsListener(listener: AnalyticsListener) {
@@ -672,17 +670,12 @@ class SessionPlaybackPlayer(
             seamlessFrameListener?.onSeamlessFirstFrame()
             eventBus.onRenderedFirstFrame(surfaceCoordinator.surface ?: Any())
         }
-        frameListener?.let {
-            runCatching { it.onVideoFrameAboutToBeRendered(0L, System.nanoTime(), videoFormat, null) }
-        }
+        frameMonitor.notifyFrame()
     }
 
     internal fun onHandleVideoFrameRendered(source: KernelHandle) {
         if (released || source === seamless.retiringHandle || source !== activeHandle) return
-        kernelReportsVideoFrames = true
-        frameListener?.let {
-            runCatching { it.onVideoFrameAboutToBeRendered(0L, System.nanoTime(), videoFormat, null) }
-        }
+        frameMonitor.noteKernelFrame()
     }
 
     internal fun onHandleBufferedPositionChanged(source: KernelHandle, positionMs: Long) {
@@ -801,7 +794,7 @@ class SessionPlaybackPlayer(
             runCatching { kernel.stop() }
             prepared = false
             firstFrameSeen = false
-            kernelReportsVideoFrames = false
+            frameMonitor.resetKernelFrameReports()
             durationMs = 0L
             bufferedMs = 0L
             videoWidth = 0
@@ -834,7 +827,7 @@ class SessionPlaybackPlayer(
     private fun resetCurrentSourceState() {
         prepared = false
         firstFrameSeen = false
-        kernelReportsVideoFrames = false
+        frameMonitor.resetKernelFrameReports()
         durationMs = 0L
         bufferedMs = 0L
         videoWidth = 0
@@ -855,7 +848,7 @@ class SessionPlaybackPlayer(
         runCatching { kernel.stop() }
         closeProxies()
         firstFrameSeen = false
-        kernelReportsVideoFrames = false
+        frameMonitor.resetKernelFrameReports()
         durationMs = 0L
         bufferedMs = 0L
         videoWidth = 0
@@ -974,32 +967,6 @@ class SessionPlaybackPlayer(
 
     private fun closeProxy(mediaId: String) {
         proxyLifecycle.close(mediaId)
-    }
-
-    private fun startFrameHeartbeat() {
-        if (frameHeartbeat != null) return
-        val runnable = object : Runnable {
-            override fun run() {
-                if (released) return
-                if (isPlaying() && !kernelReportsVideoFrames &&
-                    activeHandle.descriptor.behavior().needsFrameHeartbeat()
-                ) {
-                    frameListener?.let {
-                        runCatching {
-                            it.onVideoFrameAboutToBeRendered(0L, System.nanoTime(), videoFormat, null)
-                        }
-                    }
-                }
-                main.postDelayed(this, 1_000L)
-            }
-        }
-        frameHeartbeat = runnable
-        main.postDelayed(runnable, 1_000L)
-    }
-
-    private fun stopFrameHeartbeat() {
-        frameHeartbeat?.let { main.removeCallbacks(it) }
-        frameHeartbeat = null
     }
 
     internal fun now(): Long = android.os.SystemClock.elapsedRealtime()
