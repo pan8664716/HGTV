@@ -354,18 +354,14 @@ class SessionPlaybackPlayer(
 
     override fun setMediaItem(mediaItem: MediaItem, startPositionMs: Long) {
         if (released) return
-        playlist = PlaylistState.single(mediaItem)
+        playlist = PlaylistReducer.set(mediaItem)
         applySource(mediaItem, startPositionMs)
         dispatch { it.onPlaylistChanged(Player.PLAYLIST_CHANGE_REASON_SOURCE_UPDATE) }
         dispatch { it.onMediaItemTransition(mediaItem, Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) }
     }
 
     override fun addMediaItem(mediaItem: MediaItem) {
-        playlist = if (currentIndex < 0) {
-            PlaylistState.single(mediaItem)
-        } else {
-            playlist.copy(items = playlist.items + mediaItem)
-        }
+        playlist = PlaylistReducer.add(playlist, mediaItem)
         if (currentIndex < 0) {
             currentIndex = 0
             applySource(mediaItem, 0L)
@@ -376,43 +372,31 @@ class SessionPlaybackPlayer(
     }
 
     override fun addMediaItem(index: Int, mediaItem: MediaItem) {
-        val at = index.coerceIn(0, mediaItems.size)
-        val nextItems = playlist.items.toMutableList().apply { add(at, mediaItem) }
-        val nextIndex = if (currentIndex >= at) currentIndex + 1 else currentIndex
-        playlist = PlaylistState(nextItems, nextIndex)
+        playlist = PlaylistReducer.insert(playlist, index, mediaItem)
         syncNextSource()
         dispatch { it.onPlaylistChanged(Player.PLAYLIST_CHANGE_REASON_SOURCE_UPDATE) }
     }
 
     override fun removeMediaItem(index: Int) {
-        if (index !in mediaItems.indices) return
-        val removed = mediaItems[index]
-        val nextItems = playlist.items.toMutableList().apply { removeAt(index) }
+        val currentBefore = currentIndex
+        val (nextState, removed) = PlaylistReducer.remove(playlist, index)
+        if (removed == null) return
         closeProxy(removed.mediaId)
-        if (index < currentIndex) currentIndex--
-        playlist = playlist.copy(items = nextItems)
-        if (removedWasCurrent(index, removed.mediaId)) {
+        playlist = nextState
+        if (index == currentBefore) {
             bindCurrentAfterRemoval()
-        } else if (currentIndex >= mediaItems.size) {
-            currentIndex = mediaItems.lastIndex
         }
         syncNextSource()
         dispatch { it.onPlaylistChanged(Player.PLAYLIST_CHANGE_REASON_SOURCE_UPDATE) }
     }
 
     override fun removeMediaItems(fromIndex: Int, toIndex: Int) {
+        val currentBefore = currentIndex
         val end = toIndex.coerceAtMost(mediaItems.size)
         if (fromIndex < 0 || fromIndex >= end) return
-        val currentBefore = currentIndex
-        val removed = mediaItems.subList(fromIndex, end).toList()
+        val (nextState, removed) = PlaylistReducer.removeRange(playlist, fromIndex, toIndex)
         removed.forEach { closeProxy(it.mediaId) }
-        val nextItems = playlist.items.filterIndexed { position, _ -> position < fromIndex || position >= end }
-        val nextIndex = when {
-            currentBefore >= end -> currentBefore - (end - fromIndex)
-            currentBefore in fromIndex until end -> fromIndex
-            else -> currentBefore
-        }
-        playlist = PlaylistState(nextItems, nextIndex)
+        playlist = nextState
         if (mediaItems.isEmpty() || currentBefore in fromIndex until end) {
             bindCurrentAfterRemoval()
         } else {
@@ -426,7 +410,7 @@ class SessionPlaybackPlayer(
         pendingSeekTransitionIndex = -1
         disposeStandby()
         runCatching { kernel.stop() }
-        playlist = PlaylistState.empty()
+        playlist = PlaylistReducer.clear()
         resetCurrentSourceState()
         setState(Player.STATE_IDLE)
         closeProxies()
@@ -789,16 +773,9 @@ class SessionPlaybackPlayer(
 
     // ---------------------------------------------------------------- internals
 
-    /**
-     * 判断被移除的项是否就是内核正在播放的那一项。`index` 已经指向移除后的新位置：
-     * 删除当前项后它要么还是同一个下标（后面项补位），要么越界（删除的是最后一项）。
-     */
-    private fun removedWasCurrent(index: Int, removedMediaId: String): Boolean =
-        index == currentIndex || (currentIndex >= mediaItems.size && index == mediaItems.size)
-
     private fun bindCurrentAfterRemoval() {
         if (mediaItems.isEmpty()) {
-            playlist = PlaylistState.empty()
+            playlist = PlaylistReducer.clear()
             nextQueuedMediaId = null
             pendingSeekTransitionIndex = -1
             disposeStandby()
