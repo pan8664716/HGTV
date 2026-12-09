@@ -182,6 +182,34 @@ class SessionPlaybackPlayerContractTest {
     }
 
     @Test
+    fun repeatOneBeforePrepare_isForwardedToKernel() {
+        session.setMediaItem(MediaItem.builder().setMediaId("ep-1").build())
+        session.addMediaItem(MediaItem.builder().setMediaId("ep-2").build())
+        session.setRepeatMode(Player.REPEAT_MODE_ONE)
+        session.prepare()
+        idle()
+
+        assertTrue(fake.looping)
+    }
+
+    @Test
+    fun endedWithRepeatOne_doesNotAdvanceToNextItem() {
+        session.setMediaItem(MediaItem.builder().setMediaId("ep-1").build())
+        session.addMediaItem(MediaItem.builder().setMediaId("ep-2").build())
+        session.prepare()
+        session.setRepeatMode(Player.REPEAT_MODE_ONE)
+        fake.emitReady()
+        idle()
+
+        fake.emit { it.onStateChanged(com.hgtv.star.player.api.KernelState.ENDED) }
+        idle()
+
+        assertEquals("ep-1", session.currentMediaItem?.mediaId)
+        assertTrue(fake.stopCalled)
+        assertTrue(fake.prepareCalled)
+    }
+
+    @Test
     fun prepare_beforeItem_noCrash() {
         // 空 mediaItems 时 prepare() 是 no-op（contract：不崩溃、不置 READY）。
         val freshFake = FakeKernel()

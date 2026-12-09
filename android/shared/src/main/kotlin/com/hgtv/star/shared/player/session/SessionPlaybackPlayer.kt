@@ -282,6 +282,9 @@ class SessionPlaybackPlayer(
     override fun setRepeatMode(repeatMode: Int) {
         this.repeatMode = repeatMode
         kernel.setLooping(repeatMode == Player.REPEAT_MODE_ONE)
+        seamless.standbyHandle?.let {
+            runCatching { it.kernel.setLooping(repeatMode == Player.REPEAT_MODE_ONE) }
+        }
     }
 
     override fun getVideoSize(): VideoSize = VideoSize(videoWidth, videoHeight)
@@ -952,6 +955,15 @@ class SessionPlaybackPlayer(
     }
 
     private fun onEnded() {
+        if (repeatMode == Player.REPEAT_MODE_ONE && mediaItems.isNotEmpty()) {
+            // Exo/Media3 自己处理 looping；System/IJK/MPV 可能丢掉 prepare 前的标志，
+            // 或者内核仍然上报 ENDED。会话层这里是最后一道兜底：有下一集也不推进。
+            val current = mediaItems[currentIndex]
+            applySource(current, 0L)
+            prepareInternal()
+            kernel.setPlayWhenReady(true)
+            return
+        }
         if (currentIndex + 1 < mediaItems.size) {
             val textureStandbyReady =
                 useHostDualSeamless && standbySurfaceHost != null && seamless.standbyHandle != null && seamless.standbySurface != null

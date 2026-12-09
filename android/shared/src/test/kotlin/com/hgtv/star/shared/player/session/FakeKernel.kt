@@ -43,6 +43,8 @@ class FakeKernel(
         private set
     var clearSurfaceCalled = false
         private set
+    var looping = false
+        private set
 
     override fun initialize(config: PlayerKernelConfig, listener: KernelListener?) {
         initializeCalled = true
@@ -115,6 +117,12 @@ class FakeKernel(
     override fun setWakeLockEnabled(enabled: Boolean) {}
 
     override fun setVideoScalingMode(mode: Int) {}
+
+    override fun setLooping(looping: Boolean) {
+        this.looping = looping
+    }
+
+    override fun isLooping(): Boolean = looping
 
     override fun getPlaybackState(): Int = state
 
