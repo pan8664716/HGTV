@@ -169,4 +169,41 @@ class SessionPlaybackPlayerContractTest {
         assertEquals(0, session.currentMediaItemIndex)
         assertTrue(fake.prepareCalled)
     }
+
+    @Test
+    fun removeItemsAcrossCurrent_rebindsDeletedTail() {
+        session.setMediaItem(MediaItem.builder().setMediaId("ep-1").build())
+        session.addMediaItem(MediaItem.builder().setMediaId("ep-2").build())
+        session.addMediaItem(MediaItem.builder().setMediaId("ep-3").build())
+        session.addMediaItem(MediaItem.builder().setMediaId("ep-4").build())
+        session.prepare()
+        fake.emitReady()
+        idle()
+
+        session.removeMediaItems(0, 3)
+        idle()
+
+        assertEquals("ep-4", session.currentMediaItem?.mediaId)
+        assertEquals(0, session.currentMediaItemIndex)
+        assertTrue(fake.prepareCalled)
+    }
+
+    @Test
+    fun removeAllItems_stopsAndClearsCurrentItem() {
+        session.setMediaItem(MediaItem.builder().setMediaId("ep-1").build())
+        session.addMediaItem(MediaItem.builder().setMediaId("ep-2").build())
+        session.prepare()
+        fake.emitReady()
+        idle()
+        fake.emitFirstFrame()
+        idle()
+
+        session.removeMediaItems(0, 2)
+        idle()
+
+        assertEquals(-1, session.currentMediaItemIndex)
+        assertEquals(Player.STATE_IDLE, session.playbackState)
+        assertFalse(session.hasRenderedFirstFrame)
+        assertTrue(fake.stopCalled)
+    }
 }

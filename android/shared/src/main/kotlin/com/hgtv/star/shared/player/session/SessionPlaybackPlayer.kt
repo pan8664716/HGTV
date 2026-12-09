@@ -391,17 +391,20 @@ class SessionPlaybackPlayer(
     override fun removeMediaItems(fromIndex: Int, toIndex: Int) {
         val end = toIndex.coerceAtMost(mediaItems.size)
         if (fromIndex < 0 || fromIndex >= end) return
+        val currentBefore = currentIndex
         val removed = mediaItems.subList(fromIndex, end).toList()
         removed.forEach { closeProxy(it.mediaId) }
         mediaItems.subList(fromIndex, end).clear()
-        if (currentIndex >= end) currentIndex -= end - fromIndex
-        val removedCurrent = fromIndex <= currentIndex && currentIndex < end
-        if (removedCurrent) {
-            bindCurrentAfterRemoval()
-        } else if (currentIndex >= mediaItems.size) {
-            currentIndex = mediaItems.lastIndex
+        currentIndex = when {
+            currentBefore >= end -> currentBefore - (end - fromIndex)
+            currentBefore in fromIndex until end -> fromIndex
+            else -> currentBefore
         }
-        syncNextSource()
+        if (mediaItems.isEmpty() || currentBefore in fromIndex until end) {
+            bindCurrentAfterRemoval()
+        } else {
+            syncNextSource()
+        }
         dispatch { it.onPlaylistChanged(Player.PLAYLIST_CHANGE_REASON_SOURCE_UPDATE) }
     }
 
