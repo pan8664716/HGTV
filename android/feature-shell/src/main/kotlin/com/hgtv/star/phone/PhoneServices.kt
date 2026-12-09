@@ -5,6 +5,7 @@ import android.content.Context
 import com.hgtv.star.shared.player.uiKernel
 import android.os.Looper
 import android.os.Handler
+import com.hgtv.star.core.RemoteVideo
 import com.hgtv.star.core.PlayerKernel
 import com.hgtv.star.shared.data.AppRuntime
 import com.hgtv.star.shared.data.ArtworkLoader
@@ -138,7 +139,9 @@ object PhoneServices {
             return
         }
         val stale = synchronized(this) { exo }
-        if (stale != null) {
+        val needsSequential = stale != null &&
+            needsSequentialPlayerSwap(context, desired, stale)
+        if (stale != null && needsSequential) {
             android.util.Log.i(
                 "HGTV-PHONE",
                 "kernel changed ${kernelIdOf(stale)} -> ${desired.id}; async rebuild player",
@@ -149,7 +152,19 @@ object PhoneServices {
         newPlayerAsync(context, decoder, handleAudioFocus = true) { result ->
             result.onSuccess { player ->
                 synchronized(this) {
-                    if (exo == null && kernelIdOf(player) == desired.id) exo = player
+                    if (exo == null || exo === stale) exo = player
+                }
+                if (stale != null && !needsSequential) {
+                    // 支持并发的目标内核已经 READY 才释放旧实例；候选失败时旧实例还能继续播。
+                    // deliver 先把候选交给页面 attach，随后再回收旧输出面。
+                    deliver(result)
+                    mainHandler.post {
+                        runCatching { stale.release() }
+                    }
+                    return@onSuccess
+                }
+                synchronized(this) {
+                    if (exo == null) exo = player
                 }
             }
             deliver(result)
@@ -258,6 +273,20 @@ object PhoneServices {
 
     private fun kernelIdOf(player: PlaybackPlayer?): String? =
         (player as? SessionPlaybackPlayer)?.kernelId
+
+    /**
+     * MPV 这类单实例内核，以及共用同一个解密器的加密 MP4，必须先释放旧实例；
+     * HLS / 原始明文且目标内核支持并发时，可以先建候选再换。
+     */
+    private fun needsSequentialPlayerSwap(
+        context: Context,
+        desired: PlayerKernel,
+        old: PlaybackPlayer,
+    ): Boolean {
+        if (!uiKernel.supportsConcurrentInstances(context, desired)) return true
+        val remote = old.currentMediaItem?.localConfiguration?.tag as? RemoteVideo
+        return remote != null && !remote.info.hls && !remote.info.raw
+    }
 
     /**
      * 相邻预渲染播放器必须关闭音频焦点，否则 0 音量播放也会抢走当前集的焦点，
