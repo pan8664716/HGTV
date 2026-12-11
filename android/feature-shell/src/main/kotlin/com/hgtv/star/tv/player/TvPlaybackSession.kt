@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.hgtv.star.tv.player
+
+import com.hgtv.star.core.PictureWatchdog
+import com.hgtv.star.core.PlayerKernel
+import com.hgtv.star.core.PreparedSlot
+import com.hgtv.star.core.RemoteVideo
+import com.hgtv.star.core.VideoDecoderMode
+import com.hgtv.star.player.api.PlaybackPlayer
+import com.hgtv.star.player.api.Player
+import com.hgtv.star.tv.TvBufferProfile
+
+/**
+ * TV 播放会话状态。
+ *
+ * 从 [com.hgtv.star.tv.TvMainActivity] 抽出的第一步：把「播放器实例、当前流、
+ * 会话身份、位置进度、预取、看门狗」这六组字段收进来，Activity 保留同名
+ * 投影属性（读 / 写都转发到这里），既有扩展函数不需要改动即可工作。
+ *
+ * 后续步骤把 `TvMainActivity.xxx` 扩展函数逐文件迁到 `TvPlaybackSession.xxx`，
+ * 最终 Activity 只做 Android 生命周期壳。
+ */
+internal class TvPlaybackSession {
+
+    // ---- 播放器实例 ----
+
+    @Volatile var player: PlaybackPlayer? = null
+    val playerBuildLock = Any()
+    /** 解码方式 / 销毁会推进；异步建播放器完成后必须仍匹配，避免旧渲染器回装。 */
+    @Volatile var playerBuildEpoch = 0L
+    @Volatile var playerBuildPending = false
+    /** 当前 [player] 实际创建时使用的解码档位；设置页改档后用它发现旧实例。 */
+    @Volatile var builtPlayerDecoderMode: VideoDecoderMode? = null
+    /** 当前 [player] 实际使用的内核；设置页改档后用它发现旧实例。 */
+    @Volatile var builtPlayerKernel: PlayerKernel? = null
+    /** 最近一次起播按用户设置选的内核；tick 用它发现「设置页换了内核但还没重建」。 */
+    @Volatile var appliedUserKernelId: String? = null
+    /** 播放期已经切过一次内置 Exo；同一次播放会话不再来回跳。 */
+    @Volatile var kernelFallbackUsed = false
+    /** 本会话强制走内置 Exo（播放期回退），不改用户设置。 */
+    @Volatile var forceExoForSession = false
+    @Volatile var builtPlayerBufferProfile: TvBufferProfile? = null
+    @Volatile var playerDisposed = false
+    @Volatile var configuredPlayer: PlaybackPlayer? = null
+    var playerListener: Player.Listener? = null
+    var playerListenerPlayer: PlaybackPlayer? = null
+
+    // ---- 当前流与资源 ----
+
+    var video: RemoteVideo? = null
+    var playbackHttp: okhttp3.OkHttpClient? = null
+    @Volatile var lastStreamHost = ""
+    val playbackResources = TvPlaybackResourceRegistry()
+    /** 下一次取到地址后把备用 CDN host 提升为主地址。 */
+    var hostSwitchPending = false
+
+    // ---- 会话身份与切集清理 ----
+
+    var failureHandledSession = -1
+    var failureHandledAt = 0L
+    /** 去重窗的第二半键：同一次 1.5 秒内，同集只处理第一条错误。 */
+    var failureHandledEpisode = ""
+    var playedItemPending = false
+    var playedItemId = ""
+    var transitionCleanupToken = 0
+    var transitionMediaId = ""
+    var transitionReady = false
+    var transitionFirstFrame = false
+    var transitionDropRequested = false
+    var transitionConfirmAttempts = 0
+    var lastRenderedMediaId = ""
+
+    // ---- 位置与进度 ----
+
+    var pendingSeek: Long? = null
+    var startPosition = 0L
+    var lastEpisodeDuration = 0L
+    var advancedAt = 0L
+    var readySince = 0L
+
+    // ---- 预取 ----
+
+    var prefetchHttp: okhttp3.OkHttpClient? = null
+    @Volatile var playbackFetching = false
+    val playbackFetchSeq = java.util.concurrent.atomic.AtomicInteger(0)
+    val preparedNext = PreparedSlot<RemoteVideo>(clock = { android.os.SystemClock.elapsedRealtime() })
+    var prefetchJob: java.util.concurrent.Future<*>? = null
+    var prefetchScope: com.hgtv.star.core.RequestScope? = null
+    var prefetchedFor = ""
+
+    // ---- 缓冲指示 ----
+
+    var bufferingSuppressed = false
+
+    // ---- 看门狗 ----
+
+    var playbackWatchdog: Runnable? = null
+    var playbackWatchdogSession = -1
+    val playbackWatchdogState = PictureWatchdog(clock = { android.os.SystemClock.elapsedRealtime() })
+    var playbackStallWatchdog: Runnable? = null
+
+    // ---- 自动恢复 ----
+
+    var retryPending = false
+    var autoRecovery = false
+    var retryPosition = 0L
+    var retryEpisodeId = ""
+    var retryAutoplay = true
+}

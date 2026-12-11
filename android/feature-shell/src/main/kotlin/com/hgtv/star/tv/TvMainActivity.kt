@@ -55,6 +55,8 @@ import com.hgtv.star.shared.content.defaultRankTab
 
 
 class TvMainActivity: Activity() {
+    /** P0-03：播放会话状态从本 Activity 拆出的载体；下方字段全部转发到这里。 */
+    internal val playbackStore=com.hgtv.star.tv.player.TvPlaybackSession()
     val bg get()=TvStyle.background
     val white get()=TvStyle.text
     val muted get()=TvStyle.muted
@@ -122,20 +124,36 @@ class TvMainActivity: Activity() {
     internal val initializationSessionExpiredReceiver get()=sessionExpiredReceiver
     val prefetchWorker get()=com.hgtv.star.shared.architecture.AppExecutors.network.executor
     val danmakuWorker get()=com.hgtv.star.shared.architecture.AppExecutors.danmaku.executor
-    var prefetchHttp: okhttp3.OkHttpClient?=null
-    @Volatile var playbackFetching=false
+    var prefetchHttp: okhttp3.OkHttpClient?
+        get()=playbackStore.prefetchHttp
+        set(value) { playbackStore.prefetchHttp=value }
+    var playbackFetching: Boolean
+        get()=playbackStore.playbackFetching
+        set(value) { playbackStore.playbackFetching=value }
     /** 下一次取到地址后把备用 CDN host 提升为主地址。 */
-    var hostSwitchPending=false
+    var hostSwitchPending: Boolean
+        get()=playbackStore.hostSwitchPending
+        set(value) { playbackStore.hostSwitchPending=value }
     /** 非阻塞恢复提示是否占用播放状态行。 */
     var recoveryHintActive=false
     var recoveryRetry: (() -> Unit)?=null
-    val playbackFetchSeq=java.util.concurrent.atomic.AtomicInteger(0)
-    var playbackHttp: okhttp3.OkHttpClient?=null
-    val preparedNext=PreparedSlot<RemoteVideo>({ android.os.SystemClock.elapsedRealtime() })
-    var prefetchJob: java.util.concurrent.Future<*>?=null
-    var prefetchScope: RequestScope?=null
-    var prefetchedFor=""
-    var readySince=0L
+    val playbackFetchSeq: java.util.concurrent.atomic.AtomicInteger get()=playbackStore.playbackFetchSeq
+    var playbackHttp: okhttp3.OkHttpClient?
+        get()=playbackStore.playbackHttp
+        set(value) { playbackStore.playbackHttp=value }
+    val preparedNext: PreparedSlot<RemoteVideo> get()=playbackStore.preparedNext
+    var prefetchJob: java.util.concurrent.Future<*>?
+        get()=playbackStore.prefetchJob
+        set(value) { playbackStore.prefetchJob=value }
+    var prefetchScope: RequestScope?
+        get()=playbackStore.prefetchScope
+        set(value) { playbackStore.prefetchScope=value }
+    var prefetchedFor: String
+        get()=playbackStore.prefetchedFor
+        set(value) { playbackStore.prefetchedFor=value }
+    var readySince: Long
+        get()=playbackStore.readySince
+        set(value) { playbackStore.readySince=value }
     val ledger=com.hgtv.star.core.PlaybackAttemptLedger()
     var recommendRestored: Boolean
         get()=recommendStore().restored
@@ -144,31 +162,61 @@ class TvMainActivity: Activity() {
     var recommendFeedPending=false
     var recommendFeedTimer: Runnable?=null
     var recommendAfterFirstFrameScheduled=false
-    var bufferingSuppressed=false
+    var bufferingSuppressed: Boolean
+        get()=playbackStore.bufferingSuppressed
+        set(value) { playbackStore.bufferingSuppressed=value }
     var bufferingDots: com.hgtv.star.shared.ui.LoadingDotsView?=null
-    var advancedAt=0L
+    var advancedAt: Long
+        get()=playbackStore.advancedAt
+        set(value) { playbackStore.advancedAt=value }
     val playback=com.hgtv.star.shared.architecture.PlaybackController()
     val playbackPower by lazy { com.hgtv.star.shared.architecture.PlaybackPower(this) }
     val playbackSession: Int get()=playback.sessionId.toInt()
-    var failureHandledSession=-1
-    var failureHandledAt=0L
+    var failureHandledSession: Int
+        get()=playbackStore.failureHandledSession
+        set(value) { playbackStore.failureHandledSession=value }
+    var failureHandledAt: Long
+        get()=playbackStore.failureHandledAt
+        set(value) { playbackStore.failureHandledAt=value }
     /**
      * 去重窗的第二半键：同一次 1.5 秒内，同集只处理第一条错误；
      * 换集（playEpisode 或 finishSeamlessAdvance）后立即作废，
      * 不会吞掉新一集开播后的第一个真实错误。
      */
-    var failureHandledEpisode=""
-    var playedItemPending=false
-    var playedItemId=""
-    var transitionCleanupToken=0
-    var transitionMediaId=""
-    var transitionReady=false
-    var transitionFirstFrame=false
-    var transitionDropRequested=false
-    var transitionConfirmAttempts=0
-    var lastRenderedMediaId=""
-    internal val playbackResources=TvPlaybackResourceRegistry()
-    var lastEpisodeDuration=0L
+    var failureHandledEpisode: String
+        get()=playbackStore.failureHandledEpisode
+        set(value) { playbackStore.failureHandledEpisode=value }
+    var playedItemPending: Boolean
+        get()=playbackStore.playedItemPending
+        set(value) { playbackStore.playedItemPending=value }
+    var playedItemId: String
+        get()=playbackStore.playedItemId
+        set(value) { playbackStore.playedItemId=value }
+    var transitionCleanupToken: Int
+        get()=playbackStore.transitionCleanupToken
+        set(value) { playbackStore.transitionCleanupToken=value }
+    var transitionMediaId: String
+        get()=playbackStore.transitionMediaId
+        set(value) { playbackStore.transitionMediaId=value }
+    var transitionReady: Boolean
+        get()=playbackStore.transitionReady
+        set(value) { playbackStore.transitionReady=value }
+    var transitionFirstFrame: Boolean
+        get()=playbackStore.transitionFirstFrame
+        set(value) { playbackStore.transitionFirstFrame=value }
+    var transitionDropRequested: Boolean
+        get()=playbackStore.transitionDropRequested
+        set(value) { playbackStore.transitionDropRequested=value }
+    var transitionConfirmAttempts: Int
+        get()=playbackStore.transitionConfirmAttempts
+        set(value) { playbackStore.transitionConfirmAttempts=value }
+    var lastRenderedMediaId: String
+        get()=playbackStore.lastRenderedMediaId
+        set(value) { playbackStore.lastRenderedMediaId=value }
+    internal val playbackResources: TvPlaybackResourceRegistry get()=playbackStore.playbackResources
+    var lastEpisodeDuration: Long
+        get()=playbackStore.lastEpisodeDuration
+        set(value) { playbackStore.lastEpisodeDuration=value }
     lateinit var artwork: ArtworkLoader
     val artworkReady: Boolean get() = ::artwork.isInitialized
     private val artworkReleaseCallback={ releaseOffscreenCovers() }
@@ -190,17 +238,25 @@ class TvMainActivity: Activity() {
     var libraryLoadError: Throwable?=null
     var workScope: RequestScope?=null
     var workJob: java.util.concurrent.Future<*>?=null
-    var playerListener: Player.Listener?=null
-    var playerListenerPlayer: PlaybackPlayer?=null
+    var playerListener: Player.Listener?
+        get()=playbackStore.playerListener
+        set(value) { playbackStore.playerListener=value }
+    var playerListenerPlayer: PlaybackPlayer?
+        get()=playbackStore.playerListenerPlayer
+        set(value) { playbackStore.playerListenerPlayer=value }
     /** P1-02：绑定状态由 session 持有，UI 通过 coordinator 读写。 */
     internal var playbackBinding: com.hgtv.star.shared.player.session.PlaybackBinding?
         get()=playbackCoordinator.session.binding
         set(value){ playbackCoordinator.session.binding=value }
     var recommendSwitchStartedAt=0L
     var pendingCodecReport: Runnable?=null
-    var playbackWatchdog: Runnable?=null
-    var playbackWatchdogSession=-1
-    val playbackWatchdogState=com.hgtv.star.core.PictureWatchdog({ android.os.SystemClock.elapsedRealtime() })
+    var playbackWatchdog: Runnable?
+        get()=playbackStore.playbackWatchdog
+        set(value) { playbackStore.playbackWatchdog=value }
+    var playbackWatchdogSession: Int
+        get()=playbackStore.playbackWatchdogSession
+        set(value) { playbackStore.playbackWatchdogSession=value }
+    val playbackWatchdogState: com.hgtv.star.core.PictureWatchdog get()=playbackStore.playbackWatchdogState
     internal val debugOverlayState=TvDebugOverlayState()
     var debugPanel: LinearLayout?
         get()=debugOverlayState.panel
@@ -233,7 +289,9 @@ class TvMainActivity: Activity() {
     var debugCapabilityLoading: Boolean
         get()=debugOverlayState.capabilityLoading
         set(value) { debugOverlayState.capabilityLoading=value }
-    var playbackStallWatchdog: Runnable?=null
+    var playbackStallWatchdog: Runnable?
+        get()=playbackStore.playbackStallWatchdog
+        set(value) { playbackStore.playbackStallWatchdog=value }
     lateinit var playbackTitle: TextView
     var playerClock: TextView?=null
     var playbackInfo: View?=null
@@ -404,13 +462,25 @@ class TvMainActivity: Activity() {
     var historyClear: View?=null
     var historyClearInline=false
     var episodePanel: EpisodePanel?=null
-    var retryPending=false
-    var autoRecovery=false
-    var startPosition=0L
-    var retryPosition=0L
-    var retryEpisodeId=""
+    var retryPending: Boolean
+        get()=playbackStore.retryPending
+        set(value) { playbackStore.retryPending=value }
+    var autoRecovery: Boolean
+        get()=playbackStore.autoRecovery
+        set(value) { playbackStore.autoRecovery=value }
+    var startPosition: Long
+        get()=playbackStore.startPosition
+        set(value) { playbackStore.startPosition=value }
+    var retryPosition: Long
+        get()=playbackStore.retryPosition
+        set(value) { playbackStore.retryPosition=value }
+    var retryEpisodeId: String
+        get()=playbackStore.retryEpisodeId
+        set(value) { playbackStore.retryEpisodeId=value }
     var requestedAutoplay=true
-    var retryAutoplay=true
+    var retryAutoplay: Boolean
+        get()=playbackStore.retryAutoplay
+        set(value) { playbackStore.retryAutoplay=value }
     var foreground=false
     lateinit var connectivity: ConnectivityManager
     private var networkWatch: Cancellable?=null
@@ -652,26 +722,53 @@ class TvMainActivity: Activity() {
     val authorToken=java.util.concurrent.atomic.AtomicLong(0)
     var authorJob: java.util.concurrent.Future<*>?=null
     var authorFor=""
-    @Volatile internal var player: PlaybackPlayer?=null
-    val playerBuildLock=Any()
+    // P0-03：以下播放器实例字段全部由 [playbackSession] 持有，这里只做投影转发。
+    internal var player: PlaybackPlayer?
+        get()=playbackStore.player
+        set(value) { playbackStore.player=value }
+    val playerBuildLock: Any get()=playbackStore.playerBuildLock
     /** 解码方式 / 销毁会推进；异步建播放器完成后必须仍匹配，避免旧渲染器回装。 */
-    @Volatile internal var playerBuildEpoch=0L
-    @Volatile internal var playerBuildPending=false
+    internal var playerBuildEpoch: Long
+        get()=playbackStore.playerBuildEpoch
+        set(value) { playbackStore.playerBuildEpoch=value }
+    internal var playerBuildPending: Boolean
+        get()=playbackStore.playerBuildPending
+        set(value) { playbackStore.playerBuildPending=value }
     /** 当前 [player] 实际创建时使用的解码档位；设置页改档后用它发现旧实例。 */
-    @Volatile internal var builtPlayerDecoderMode: VideoDecoderMode?=null
+    internal var builtPlayerDecoderMode: VideoDecoderMode?
+        get()=playbackStore.builtPlayerDecoderMode
+        set(value) { playbackStore.builtPlayerDecoderMode=value }
     /** 当前 [player] 实际使用的内核；设置页改档后用它发现旧实例。 */
-    @Volatile internal var builtPlayerKernel: PlayerKernel?=null
+    internal var builtPlayerKernel: PlayerKernel?
+        get()=playbackStore.builtPlayerKernel
+        set(value) { playbackStore.builtPlayerKernel=value }
     /** 最近一次起播按用户设置选的内核；tick 用它发现「设置页换了内核但还没重建」。 */
-    @Volatile internal var appliedUserKernelId: String?=null
+    internal var appliedUserKernelId: String?
+        get()=playbackStore.appliedUserKernelId
+        set(value) { playbackStore.appliedUserKernelId=value }
     /** 播放期已经切过一次内置 Exo；同一次播放会话不再来回跳。 */
-    @Volatile internal var kernelFallbackUsed=false
+    internal var kernelFallbackUsed: Boolean
+        get()=playbackStore.kernelFallbackUsed
+        set(value) { playbackStore.kernelFallbackUsed=value }
     /** 本会话强制走内置 Exo（播放期回退），不改用户设置。 */
-    @Volatile internal var forceExoForSession=false
-    @Volatile internal var builtPlayerBufferProfile: TvBufferProfile?=null
-    @Volatile internal var playerDisposed=false
-    @Volatile internal var configuredPlayer: PlaybackPlayer?=null
-    var video: RemoteVideo?=null
-    @Volatile internal var lastStreamHost=""
+    internal var forceExoForSession: Boolean
+        get()=playbackStore.forceExoForSession
+        set(value) { playbackStore.forceExoForSession=value }
+    internal var builtPlayerBufferProfile: TvBufferProfile?
+        get()=playbackStore.builtPlayerBufferProfile
+        set(value) { playbackStore.builtPlayerBufferProfile=value }
+    internal var playerDisposed: Boolean
+        get()=playbackStore.playerDisposed
+        set(value) { playbackStore.playerDisposed=value }
+    internal var configuredPlayer: PlaybackPlayer?
+        get()=playbackStore.configuredPlayer
+        set(value) { playbackStore.configuredPlayer=value }
+    var video: RemoteVideo?
+        get()=playbackStore.video
+        set(value) { playbackStore.video=value }
+    internal var lastStreamHost: String
+        get()=playbackStore.lastStreamHost
+        set(value) { playbackStore.lastStreamHost=value }
     /** 只读投影：唯一写入口是内核事件（PlaybackStateSink）与显式恢复动作。 */
     val playbackReady: Boolean
         get()=playback.prepared
@@ -737,7 +834,9 @@ class TvMainActivity: Activity() {
     var nextSeasonOpening=false
     var nextSeasonFinishedFor=""
     var nextSeasonNotice: TextView?=null
-    var pendingSeek: Long?=null
+    var pendingSeek: Long?
+        get()=playbackStore.pendingSeek
+        set(value) { playbackStore.pendingSeek=value }
     /** 只读投影：FAILED 只能由 [PlaybackMachine] 的 Failed 事件进入、Recovered 退出。 */
     val playError: Boolean
         get()=playback.failed
