@@ -152,6 +152,12 @@ class TvMainActivity: Activity() {
     val playbackSession: Int get()=playback.sessionId.toInt()
     var failureHandledSession=-1
     var failureHandledAt=0L
+    /**
+     * 去重窗的第二半键：同一次 1.5 秒内，同集只处理第一条错误；
+     * 换集（playEpisode 或 finishSeamlessAdvance）后立即作废，
+     * 不会吞掉新一集开播后的第一个真实错误。
+     */
+    var failureHandledEpisode=""
     var playedItemPending=false
     var playedItemId=""
     var transitionCleanupToken=0

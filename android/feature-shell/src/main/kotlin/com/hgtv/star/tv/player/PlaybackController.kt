@@ -489,7 +489,7 @@ private fun TvMainActivity.finishSeamlessAdvance(
     // 1.5 秒内的第一个真实错误当成重复回调丢掉：画面全黑、`playError` 仍是 false、
     // 控制条还写着「播放中」，只能等 15 秒起播看门狗来救。上一集在片尾失败、300ms 后
     // 新一集立刻报 4001 或 IO，正是这条最常见的命中方式。
-    failureHandledSession=-1; failureHandledAt=0L
+    failureHandledSession=-1; failureHandledAt=0L; failureHandledEpisode=""
     // 标题只放剧名：集数由顶部那一项单独显示（见 [syncPlaybackInfo]）。
     playbackTitle.text=nextData.series.title
     // 集号这一格必须在这一帧就换掉：新 period 的第一帧已经上屏，读数还写着上一集，

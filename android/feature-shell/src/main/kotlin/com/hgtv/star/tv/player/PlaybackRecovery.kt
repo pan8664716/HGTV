@@ -244,6 +244,7 @@ private fun TvMainActivity.tryFallbackToBuiltInKernel(problem: Throwable): Boole
     kernelFallbackUsed=true
     // 与正常失败路径共用同一个去重窗：重建期间旧监听再报一次也不会多弹一张卡。
     failureHandledSession=playbackSession
+    failureHandledEpisode=detail?.episodes?.getOrNull(episodeIndex).orEmpty()
     failureHandledAt=android.os.SystemClock.elapsedRealtime()
     val at=runCatching { player?.currentPosition ?: startPosition }.getOrDefault(startPosition)
         .coerceAtLeast(0)
@@ -272,14 +273,17 @@ fun TvMainActivity.handleUnifiedPlaybackFailure(problem: Throwable, layer: Recov
     cancelSeamlessAdvance()
     clearSeamlessFrame()
     val now=android.os.SystemClock.elapsedRealtime()
+    val currentEpisode=detail?.episodes?.getOrNull(episodeIndex).orEmpty()
     if(layer==RecoveryLayer.PLAYER &&
         failureHandledSession==playbackSession &&
+        failureHandledEpisode==currentEpisode &&
         now-failureHandledAt in 0..1500 &&
         player?.playbackState!=Player.STATE_READY &&
         player?.playbackState!=Player.STATE_BUFFERING
     ) return
     if(layer==RecoveryLayer.PLAYER) {
         failureHandledSession=playbackSession
+        failureHandledEpisode=currentEpisode
         failureHandledAt=now
     }
     val queued=playbackResources.queuedEpisodeId!=null
