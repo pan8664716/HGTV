@@ -56,34 +56,39 @@ internal class SeamlessCoordinator(
         state.standbyMediaId = targetMediaId
         KernelHost.createAsync(host.kernelId, host.config, bridge) { result ->
             val nextHandle = result.getOrNull()
-            if (host.released) {
-                nextHandle?.release()
-                return@createAsync
+            // 收养决定收在纯函数里（见文件底部 [decideStandbyAdoption]），
+            // 让「回调晚于下一次 sync 到达」这类竞态的处理规则可以被单测钉死。
+            when (
+                decideStandbyAdoption(
+                    released = host.released,
+                    handleCreated = nextHandle != null,
+                    targetMediaId = targetMediaId,
+                    queuedMediaId = state.standbyMediaId,
+                    existingHandle = state.standbyHandle,
+                )
+            ) {
+                StandbyAdoption.DISCARD_NEW -> nextHandle?.release()
+                StandbyAdoption.DISPOSE -> dispose()
+                StandbyAdoption.ADOPT -> {
+                    val nextHandle = nextHandle ?: return@createAsync
+                    bridge.attach(nextHandle)
+                    state.standbyHandle = nextHandle
+                    runCatching {
+                        nextHandle.kernel.setAudioFocusEnabled(false)
+                        nextHandle.kernel.setWakeLockEnabled(false)
+                        nextHandle.kernel.setVolume(host.volume)
+                        nextHandle.kernel.setSpeed(host.speed)
+                        nextHandle.kernel.setLooping(false)
+                        host.videoScalingModeFlag?.let { nextHandle.kernel.setVideoScalingMode(it) }
+                        nextHandle.kernel.setPlayWhenReady(false)
+                        nextHandle.kernel.setSource(host.buildStandbySource(nextItem, 0L))
+                    }.onFailure {
+                        dispose()
+                        return@createAsync
+                    }
+                    prepareStandbyHandle(nextHandle)
+                }
             }
-            if (nextHandle == null) {
-                dispose()
-                return@createAsync
-            }
-            if (state.standbyMediaId != targetMediaId || state.standbyHandle != null) {
-                nextHandle.release()
-                return@createAsync
-            }
-            bridge.attach(nextHandle)
-            state.standbyHandle = nextHandle
-            runCatching {
-                nextHandle.kernel.setAudioFocusEnabled(false)
-                nextHandle.kernel.setWakeLockEnabled(false)
-                nextHandle.kernel.setVolume(host.volume)
-                nextHandle.kernel.setSpeed(host.speed)
-                nextHandle.kernel.setLooping(false)
-                host.videoScalingModeFlag?.let { nextHandle.kernel.setVideoScalingMode(it) }
-                nextHandle.kernel.setPlayWhenReady(false)
-                nextHandle.kernel.setSource(host.buildStandbySource(nextItem, 0L))
-            }.onFailure {
-                dispose()
-                return@createAsync
-            }
-            prepareStandbyHandle(nextHandle)
         }
     }
 
@@ -279,4 +284,36 @@ internal class SeamlessCoordinator(
         host.proxyLifecycle.setStandby(null)
         host.standbySurfaceHost?.releaseStandbySurface()
     }
+}
+
+/** [decideStandbyAdoption] 的三种结论：收养新 handle / 丢弃新 handle / 重置 standby。 */
+internal enum class StandbyAdoption {
+    ADOPT,
+    DISCARD_NEW,
+    DISPOSE,
+}
+
+/**
+ * createAsync 回调的收养决定（P0-2 增量二）。
+ *
+ * 回调可能晚于下一次 [SeamlessCoordinator.syncStandbyNextSource] 到达；
+ * 「晚到的回调该收养、丢弃还是重置」的规则以前内联在 lambda 里无法单测，
+ * 现在收进纯函数，五种竞态场景全部由 [SeamlessAdoptionTest] 钉死。
+ */
+internal fun decideStandbyAdoption(
+    released: Boolean,
+    handleCreated: Boolean,
+    targetMediaId: String,
+    queuedMediaId: String?,
+    existingHandle: KernelHandle?,
+): StandbyAdoption = when {
+    // 会话已释放：新 handle 直接丢弃（释放），不再触碰任何 standby 状态。
+    released -> StandbyAdoption.DISCARD_NEW
+    // 内核创建失败：清掉现有 standby（桥、镜像状态），让下一次 sync 重建。
+    !handleCreated -> StandbyAdoption.DISPOSE
+    // 回调晚到、排队目标已被下一次 sync 改写：这颗 handle 属于旧目标，丢弃。
+    queuedMediaId != targetMediaId -> StandbyAdoption.DISCARD_NEW
+    // 同目标重复回调（理论上被 sync 的早退守卫挡住，这里兜底）：丢弃重复。
+    existingHandle != null -> StandbyAdoption.DISCARD_NEW
+    else -> StandbyAdoption.ADOPT
 }
