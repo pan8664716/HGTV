@@ -210,25 +210,12 @@ class PlaybackSession(
 
     fun release() = controller.release()
 
-    fun decideFailure(
-        facts: FailureFacts,
-        attr: FailureAttribution,
-        recommendFailures: Int = 0,
-    ): FailureAction = PlaybackFailurePolicy.decide(
-        facts = facts,
-        attr = attr,
-        ledger = ledger,
-        session = policy,
-        recommendFailures = recommendFailures,
-    )
-
     /**
      * P1-04：旧决策事实 → 统一 [RecoveryAction] 出口的唯一入口。
      *
      * 内部仍走 [PlaybackFailurePolicy.decide]（它带着 ledger 预算、session manualHint
      * 与 PlaybackDegradation 的完整 nuanced 规则，直接换引擎会丢行为），
-     * 但出口统一为 [RecoveryAction]：TV/Phone 调用方从此只认一种 action 类型，
-     * `decideFailure` 逐步退役后，规则引擎可以安全地合并成一份。
+     * 但对外只暴露 [RecoveryAction]：TV/Phone 只认一种 action 类型。
      */
     fun decideUnifiedFailure(
         facts: FailureFacts,

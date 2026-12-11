@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.hgtv.star.shared.feature.player
 
-import com.hgtv.star.core.FailureAction
 import com.hgtv.star.core.FailureAttribution
 import com.hgtv.star.core.FailureFacts
 import com.hgtv.star.core.RecoveryDecision
@@ -91,16 +90,10 @@ class PlaybackCoordinator(
 
     fun claimFailure(): Long? = session.claimFailure()
 
-    fun decideFailure(
-        facts: FailureFacts,
-        attr: FailureAttribution,
-        recommendFailures: Int = 0,
-    ): FailureAction = session.decideFailure(facts, attr, recommendFailures)
-
     fun decideRecovery(request: RecoveryRequest): RecoveryDecision =
         session.decideRecovery(request)
 
-    /** P1-04：统一出口——内部走 policy 规则，返回 [RecoveryAction]，调用方逐步迁移到这里。 */
+    /** 统一失败决策出口：TV / Phone 只认 [RecoveryDecision]。 */
     fun decideUnifiedFailure(
         facts: FailureFacts,
         attr: FailureAttribution,
