@@ -103,9 +103,8 @@ class TvMainActivity: Activity() {
             store = recommendStore(),
         )
     }
-    val playbackSource by lazy {
-        com.hgtv.star.shared.architecture.PlaybackSourceCoordinator()
-    }
+    val playbackSource: com.hgtv.star.shared.architecture.PlaybackSourceCoordinator
+        get()=playbackStore.playbackSource
 
     val networkCleanup get()=com.hgtv.star.shared.architecture.AppExecutors.network.executor
     private val sessionExpiredReceiver=object: android.content.BroadcastReceiver() {
@@ -354,10 +353,8 @@ class TvMainActivity: Activity() {
             playEpisode(episodeIndex,positionMs,requestedAutoplay,recovering=true,keepMedia=true)
         }
     }
-    val playbackCoordinator by lazy {
-        com.hgtv.star.shared.feature.player.PlaybackCoordinator(
-            session=playbackSessionState,
-            source=playbackSource,
+    val playbackCoordinator: com.hgtv.star.shared.feature.player.PlaybackCoordinator by lazy {
+        playbackStore.createCoordinator(
             host=playerHost,
             library=library,
             account=accountController,

@@ -126,6 +126,33 @@ internal class TvPlaybackSession {
         policy = sessionPlayback,
     )
     val playbackToasts = com.hgtv.star.core.ToastDeduper()
+    /** 取地址 / 索引 / 缓存的共享协调器；预取与起播走同一份。 */
+    val playbackSource = com.hgtv.star.shared.architecture.PlaybackSourceCoordinator()
+
+    /**
+     * 播放行为共享编排门面。
+     *
+     * [com.hgtv.star.shared.feature.player.PlayerHost]、[Library] 和
+     * [AccountController] 由 Activity 注入；session 只持有 coordinator 引用，
+     * 不自己构造它们。
+     */
+    @Volatile var playbackCoordinator: com.hgtv.star.shared.feature.player.PlaybackCoordinator? = null
+
+    fun createCoordinator(
+        host: com.hgtv.star.shared.feature.player.PlayerHost,
+        library: com.hgtv.star.shared.data.Library,
+        account: com.hgtv.star.shared.feature.account.AccountController?,
+    ): com.hgtv.star.shared.feature.player.PlaybackCoordinator {
+        val coordinator = com.hgtv.star.shared.feature.player.PlaybackCoordinator(
+            session = playbackSessionState,
+            source = playbackSource,
+            host = host,
+            library = library,
+            account = account,
+        )
+        playbackCoordinator = coordinator
+        return coordinator
+    }
 
     /**
      * 销毁时的全量重置：Activity 重建 / 换剧时调用，防止旧会话的代际号、
