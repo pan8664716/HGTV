@@ -234,9 +234,13 @@ class SystemPlaybackKernel(private val context: Context) : PlayerKernel {
     /**
      * 部分盒子在 Seek 完成前读位置仍是旧值，只有在 `OnSeekCompleteListener` 尚未触发时
      * 才保留一次 1.2s 超时校验；正常完成 Seek 的设备不会在 1.2s 后再次被强行回拉。
+     *
+     * 门槛从 3s 降到 500ms：短目标 seek 也要跑校验。`landedWrong` 的
+     * drift > 5s 门槛保持不变，小目标误判会被它挡住——真正能触发重试的
+     * 只有「seek 到 0.5–3s 却被 keyframe 落到 8s 之外」这类远端错位。
      */
     private fun verifySeek(target: Long) {
-        if (target <= 3_000L) return
+        if (target <= 500L) return
         val token = ++seek.token
         main.postDelayed({
             if (released || token != seek.token || !prepared || !seek.inFlight || scrubbingActive) return@postDelayed
