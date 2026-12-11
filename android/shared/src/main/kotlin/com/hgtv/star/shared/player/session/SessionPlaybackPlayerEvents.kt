@@ -227,6 +227,11 @@ internal fun SessionPlaybackPlayer.onHandleMediaItemTransition(source: KernelHan
     videoWidth = 0
     videoHeight = 0
     videoFormat = Format("", "", "", 0, 0, 0f, 0, 0)
+    // transition 后立即回读一次时长：Exo 的自动推进不伴随新的 READY 回调，
+    // MPV 在 FILE_LOADED 时时长也已就绪；不回读会让 UI 进度条在
+    // transition → 下一次状态回调之间闪一帧 0。getter 内部只在
+    // live > 0 时写回 durationMs，内核尚未就绪时保持 0，无副作用。
+    getDuration()
     syncNextSource()
     dispatch { it.onMediaItemTransition(mediaItems[index], reason) }
     if (instantNativeFrame) {
