@@ -78,7 +78,13 @@ internal class GuardedPlayerKernel(
 
     override fun clearNextSource() = call("clearNextSource") { delegate.clearNextSource() }
 
-    override fun advanceToNext(): Boolean = get("advanceToNext", false) {
+    /**
+     * P3-03：advanceToNext 是「尝试」语义——失败返回 false，会话层有
+     * applySource 重建兜底。若在这里报错误通道，会话会先收到 onError
+     * （复位源级状态 + 派发错误页），紧接着 fallback 重建又开始跑，
+     * 两条路径互相打架。降级为只记日志。
+     */
+    override fun advanceToNext(): Boolean = read("advanceToNext", false) {
         try {
             delegate.advanceToNext()
         } catch (_: AbstractMethodError) {
@@ -160,7 +166,7 @@ internal class GuardedPlayerKernel(
         } catch (_: AbstractMethodError) {
             false
         } catch (problem: Throwable) {
-            report("isLooping", problem)
+            logFailure("isLooping", problem)
             false
         }
     }
@@ -173,9 +179,26 @@ internal class GuardedPlayerKernel(
     private inline fun <T> get(operation: String, fallback: T, block: () -> T): T {
         if (released) return fallback
         return runCatching(block).getOrElse {
-            report(operation, it)
+            // P3-03：getter 失败不再进错误通道。IJK 释放竞态时
+            // getCurrentPosition / getDuration 抛一次异常，原来会派发
+            // KERNEL_INTERNAL 错误，触发一次与播放无关的恢复循环。
+            // getter 只记日志 + 返回安全默认值。
+            logFailure(operation, it)
             fallback
         }
+    }
+
+    /** 只读探测的通用降级路径：记日志，不置 lastError，不派发错误。 */
+    private inline fun <T> read(operation: String, fallback: T, block: () -> T): T {
+        if (released) return fallback
+        return runCatching(block).getOrElse {
+            logFailure(operation, it)
+            fallback
+        }
+    }
+
+    private fun logFailure(operation: String, problem: Throwable) {
+        KernelLog.warn("Kernel $kernelId.$operation failed (logged only)", problem)
     }
 
     private fun report(operation: String, problem: Throwable) {
