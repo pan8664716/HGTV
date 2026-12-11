@@ -112,6 +112,32 @@ internal class TvPlaybackSession {
     var isActivityDestroyed: () -> Boolean = { true }
     /** 旧集资源释放回调（Activity 侧 closeTransport / releaseRetiring）。 */
     var onRetirePreviousEpisode: (() -> Unit)? = null
+    /** 缓冲指示变化回调（Activity 侧 syncBufferingDots 刷新三点动画）。 */
+    var onBufferingIndicatorChanged: (() -> Unit)? = null
+    private val restoreBufferingRunnable = Runnable {
+        bufferingSuppressed = false
+        onBufferingIndicatorChanged?.invoke()
+    }
+
+    /**
+     * 无感切集时的缓冲指示：过渡那一两百毫秒不转圈，画面停在上一集最后一帧就够了。
+     *
+     * 默认只关到新源 READY 为止，而且**最多 [timeoutMs]**——万一预热的数据被换出、
+     * 新源还得走网络，转圈该回来就得回来，不能让用户对着一帧静止画面干等。
+     */
+    fun suppressBufferingUi(timeoutMs: Long = 1200L) {
+        bufferingSuppressed = true
+        onBufferingIndicatorChanged?.invoke()
+        mainHandler?.removeCallbacks(restoreBufferingRunnable)
+        mainHandler?.postDelayed(restoreBufferingRunnable, timeoutMs)
+    }
+
+    fun restoreBufferingUi() {
+        if (!bufferingSuppressed) return
+        bufferingSuppressed = false
+        mainHandler?.removeCallbacks(restoreBufferingRunnable)
+        onBufferingIndicatorChanged?.invoke()
+    }
 
     /**
      * 作废当前自动切集的清理任务：下一次自动切集会生成新令牌。

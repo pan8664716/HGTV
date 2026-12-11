@@ -58,15 +58,10 @@ fun TvMainActivity.closeTransport(http: okhttp3.OkHttpClient?) {
  * 调用方可以传更长的首帧窗口。
  */
 fun TvMainActivity.suppressBufferingUi(timeoutMs: Long=1200L) {
-    bufferingSuppressed=true
-    syncBufferingDots()
-    main.removeCallbacks(restoreBuffering); main.postDelayed(restoreBuffering,timeoutMs)
+    playbackStore.suppressBufferingUi(timeoutMs)
 }
 fun TvMainActivity.restoreBufferingUi() {
-    if(!bufferingSuppressed) return
-    bufferingSuppressed=false
-    main.removeCallbacks(restoreBuffering)
-    syncBufferingDots()
+    playbackStore.restoreBufferingUi()
 }
 
 /** 把 PlaybackPlayer 的缓冲状态映射到统一三点动画；过渡窗口内临时隐藏。 */

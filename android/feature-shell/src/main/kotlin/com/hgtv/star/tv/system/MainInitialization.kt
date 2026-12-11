@@ -255,6 +255,7 @@ internal fun TvMainActivity.initializeMainAfterFirstFrameImpl(state: Bundle?) {
     playbackStore.mainHandler=main
     playbackStore.isActivityDestroyed={ isDestroyed }
     playbackStore.onRetirePreviousEpisode={ retirePreviousEpisode() }
+    playbackStore.onBufferingIndicatorChanged={ syncBufferingDots() }
     if(foreground) {
         main.removeCallbacks(initializationTick)
         main.post(initializationTick)

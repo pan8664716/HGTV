@@ -69,6 +69,7 @@ internal fun TvMainActivity.onDestroyImpl(superOnDestroy: () -> Unit) {
     playbackStore.mainHandler=null
     playbackStore.isActivityDestroyed={ true }
     playbackStore.onRetirePreviousEpisode=null
+    playbackStore.onBufferingIndicatorChanged=null
     if(artwork.releaseHiddenCovers===initializationArtworkReleaseCallback) artwork.releaseHiddenCovers=null
     releaseCatalogViews(); mediaSession?.release(); mediaSession=null; main.removeCallbacksAndMessages(null)
     // 页面级协程作用域：只取消「属于这个 Activity」的协程，**不碰**线程池。
