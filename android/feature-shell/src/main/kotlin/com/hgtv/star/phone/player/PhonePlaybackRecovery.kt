@@ -354,7 +354,22 @@ private fun PhonePlayerActivity.decideAndRun(error: PlaybackException, attr: Fai
         // 手机这一条路径永远是「播放页」：推荐页有自己的一套（`PhoneFeedView` 换下一部）。
         onRecommend = false,
     )
-    when (val action = playbackCoordinator.decideUnifiedFailure(facts, attr).action) {
+    // 与 handleUnifiedPlaybackFailure 同走新引擎：旧 PlaybackFailurePolicy
+    // 在这里只做二次重入（队列项接不回来时带着 queued=false 再判一次），
+    // 不再让它成为另一条独立的决策路径。
+    val request = PlaybackFailures.recoveryRequest(
+        problem = error,
+        layer = com.hgtv.star.core.RecoveryLayer.PLAYER,
+        surface = com.hgtv.star.core.RecoverySurface.FORMAL,
+        info = if (queued) queuedVideo?.info else remote?.info,
+        fallbackQuality = playbackMaxQuality,
+        mode = playbackDecoderMode,
+        networkAvailable = connectivityManager()?.hasInternet() != false,
+        queued = queued,
+        queuedNearEnd = queuedNearEnd,
+        stageOverride = failureStage,
+    )
+    when (val action = playbackCoordinator.decideRecovery(request).action) {
         is com.hgtv.star.core.RecoveryAction.RefetchStream -> refetchAndReplay(action, attr)
         com.hgtv.star.core.RecoveryAction.RecoverQueuedCurrent -> {
             if (!recoverQueuedCurrent(position)) {
