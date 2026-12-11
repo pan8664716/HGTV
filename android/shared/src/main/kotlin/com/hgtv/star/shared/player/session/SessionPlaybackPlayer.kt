@@ -156,6 +156,58 @@ class SessionPlaybackPlayer(
         frameMonitor.resetKernelFrameReports()
         coreState = PlaybackCoreState.resetFrom(coreState)
     }
+
+    /**
+     * P3-02：无缝 promote 的核心状态落地（唯一写入口）。
+     *
+     * 顺序与拆分前 promoteIfReady 的写块逐行一致：代理晋升 → 索引推进 →
+     * handle 换正 → 源级快照落 coreState → 清 next 排队标记。
+     * firstFrameSeen 在 promote 的两个分支（双 Surface / 单 Surface）里都
+     * 复位 false，一并收进来。
+     */
+    internal fun adoptStandbyCore(
+        nextHandle: KernelHandle,
+        nextItem: MediaItem,
+        readyNow: Boolean,
+        nextDurationMs: Long,
+        nextBufferedMs: Long,
+        nextWidth: Int,
+        nextHeight: Int,
+        nextFormat: Format,
+    ) {
+        proxyLifecycle.promoteStandby(nextItem.mediaId)
+        currentIndex++
+        activeHandle = nextHandle
+        coreState = coreState.copy(
+            prepared = readyNow,
+            lastError = null,
+            firstFrameSeen = false,
+            durationMs = nextDurationMs.takeIf { it > 0L }
+                ?: runCatching { nextHandle.kernel.getDuration() }.getOrDefault(0L),
+            bufferedMs = nextBufferedMs,
+            videoWidth = nextWidth,
+            videoHeight = nextHeight,
+            videoFormat = nextFormat,
+        )
+        nextQueuedMediaId = null
+    }
+
+    /**
+     * P3-02：标记首帧并派发（coordinator promote / commit 路径用）。
+     *
+     * 与 [onHandleFirstFrameRendered] 不同：这里不调
+     * `eventBus.onRenderedFirstFrame`——保持拆分前行为；两条首帧路径的
+     * analytics 钩子差异在 TransitionProtocol 统一时再修。
+     *
+     * @return 是否本次新标记（此前未见过首帧）。
+     */
+    internal fun markFirstFrameSeen(): Boolean {
+        if (firstFrameSeen) return false
+        firstFrameSeen = true
+        dispatch { it.onRenderedFirstFrame() }
+        seamlessFrameListener?.onSeamlessFirstFrame()
+        return true
+    }
     override fun isReleased(): Boolean = released
 
     /**

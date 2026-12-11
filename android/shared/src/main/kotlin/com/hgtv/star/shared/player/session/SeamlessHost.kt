@@ -4,7 +4,6 @@ package com.hgtv.star.shared.player.session
 import android.os.Handler
 import com.hgtv.star.player.api.Format
 import com.hgtv.star.player.api.MediaItem
-import com.hgtv.star.player.api.PlaybackException
 import com.hgtv.star.player.api.Player
 import com.hgtv.star.player.api.PlayerKernel
 import com.hgtv.star.player.api.PlayerKernelConfig
@@ -14,11 +13,14 @@ import com.hgtv.star.player.host.KernelHandle
 /**
  * SeamlessCoordinator 对 SessionPlaybackPlayer 的依赖边界。
  *
- * 该接口只描述无缝换集需要的会话操作，避免协调器直接读写一千行的
- * SessionPlaybackPlayer 类型。字段名与会话保持一致，减小拆分 diff。
+ * P3-02 收口后写面只剩 [nextQueuedMediaId] 一个可写字段与三个显式操作
+ * （[setState] / [adoptStandbyCore] / [markFirstFrameSeen]）；promote 的
+ * 逐字段写（prepared / lastError / 时长 / 尺寸 / 格式 / 首帧）全部收进
+ * 会话唯一写入口，接口从「12 个可写镜像」瘦成「读模型 + 显式写操作」。
  */
 internal interface SeamlessHost {
-    var activeHandle: KernelHandle
+    // ---- 读模型：coordinator 只读不写 ----
+    val activeHandle: KernelHandle
     val kernel: PlayerKernel
     val main: Handler
     val eventBus: SessionEventBus
@@ -30,18 +32,11 @@ internal interface SeamlessHost {
     val config: PlayerKernelConfig
     val kernelId: String
     val useHostDualSeamless: Boolean
-
-    var currentIndex: Int
-    var nextQueuedMediaId: String?
-    var prepared: Boolean
-    var released: Boolean
-    var firstFrameSeen: Boolean
-    var lastError: PlaybackException?
-    var durationMs: Long
-    var bufferedMs: Long
-    var videoWidth: Int
-    var videoHeight: Int
-    var videoFormat: Format
+    val currentIndex: Int
+    val released: Boolean
+    val firstFrameSeen: Boolean
+    val videoWidth: Int
+    val videoHeight: Int
 
     val audioFocusEnabledFlag: Boolean
     val wakeLockEnabledFlag: Boolean
@@ -51,8 +46,32 @@ internal interface SeamlessHost {
     val playWhenReadyFlag: Boolean
     val videoScalingModeFlag: Int?
 
+    // ---- 写操作：唯一允许的状态写入点 ----
+
+    /** 内建 next 排队标记（native seamless 路径的队列去重键）。 */
+    var nextQueuedMediaId: String?
+
     fun setState(next: Int)
     fun dispatch(block: (Player.Listener) -> Unit)
+
+    /**
+     * promote 的核心状态唯一写入口：代理晋升、索引推进、handle 换正、
+     * coreState 快照一次到位。实现见 [SessionPlaybackPlayer.adoptStandbyCore]。
+     */
+    fun adoptStandbyCore(
+        nextHandle: KernelHandle,
+        nextItem: MediaItem,
+        readyNow: Boolean,
+        nextDurationMs: Long,
+        nextBufferedMs: Long,
+        nextWidth: Int,
+        nextHeight: Int,
+        nextFormat: Format,
+    )
+
+    /** 首帧标记唯一入口；返回是否本次新标记。 */
+    fun markFirstFrameSeen(): Boolean
+
     fun now(): Long
     fun onHandleAudioSessionId(source: KernelHandle, audioSessionId: Int)
     fun buildSource(item: MediaItem, startPositionMs: Long): PlaybackSource
@@ -63,9 +82,8 @@ internal interface SeamlessHost {
 internal class SeamlessSessionHost(
     private val session: SessionPlaybackPlayer,
 ) : SeamlessHost {
-    override var activeHandle: KernelHandle
+    override val activeHandle: KernelHandle
         get() = session.activeHandle
-        set(value) { session.activeHandle = value }
     override val kernel: PlayerKernel
         get() = session.kernel
     override val main: Handler
@@ -88,41 +106,16 @@ internal class SeamlessSessionHost(
         get() = session.kernelId
     override val useHostDualSeamless: Boolean
         get() = session.useHostDualSeamless
-
-    override var currentIndex: Int
+    override val currentIndex: Int
         get() = session.currentIndex
-        set(value) { session.currentIndex = value }
-    override var nextQueuedMediaId: String?
-        get() = session.nextQueuedMediaId
-        set(value) { session.nextQueuedMediaId = value }
-    override var prepared: Boolean
-        get() = session.prepared
-        set(value) { session.prepared = value }
-    override var released: Boolean
+    override val released: Boolean
         get() = session.released
-        set(value) { session.released = value }
-    override var firstFrameSeen: Boolean
+    override val firstFrameSeen: Boolean
         get() = session.firstFrameSeen
-        set(value) { session.firstFrameSeen = value }
-    override var lastError: PlaybackException?
-        get() = session.lastError
-        set(value) { session.lastError = value }
-    override var durationMs: Long
-        get() = session.durationMs
-        set(value) { session.durationMs = value }
-    override var bufferedMs: Long
-        get() = session.bufferedMs
-        set(value) { session.bufferedMs = value }
-    override var videoWidth: Int
+    override val videoWidth: Int
         get() = session.videoWidth
-        set(value) { session.videoWidth = value }
-    override var videoHeight: Int
+    override val videoHeight: Int
         get() = session.videoHeight
-        set(value) { session.videoHeight = value }
-    override var videoFormat: Format
-        get() = session.videoFormat
-        set(value) { session.videoFormat = value }
-
     override val audioFocusEnabledFlag: Boolean
         get() = session.audioFocusEnabledFlag
     override val wakeLockEnabledFlag: Boolean
@@ -138,8 +131,34 @@ internal class SeamlessSessionHost(
     override val videoScalingModeFlag: Int?
         get() = session.videoScalingModeFlag
 
+    override var nextQueuedMediaId: String?
+        get() = session.nextQueuedMediaId
+        set(value) {
+            session.nextQueuedMediaId = value
+        }
+
     override fun setState(next: Int) = session.setState(next)
     override fun dispatch(block: (Player.Listener) -> Unit) = session.dispatch(block)
+    override fun adoptStandbyCore(
+        nextHandle: KernelHandle,
+        nextItem: MediaItem,
+        readyNow: Boolean,
+        nextDurationMs: Long,
+        nextBufferedMs: Long,
+        nextWidth: Int,
+        nextHeight: Int,
+        nextFormat: Format,
+    ) = session.adoptStandbyCore(
+        nextHandle,
+        nextItem,
+        readyNow,
+        nextDurationMs,
+        nextBufferedMs,
+        nextWidth,
+        nextHeight,
+        nextFormat,
+    )
+    override fun markFirstFrameSeen(): Boolean = session.markFirstFrameSeen()
     override fun now(): Long = session.now()
     override fun onHandleAudioSessionId(source: KernelHandle, audioSessionId: Int) =
         session.onHandleAudioSessionId(source, audioSessionId)

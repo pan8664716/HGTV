@@ -140,20 +140,18 @@ internal class SeamlessCoordinator(
         // 先完整捕获快照，再一次性清空：字段清单只维护在 clearStandby 一处，
         // 不会出现「加了一个 standby 字段但这里忘清」的半一致性状态。
         state.clearStandby()
-
-        host.proxyLifecycle.promoteStandby(nextItem.mediaId)
-
-        host.currentIndex++
-        host.activeHandle = nextHandle
-        host.prepared = readyNow
-        host.lastError = null
-        host.nextQueuedMediaId = null
-        host.durationMs = nextDuration.takeIf { it > 0L }
-            ?: runCatching { nextHandle.kernel.getDuration() }.getOrDefault(0L)
-        host.bufferedMs = nextBuffered
-        host.videoWidth = nextWidth
-        host.videoHeight = nextHeight
-        host.videoFormat = nextFormat
+        // 核心状态落地收进会话唯一写入口（P3-02）：代理晋升、索引推进、
+        // handle 换正、coreState 快照一次到位，coordinator 不再逐字段写。
+        host.adoptStandbyCore(
+            nextHandle = nextHandle,
+            nextItem = nextItem,
+            readyNow = readyNow,
+            nextDurationMs = nextDuration,
+            nextBufferedMs = nextBuffered,
+            nextWidth = nextWidth,
+            nextHeight = nextHeight,
+            nextFormat = nextFormat,
+        )
 
         if (useTextureDualSurface) {
             runCatching {
@@ -165,7 +163,6 @@ internal class SeamlessCoordinator(
             host.proxyLifecycle.setRetiring(oldProxy)
             state.pendingStandbySwap = true
             state.pendingCommitSurface = nextSurface
-            host.firstFrameSeen = false
         } else {
             runCatching { oldHandle.kernel.clearSurface() }
             runCatching { oldHandle.kernel.stop() }
@@ -176,7 +173,6 @@ internal class SeamlessCoordinator(
             if (!wasPrepared) {
                 runCatching { nextHandle.kernel.prepare() }
             }
-            host.firstFrameSeen = false
         }
 
         runCatching {
@@ -226,9 +222,7 @@ internal class SeamlessCoordinator(
             host.main.postDelayed(
                 {
                     if (!host.released && host.activeHandle === nextHandle && !host.firstFrameSeen) {
-                        host.firstFrameSeen = true
-                        host.dispatch { it.onRenderedFirstFrame() }
-                        host.seamlessFrameListener?.onSeamlessFirstFrame()
+                        host.markFirstFrameSeen()
                     }
                 },
                 80L,
@@ -261,11 +255,7 @@ internal class SeamlessCoordinator(
             if (newSurface != null && newSurface.isValid) {
                 host.surfaceCoordinator.commit(newSurface)
             }
-            if (!host.firstFrameSeen) {
-                host.firstFrameSeen = true
-                host.dispatch { it.onRenderedFirstFrame() }
-                host.seamlessFrameListener?.onSeamlessFirstFrame()
-            }
+            host.markFirstFrameSeen()
         }
         if (committed && !host.released) {
             syncNextSource()
