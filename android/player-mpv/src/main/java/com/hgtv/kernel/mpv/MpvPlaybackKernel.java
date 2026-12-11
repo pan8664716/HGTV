@@ -500,6 +500,9 @@ public final class MpvPlaybackKernel implements PlayerKernel {
         final int generation = ++loadGeneration;
         try {
             MPVLib.command(new String[]{"stop"});
+            // B3：stop 后无当前文件，playlist-clear 全清残留条目。连播/换源不再让
+            // 内建 playlist 无限增长；新 loadfile 的下一集固定从 pos=1 起排。
+            MPVLib.command(new String[]{"playlist-clear"});
             applyHeaders(source);
             MPVLib.setPropertyString("pause", playWhenReady ? "no" : "yes");
             MPVLib.command(new String[]{"loadfile", source.uri(), "replace"});
@@ -531,6 +534,8 @@ public final class MpvPlaybackKernel implements PlayerKernel {
         final int generation = ++loadGeneration;
         try {
             MPVLib.command(new String[]{"stop"});
+            // 同 loadSource：换面重建也先清残留 playlist。
+            MPVLib.command(new String[]{"playlist-clear"});
             if (currentSource != null) {
                 applyHeaders(currentSource);
             }
@@ -1061,6 +1066,16 @@ public final class MpvPlaybackKernel implements PlayerKernel {
                 lastProbeTimePos = -1.0;
                 pendingSeekMs = 0L;
                 firstFrameDispatched = false;
+                lastEndWatchPosition = -1;
+                startEndWatch();
+                // B3：清掉已播条目，防止内建 playlist 随连播无限增长。
+                // 必须在 onMediaItemTransition 之前：会话收到 transition 会立即
+                // syncNextSource append 下一集，先 append 后 clear 会把刚入队的
+                // 下一集一起清掉。playlist-clear 保留当前文件、丢弃已播条目。
+                try {
+                    MPVLib.command(new String[]{"playlist-clear"});
+                } catch (Throwable ignored) {
+                }
                 if (listener != null) {
                     listener.onMediaItemTransition(mediaId);
                 }
@@ -1070,8 +1085,6 @@ public final class MpvPlaybackKernel implements PlayerKernel {
                     listener.onVideoSizeChanged(getVideoWidth(), getVideoHeight());
                     listener.onIsPlayingChanged(isPlaying());
                 }
-                lastEndWatchPosition = -1;
-                startEndWatch();
                 startFirstFramePoll();
                 startFrameProbe();
                 return;
