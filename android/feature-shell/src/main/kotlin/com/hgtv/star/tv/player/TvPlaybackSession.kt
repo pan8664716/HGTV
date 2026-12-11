@@ -106,4 +106,24 @@ internal class TvPlaybackSession {
     var retryPosition = 0L
     var retryEpisodeId = ""
     var retryAutoplay = true
+
+    // ---- 决策门面 ----
+
+    /** 播放状态机（`PlaybackMachine.reduce` 的唯一写入口）。 */
+    val playback = com.hgtv.star.shared.architecture.PlaybackController()
+    /** 按集计的自动重试 / 队列重开 / 地址自愈预算。 */
+    val ledger = com.hgtv.star.core.PlaybackAttemptLedger()
+    /** 会话级降档 / 重建 / 手动处置状态。 */
+    val sessionPlayback = com.hgtv.star.core.SessionPlaybackPolicy()
+    /**
+     * 播放行为共享门面：controller / ledger / policy 收在一起。
+     * [com.hgtv.star.shared.feature.player.PlaybackCoordinator] 在 Activity 侧持有
+     * （它需要 PlayerHost 回调 playEpisode），这里只提供它依赖的三件套。
+     */
+    val playbackSessionState = com.hgtv.star.shared.architecture.PlaybackSession(
+        controller = playback,
+        ledger = ledger,
+        policy = sessionPlayback,
+    )
+    val playbackToasts = com.hgtv.star.core.ToastDeduper()
 }

@@ -154,7 +154,7 @@ class TvMainActivity: Activity() {
     var readySince: Long
         get()=playbackStore.readySince
         set(value) { playbackStore.readySince=value }
-    val ledger=com.hgtv.star.core.PlaybackAttemptLedger()
+    val ledger: com.hgtv.star.core.PlaybackAttemptLedger get()=playbackStore.ledger
     var recommendRestored: Boolean
         get()=recommendStore().restored
         set(value) { recommendStore().restored=value }
@@ -169,7 +169,7 @@ class TvMainActivity: Activity() {
     var advancedAt: Long
         get()=playbackStore.advancedAt
         set(value) { playbackStore.advancedAt=value }
-    val playback=com.hgtv.star.shared.architecture.PlaybackController()
+    val playback: com.hgtv.star.shared.architecture.PlaybackController get()=playbackStore.playback
     val playbackPower by lazy { com.hgtv.star.shared.architecture.PlaybackPower(this) }
     val playbackSession: Int get()=playback.sessionId.toInt()
     var failureHandledSession: Int
@@ -336,12 +336,9 @@ class TvMainActivity: Activity() {
     /** 权限授予后最多补读一次旧镜像，避免每次 onResume 都触发 MediaStore 查询。 */
     var deviceRegistering=false
     var playbackHevcSupported=true
-    val sessionPlayback=com.hgtv.star.core.SessionPlaybackPolicy()
-    val playbackSessionState=com.hgtv.star.shared.architecture.PlaybackSession(
-        controller=playback,
-        ledger=ledger,
-        policy=sessionPlayback,
-    )
+    val sessionPlayback: com.hgtv.star.core.SessionPlaybackPolicy get()=playbackStore.sessionPlayback
+    val playbackSessionState: com.hgtv.star.shared.architecture.PlaybackSession
+        get()=playbackStore.playbackSessionState
     private val playerHost=object:com.hgtv.star.shared.feature.player.PlayerHost {
         override fun currentPositionMs(): Long =
             runCatching { player?.currentPosition ?: startPosition }.getOrDefault(startPosition)
@@ -367,7 +364,7 @@ class TvMainActivity: Activity() {
         )
     }
     var sessionSeriesId=""
-    val playbackToasts=com.hgtv.star.core.ToastDeduper()
+    val playbackToasts: com.hgtv.star.core.ToastDeduper get()=playbackStore.playbackToasts
     @Volatile internal var hardwareHevcAvailable=true
     var consentShowing=false
     var consentShownThisRun=false
