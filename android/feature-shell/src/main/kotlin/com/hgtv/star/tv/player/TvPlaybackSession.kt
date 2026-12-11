@@ -104,6 +104,128 @@ internal class TvPlaybackSession {
     /** 本次起播是否来自推荐页（决定上报与返回路径）。 */
     var playbackFromRecommend = false
 
+    // ---- 切集清理状态机 ----
+
+    /** Activity 主线程 Handler；Activity onCreate 时注入，onDestroy 置 null。 */
+    var mainHandler: android.os.Handler? = null
+    /** Activity 是否已销毁；Activity 注入，防止销毁后的 post 回调触达 UI。 */
+    var isActivityDestroyed: () -> Boolean = { true }
+    /** 旧集资源释放回调（Activity 侧 closeTransport / releaseRetiring）。 */
+    var onRetirePreviousEpisode: (() -> Unit)? = null
+
+    /**
+     * 作废当前自动切集的清理任务：下一次自动切集会生成新令牌。
+     */
+    fun cancelAutoTransitionCleanup() {
+        transitionCleanupToken++
+        transitionMediaId = ""
+        transitionReady = false
+        transitionFirstFrame = false
+        transitionDropRequested = false
+        transitionConfirmAttempts = 0
+        playedItemPending = false
+        playedItemId = ""
+    }
+
+    /**
+     * 开始一次自动切集清理：只记录旧项，不在这里删除。
+     *
+     * 新集必须同时满足「播放器 READY」和「首帧已上屏」，才允许修改播放列表。
+     */
+    fun startAutoTransitionCleanup(mediaId: String, playedId: String) {
+        transitionCleanupToken++
+        transitionMediaId = mediaId
+        transitionReady = player?.playbackState == com.hgtv.star.player.api.Player.STATE_READY
+        transitionFirstFrame = lastRenderedMediaId == mediaId
+        transitionDropRequested = false
+        transitionConfirmAttempts = 0
+        playedItemPending = playedId.isNotEmpty()
+        playedItemId = playedId
+        val token = transitionCleanupToken
+        mainHandler?.post {
+            if (!isActivityDestroyed() && token == transitionCleanupToken) maybeDropPlayedItem()
+        }
+    }
+
+    /** 新集 READY 后补一次稳定条件。 */
+    fun markAutoTransitionReady(mediaId: String) {
+        if (mediaId.isEmpty() || mediaId != transitionMediaId) return
+        transitionReady = true
+        maybeDropPlayedItem()
+    }
+
+    /** 新集首帧后补一次稳定条件。 */
+    fun markAutoTransitionFirstFrame(mediaId: String) {
+        if (mediaId.isEmpty()) return
+        lastRenderedMediaId = mediaId
+        if (mediaId != transitionMediaId) return
+        transitionFirstFrame = true
+        maybeDropPlayedItem()
+    }
+
+    /**
+     * 只有新集 READY 且首帧已上屏，才移除上一集。
+     *
+     * `removeMediaItem` 只是把任务交给播放线程；这里发起后仍保持 `playedItemPending=true`，
+     * 等 `onTimelineChanged` 或下一拍确认旧项真的不在列表里，再关闭它的数据源。
+     */
+    fun maybeDropPlayedItem() {
+        val token = transitionCleanupToken
+        if (!playedItemPending || transitionDropRequested || !transitionReady || !transitionFirstFrame) return
+        val p = player ?: return
+        if (p.currentMediaItem?.mediaId != transitionMediaId) return
+        val index = p.currentMediaItemIndex
+        val target = if (index > 0) {
+            (0 until index).firstOrNull { p.getMediaItemAt(it).mediaId == playedItemId }
+        } else null
+        if (target == null) {
+            // 旧项已经不在列表里：只等播放线程确认一次。
+            transitionDropRequested = true
+            transitionConfirmAttempts = 0
+            mainHandler?.postDelayed({
+                if (!isActivityDestroyed() && token == transitionCleanupToken) confirmPlayedItemRemoved()
+            }, 200)
+            return
+        }
+        transitionDropRequested = true
+        transitionConfirmAttempts = 0
+        if (runCatching { p.removeMediaItem(target) }.isFailure) {
+            transitionDropRequested = false
+            return
+        }
+        // onTimelineChanged 正常会先到；这里再兜一拍，防止个别播放器不回调。
+        mainHandler?.postDelayed({
+            if (!isActivityDestroyed() && token == transitionCleanupToken) confirmPlayedItemRemoved()
+        }, 200)
+    }
+
+    /**
+     * 播放线程确认旧项已经不在列表里后，再释放它持有的视频与传输。
+     *
+     * 这里不直接信任 `removeMediaItem()` 的返回：该 API 返回时删除消息可能还在播放线程队列中。
+     */
+    fun confirmPlayedItemRemoved() {
+        if (!playedItemPending || !transitionDropRequested) return
+        val p = player ?: return
+        if (p.currentMediaItem?.mediaId != transitionMediaId) return
+        val stillListed = playedItemId.isNotEmpty() && (0 until p.mediaItemCount).any {
+            p.getMediaItemAt(it).mediaId == playedItemId
+        }
+        if (stillListed) {
+            if (transitionConfirmAttempts++ < 8) {
+                val token = transitionCleanupToken
+                mainHandler?.postDelayed({
+                    if (!isActivityDestroyed() && token == transitionCleanupToken) confirmPlayedItemRemoved()
+                }, 250)
+            }
+            return
+        }
+        playedItemPending = false
+        playedItemId = ""
+        transitionDropRequested = false
+        onRetirePreviousEpisode?.invoke()
+    }
+
     // ---- 看门狗 ----
 
     var playbackWatchdog: Runnable? = null

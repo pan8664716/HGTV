@@ -250,6 +250,11 @@ internal fun TvMainActivity.initializeMainAfterFirstFrameImpl(state: Bundle?) {
     contentPluginListener = pluginListener
     com.hgtv.star.content.api.ContentPluginRegistry.global().addListener(pluginListener)
     mainInitialized=true
+    // P0-03：把 Activity 生命周期依赖注入播放会话，session 的切集清理状态机
+    // 靠这三个回调安全地 post / 判活 / 回收旧集资源。
+    playbackStore.mainHandler=main
+    playbackStore.isActivityDestroyed={ isDestroyed }
+    playbackStore.onRetirePreviousEpisode={ retirePreviousEpisode() }
     if(foreground) {
         main.removeCallbacks(initializationTick)
         main.post(initializationTick)

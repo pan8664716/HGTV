@@ -134,14 +134,7 @@ fun TvMainActivity.retirePreviousEpisode() {
 }
 /** 作废当前自动切集的清理任务；下一次自动切集会生成新令牌。 */
 fun TvMainActivity.cancelAutoTransitionCleanup() {
-    transitionCleanupToken++
-    transitionMediaId=""
-    transitionReady=false
-    transitionFirstFrame=false
-    transitionDropRequested=false
-    transitionConfirmAttempts=0
-    playedItemPending=false
-    playedItemId=""
+    playbackStore.cancelAutoTransitionCleanup()
 }
 /**
  * 开始一次自动切集清理：只记录旧项，不在这里删除。
@@ -149,30 +142,15 @@ fun TvMainActivity.cancelAutoTransitionCleanup() {
  * 新集必须同时满足「播放器 READY」和「首帧已上屏」，才允许修改播放列表。
  */
 fun TvMainActivity.startAutoTransitionCleanup(mediaId: String,playedId: String) {
-    transitionCleanupToken++
-    transitionMediaId=mediaId
-    transitionReady=player?.playbackState==Player.STATE_READY
-    transitionFirstFrame=lastRenderedMediaId==mediaId
-    transitionDropRequested=false
-    transitionConfirmAttempts=0
-    playedItemPending=playedId.isNotEmpty()
-    playedItemId=playedId
-    val token=transitionCleanupToken
-    main.post { if(!isDestroyed && token==transitionCleanupToken) maybeDropPlayedItem() }
+    playbackStore.startAutoTransitionCleanup(mediaId,playedId)
 }
 /** 新集 READY 后补一次稳定条件。 */
 fun TvMainActivity.markAutoTransitionReady(mediaId: String) {
-    if(mediaId.isEmpty() || mediaId!=transitionMediaId) return
-    transitionReady=true
-    maybeDropPlayedItem()
+    playbackStore.markAutoTransitionReady(mediaId)
 }
 /** 新集首帧后补一次稳定条件。 */
 fun TvMainActivity.markAutoTransitionFirstFrame(mediaId: String) {
-    if(mediaId.isEmpty()) return
-    lastRenderedMediaId=mediaId
-    if(mediaId!=transitionMediaId) return
-    transitionFirstFrame=true
-    maybeDropPlayedItem()
+    playbackStore.markAutoTransitionFirstFrame(mediaId)
 }
 /**
  * 只有新集 READY 且首帧已上屏，才移除上一集。
@@ -181,29 +159,7 @@ fun TvMainActivity.markAutoTransitionFirstFrame(mediaId: String) {
  * 等 `onTimelineChanged` 或下一拍确认旧项真的不在列表里，再关闭它的数据源。
  */
 private fun TvMainActivity.maybeDropPlayedItem() {
-    val token=transitionCleanupToken
-    if(!playedItemPending || transitionDropRequested || !transitionReady || !transitionFirstFrame) return
-    val p=player ?: return
-    if(p.currentMediaItem?.mediaId!=transitionMediaId) return
-    val index=p.currentMediaItemIndex
-    val target=if(index>0) {
-        (0 until index).firstOrNull { p.getMediaItemAt(it).mediaId==playedItemId }
-    } else null
-    if(target==null) {
-        // 旧项已经不在列表里：只等播放线程确认一次。
-        transitionDropRequested=true
-        transitionConfirmAttempts=0
-        main.postDelayed({ if(!isDestroyed && token==transitionCleanupToken) confirmPlayedItemRemoved() },200)
-        return
-    }
-    transitionDropRequested=true
-    transitionConfirmAttempts=0
-    if(runCatching { p.removeMediaItem(target) }.isFailure) {
-        transitionDropRequested=false
-        return
-    }
-    // onTimelineChanged 正常会先到；这里再兜一拍，防止个别播放器不回调。
-    main.postDelayed({ if(!isDestroyed && token==transitionCleanupToken) confirmPlayedItemRemoved() },200)
+    playbackStore.maybeDropPlayedItem()
 }
 /**
  * 播放线程确认旧项已经不在列表里后，再释放它持有的视频与传输。
@@ -211,25 +167,7 @@ private fun TvMainActivity.maybeDropPlayedItem() {
  * 这里不直接信任 `removeMediaItem()` 的返回：该 API 返回时删除消息可能还在播放线程队列中。
  */
 fun TvMainActivity.confirmPlayedItemRemoved() {
-    if(!playedItemPending || !transitionDropRequested) return
-    val p=player ?: return
-    if(p.currentMediaItem?.mediaId!=transitionMediaId) return
-    val stillListed=playedItemId.isNotEmpty() && (0 until p.mediaItemCount).any {
-        p.getMediaItemAt(it).mediaId==playedItemId
-    }
-    if(stillListed) {
-        if(transitionConfirmAttempts++<8) {
-            val token=transitionCleanupToken
-            main.postDelayed({
-                if(!isDestroyed && token==transitionCleanupToken) confirmPlayedItemRemoved()
-            },250)
-        }
-        return
-    }
-    playedItemPending=false
-    playedItemId=""
-    transitionDropRequested=false
-    retirePreviousEpisode()
+    playbackStore.confirmPlayedItemRemoved()
 }
 /**
  * 把**已经预热好**的下一集挂成播放器的第二个 MediaItem。
