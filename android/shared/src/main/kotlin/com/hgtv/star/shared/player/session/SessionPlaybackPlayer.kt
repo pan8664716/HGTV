@@ -439,6 +439,8 @@ class SessionPlaybackPlayer(
     }
 
     override fun clearMediaItems() {
+        assertMainThread("clearMediaItems")
+        if (released) return
         nextQueuedMediaId = null
         pendingSeekTransitionIndex = -1
         disposeStandby()
