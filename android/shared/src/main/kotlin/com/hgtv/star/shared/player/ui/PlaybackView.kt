@@ -46,6 +46,8 @@ open class PlaybackView @JvmOverloads constructor(
     private var textureSurface: Surface? = null
     private var surface: Surface? = null
     private var playerListener: Player.Listener? = null
+    /** 本 View 亲手 set 过输出面的实例；接手的外来实例不在此列。 */
+    private var attachedPlayer: PlaybackPlayer? = null
     private var keepContentOnReset = true
     private var aspectRatioListener: ((Float, Int, Int) -> Unit)? = null
     private val standbySurfaceController = StandbySurfaceController(
@@ -90,13 +92,25 @@ open class PlaybackView @JvmOverloads constructor(
             // 同一台播放器可能被另一块 PlaybackView 共用（手机推荐页 / 正式播放页会
             // 互相接手）。只有它当前挂的确实是本 View 的输出面时才清，否则会把
             // 另一块 View 的画面一起摘掉。
-            val oldSurface = old?.let { runCatching { it.videoSurface }.getOrNull() }
-            if (old != null && (oldSurface == null || oldSurface === surface || oldSurface === retained)) {
+            // videoSurface getter 不支持（非会话内核包装）时不能把「读不到」当成
+            // 「没挂面」：那种情况说明这个实例是别的 View 挂的，清了会偷走它的画面。
+            // 本 View 亲手挂过的实例（attachedPlayer）则无条件清——这是我们自己的绑定。
+            val probedSurface = old?.let { runCatching { it.videoSurface } }
+            val oldSurface = probedSurface?.getOrNull()
+            val surfaceGetterFailed = probedSurface?.isFailure == true
+            val oldOwnedByThisView = old === attachedPlayer
+            val shouldClearOld = old != null && when {
+                oldOwnedByThisView -> true
+                surfaceGetterFailed -> false
+                else -> oldSurface == null || oldSurface === surface || oldSurface === retained
+            }
+            if (shouldClearOld) {
                 runCatching { old.clearVideoSurface() }
             }
             field = value
             if (value == null) {
                 surface = null
+                attachedPlayer = null
                 releaseStandbySurface()
                 if (!keepContentOnReset) {
                     forceShutterVisible()
@@ -125,6 +139,7 @@ open class PlaybackView @JvmOverloads constructor(
             if (retained != null) {
                 surface = retained
                 runCatching { value.setVideoSurface(retained) }
+                attachedPlayer = value
             } else {
                 attachSurface()
             }
@@ -344,6 +359,7 @@ open class PlaybackView @JvmOverloads constructor(
         } ?: return
         surface = target
         runCatching { player?.setVideoSurface(target) }
+        if (player != null) attachedPlayer = player
     }
 
     private fun detachSurface() {
