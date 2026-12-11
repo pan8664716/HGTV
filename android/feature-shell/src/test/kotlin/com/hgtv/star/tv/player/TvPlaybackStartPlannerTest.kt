@@ -3,6 +3,8 @@ package com.hgtv.star.tv.player
 
 import com.hgtv.star.tv.TvPlaybackStartInput
 import com.hgtv.star.tv.TvPlaybackStartPlanner
+import com.hgtv.star.core.VideoDecoderMode
+import com.hgtv.star.tv.TvBufferProfile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -23,6 +25,12 @@ class TvPlaybackStartPlannerTest {
         hasPlayerView: Boolean = true,
         playError: Boolean = false,
         currentVideoReusable: Boolean = false,
+        builtDecoderMode: VideoDecoderMode? = VideoDecoderMode.HARDWARE,
+        requestedDecoderMode: VideoDecoderMode = VideoDecoderMode.HARDWARE,
+        builtKernelId: String? = "exo",
+        requestedKernelId: String = "exo",
+        builtBufferProfile: TvBufferProfile? = TvBufferProfile("FAST", 10_000, 30_000, targetBufferBytes = 2_000_000),
+        requestedBufferProfile: TvBufferProfile = TvBufferProfile("FAST", 10_000, 30_000, targetBufferBytes = 2_000_000),
         episodeIds: List<String> = listOf("ep-1", "ep-2", "ep-3"),
     ) = TvPlaybackStartInput(
         screen = screen,
@@ -39,6 +47,12 @@ class TvPlaybackStartPlannerTest {
         hasPlayerView = hasPlayerView,
         playError = playError,
         currentVideoReusable = currentVideoReusable,
+        builtDecoderMode = builtDecoderMode,
+        requestedDecoderMode = requestedDecoderMode,
+        builtKernelId = builtKernelId,
+        requestedKernelId = requestedKernelId,
+        builtBufferProfile = builtBufferProfile,
+        requestedBufferProfile = requestedBufferProfile,
     )
 
     @Test
@@ -148,5 +162,66 @@ class TvPlaybackStartPlannerTest {
                 ),
             )
         }
+    }
+
+    @Test
+    fun `decoder mismatch forces player rebuild and blocks reuse`() {
+        val plan = TvPlaybackStartPlanner.resolve(
+            input(builtDecoderMode = VideoDecoderMode.SOFTWARE),
+        )
+
+        assertTrue(plan.rebuildPlayer)
+        assertFalse(plan.reuse)
+        assertFalse(plan.softSwitch)
+    }
+
+    @Test
+    fun `kernel mismatch forces player rebuild`() {
+        val plan = TvPlaybackStartPlanner.resolve(
+            input(builtKernelId = "system", requestedKernelId = "exo"),
+        )
+
+        assertTrue(plan.rebuildPlayer)
+        assertFalse(plan.reuse)
+    }
+
+    @Test
+    fun `buffer mismatch on player screen forces rebuild`() {
+        val plan = TvPlaybackStartPlanner.resolve(
+            input(
+                builtBufferProfile = TvBufferProfile("SLOW_NETWORK", 5_000, 15_000, targetBufferBytes = 1_000_000),
+            ),
+        )
+
+        assertTrue(plan.rebuildPlayer)
+        assertFalse(plan.reuse)
+    }
+
+    @Test
+    fun `buffer mismatch on recommend screen does not force rebuild`() {
+        val plan = TvPlaybackStartPlanner.resolve(
+            input(
+                screen = "recommend",
+                direct = false,
+                builtBufferProfile = TvBufferProfile("SLOW_NETWORK", 5_000, 15_000, targetBufferBytes = 1_000_000),
+            ),
+        )
+
+        assertFalse(plan.rebuildPlayer)
+        assertTrue(plan.reuse)
+    }
+
+    @Test
+    fun `no player instance means no rebuild decision`() {
+        val plan = TvPlaybackStartPlanner.resolve(
+            input(
+                hasPlayer = false,
+                builtDecoderMode = null,
+                builtKernelId = null,
+                builtBufferProfile = null,
+            ),
+        )
+
+        assertFalse(plan.rebuildPlayer)
     }
 }

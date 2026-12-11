@@ -139,18 +139,10 @@ fun TvMainActivity.playEpisode(
     nextSeasonFinishedFor=""
     val playbackStarted=android.os.SystemClock.elapsedRealtime()
     // Planner 要看到本轮之前的剧 ID，才能判断这是「换剧」还是「同剧换集 / 换清晰度 / 重试」。
-    // 解码 / 缓冲档位不匹配的释放必须在 Planner 前做，否则 `hasPlayer` 会拿到将要被释放的实例。
     val sessionSeriesIdBeforeStart=sessionSeriesId
     // 推荐页也用这套播放内核：进来时记下「当前是不是推荐」，下面写 `screen` 时原样还回去，
     // 否则一换剧就变成正式播放（返回键会去详情页、上下键会变成选集）。
     val recommendEntry=screen=="recommend"
-    // 设置页改档不会经过 [applyDecoderMode]；进播放前发现实例档位不一致就先放掉。
-    releasePlayerForDecoderMismatch()
-    // 设置页在播放会话外改过的内核，在这里生效；播放会话内不会调用它。
-    releasePlayerForKernelMismatch()
-    // 首帧 EWMA 更新后，下一次起播按新的缓冲档位重建；当前这一集不打断。
-    // 推荐流内冻结缓冲档位：这里换作频繁，不能因为 EWMA 跨档而重建整个播放器。
-    if(!recommendEntry) releasePlayerForBufferMismatch()
     // `keepMedia`（同档重建）也要保住播放层：这一趟只为把解码器放掉重开，画面 / 弹幕 /
     // 控制层一个都不用换（见 [replayWithPlan]）。它和 `recovering` 是两件事——
     // 后者还包含降档、网络自愈、手动重试，那些真的需要重来一遍。
@@ -169,8 +161,21 @@ fun TvMainActivity.playEpisode(
         hasPlayerView=playerView!=null,
         playError=playError,
         currentVideoReusable=video?.isReusable == true,
+        builtDecoderMode=builtPlayerDecoderMode,
+        requestedDecoderMode=playbackDecoderMode,
+        builtKernelId=builtPlayerKernel?.id,
+        requestedKernelId=effectiveEngineKernel().id,
+        builtBufferProfile=builtPlayerBufferProfile,
+        requestedBufferProfile=resolveTvBufferProfile(),
     )
     val startPlan=TvPlaybackStartPlanner.resolve(startInput)
+    // Planner 统一输出 rebuildPlayer：解码 / 内核 / 缓冲档位三者任何一个不匹配，
+    // 整台放掉重建。释放放在 Plan 之后做，不再在 Planner 前做隐式释放。
+    if(startPlan.rebuildPlayer) {
+        releasePlayerForDecoderMismatch()
+        releasePlayerForKernelMismatch()
+        releasePlayerForBufferMismatch()
+    }
     resetPlaybackStartContext(
         data=data,
         plan=startPlan,
