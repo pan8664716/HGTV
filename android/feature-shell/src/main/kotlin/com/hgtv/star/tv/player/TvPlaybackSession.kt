@@ -47,6 +47,12 @@ internal class TvPlaybackSession {
 
     // ---- 当前流与资源 ----
 
+    /** 当前详情页加载的剧（详情页与播放共用；详情页进来时也写这里）。 */
+    var detail: com.hgtv.star.core.Detail? = null
+    /** 当前选中的集号（详情页选集列表与播放器共用同一份）。 */
+    var episodeIndex = 0
+    /** 当前播放会话所属的剧 id；换剧时由 playEpisode 覆写。 */
+    var sessionSeriesId = ""
     var video: RemoteVideo? = null
     var playbackHttp: okhttp3.OkHttpClient? = null
     @Volatile var lastStreamHost = ""
@@ -200,6 +206,9 @@ internal class TvPlaybackSession {
         lastEpisodeDuration = 0L
         advancedAt = 0L
         readySince = 0L
+        detail = null
+        episodeIndex = 0
+        sessionSeriesId = ""
 
         prefetchHttp = null
         playbackFetching = false

@@ -360,7 +360,9 @@ class TvMainActivity: Activity() {
             account=accountController,
         )
     }
-    var sessionSeriesId=""
+    var sessionSeriesId: String
+        get()=playbackStore.sessionSeriesId
+        set(value) { playbackStore.sessionSeriesId=value }
     val playbackToasts: com.hgtv.star.core.ToastDeduper get()=playbackStore.playbackToasts
     @Volatile internal var hardwareHevcAvailable=true
     var consentShowing=false
@@ -694,9 +696,13 @@ class TvMainActivity: Activity() {
     val suggestToken=java.util.concurrent.atomic.AtomicLong(0)
     var suggestJob: java.util.concurrent.Future<*>?=null
     val suggestRun=java.util.concurrent.atomic.AtomicReference<Runnable?>(null)
-    var detail: Detail?=null
+    var detail: Detail?
+        get()=playbackStore.detail
+        set(value) { playbackStore.detail=value }
     val detailMemo=LinkedHashMap<String,Detail>()
-    var episodeIndex=0
+    var episodeIndex: Int
+        get()=playbackStore.episodeIndex
+        set(value) { playbackStore.episodeIndex=value }
     var relatedOpen=false
     var detailBottomRefresh: (() -> Unit)?=null
     var detailInlineRelatedRefresh: (() -> Unit)?=null
