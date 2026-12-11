@@ -36,7 +36,19 @@ internal fun SessionPlaybackPlayer.bindCurrentAfterRemoval() {
 }
 
 internal fun SessionPlaybackPlayer.prepareInternal() {
-    kernel.prepare()
+    // GuardedPlayerKernel 的 setSource / prepare 是同步资源型操作：失败会抛异常，
+    // 调用方（这里）必须接住并转成会话内错误，否则异常会冒到 Activity 的主线程
+    // 调用栈上，直接崩掉播放页。
+    try {
+        kernel.prepare()
+    } catch (problem: Throwable) {
+        onHandleError(activeHandle, com.hgtv.star.player.api.KernelError
+            .builder(com.hgtv.star.player.api.KernelErrorCode.KERNEL_INTERNAL)
+            .stage("prepare")
+            .message("prepare 失败：${problem.message.orEmpty()}")
+            .cause(problem)
+            .build())
+    }
 }
 
 internal fun SessionPlaybackPlayer.resetRenderedSourceStateForError() {
@@ -79,7 +91,17 @@ internal fun SessionPlaybackPlayer.applySource(item: MediaItem, startPositionMs:
     videoHeight = 0
     lastError = null
     prepared = false
-    kernel.setSource(buildSource(item, startPositionMs))
+    try {
+        kernel.setSource(buildSource(item, startPositionMs))
+    } catch (problem: Throwable) {
+        onHandleError(activeHandle, com.hgtv.star.player.api.KernelError
+            .builder(com.hgtv.star.player.api.KernelErrorCode.KERNEL_INTERNAL)
+            .stage("set_source")
+            .message("setSource 失败：${problem.message.orEmpty()}")
+            .cause(problem)
+            .build())
+        return
+    }
     setState(Player.STATE_IDLE)
 }
 

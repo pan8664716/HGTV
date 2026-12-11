@@ -39,6 +39,22 @@ internal class GuardedPlayerKernel(
         }
     }
 
+    /**
+     * 同步资源型操作：调用方必须立刻知道失败，否则后续的 seek / play 会在
+     * 一个没有 prepare 过的内核上执行，表现为「方法没抛异常但画面不出来」。
+     * 这三个方法抛异常，调用方（SessionPlaybackPlayer / 页面层）据此走
+     * 恢复路径而不是继续往下发指令。
+     */
+    private inline fun requireCall(operation: String, block: () -> Unit) {
+        if (released && operation != "release") return
+        try {
+            block()
+        } catch (problem: Throwable) {
+            report(operation, problem)
+            throw problem
+        }
+    }
+
     override fun setSurface(surface: Surface?) = call("setSurface") { delegate.setSurface(surface) }
 
     override fun clearSurface() = call("clearSurface") {
@@ -52,7 +68,7 @@ internal class GuardedPlayerKernel(
         }
     }
 
-    override fun setSource(source: PlaybackSource) = call("setSource") { delegate.setSource(source) }
+    override fun setSource(source: PlaybackSource) = requireCall("setSource") { delegate.setSource(source) }
 
     override fun supportsSeamlessNext(): Boolean =
         get("supportsSeamlessNext", false) { delegate.supportsSeamlessNext() }
@@ -70,7 +86,7 @@ internal class GuardedPlayerKernel(
         }
     }
 
-    override fun prepare() = call("prepare") { delegate.prepare() }
+    override fun prepare() = requireCall("prepare") { delegate.prepare() }
 
     override fun play() = call("play") { delegate.play() }
 
