@@ -255,7 +255,7 @@ EOF
 
 # schema 2：behavior 全字段显式声明，宿主不再按内核 id 推断。
 # 取值必须与对应 *KernelFactory.descriptor() 的声明保持一致——
-# 改工厂行为时同步改这里，宿主的 KernelSwitchCoordinator 等元数据消费点才不会漂移。
+# 改工厂行为时同步改这里，宿主的 KernelModels 等元数据消费点才不会漂移。
 kernel_behavior_json() {
   case "$1" in
     exo|media3)
