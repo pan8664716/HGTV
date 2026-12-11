@@ -473,7 +473,9 @@ class TvMainActivity: Activity() {
     var retryEpisodeId: String
         get()=playbackStore.retryEpisodeId
         set(value) { playbackStore.retryEpisodeId=value }
-    var requestedAutoplay=true
+    var requestedAutoplay: Boolean
+        get()=playbackStore.requestedAutoplay
+        set(value) { playbackStore.requestedAutoplay=value }
     var retryAutoplay: Boolean
         get()=playbackStore.retryAutoplay
         set(value) { playbackStore.retryAutoplay=value }
@@ -594,7 +596,9 @@ class TvMainActivity: Activity() {
     /** 当前推荐作品本次起播是否真的出过画面；用于区分“放不了”和“播放中断”。 */
     var recommendPlaybackHasFrame=false
     var recommendIcon: View?=null
-    var playbackFromRecommend=false
+    var playbackFromRecommend: Boolean
+        get()=playbackStore.playbackFromRecommend
+        set(value) { playbackStore.playbackFromRecommend=value }
     var tab=0
     var page=1
     var query=""
@@ -772,7 +776,9 @@ class TvMainActivity: Activity() {
     /** 只读投影：唯一写入口是内核事件（PlaybackStateSink）与显式恢复动作。 */
     val playbackReady: Boolean
         get()=playback.prepared
-    var pausedForLifecycle=false
+    var pausedForLifecycle: Boolean
+        get()=playbackStore.pausedForLifecycle
+        set(value) { playbackStore.pausedForLifecycle=value }
     lateinit var hud: LinearLayout
     internal val hudReady: Boolean get() = ::hud.isInitialized
     lateinit var playbackText: TextView

@@ -97,6 +97,12 @@ internal class TvPlaybackSession {
     // ---- 缓冲指示 ----
 
     var bufferingSuppressed = false
+    /** 用户是否要求这一集自动播放（暂停 / sleep timer 会临时改写）。 */
+    var requestedAutoplay = true
+    /** 生命周期暂停标志：onPause 时置位，onResume 清掉；不视为用户主动暂停。 */
+    var pausedForLifecycle = false
+    /** 本次起播是否来自推荐页（决定上报与返回路径）。 */
+    var playbackFromRecommend = false
 
     // ---- 看门狗 ----
 
@@ -229,5 +235,8 @@ internal class TvPlaybackSession {
         retryPosition = 0L
         retryEpisodeId = ""
         retryAutoplay = true
+        requestedAutoplay = true
+        pausedForLifecycle = false
+        playbackFromRecommend = false
     }
 }
