@@ -22,7 +22,7 @@ fun TvMainActivity.applyDecoderMode(position: Long = -1L, play: Boolean? = null)
     detachStablePlayerListener()
     // 任何在切档前已经开始的异步构建都失效：即使稍后又切回同一档，也不能把旧实例装回来。
     playerBuildEpoch++
-    playerView?.player=null; player=null; playbackReady=false
+    playerView?.player=null; player=null
     configuredPlayer=null
     builtPlayerDecoderMode=null
     builtPlayerKernel=null
@@ -69,6 +69,5 @@ internal fun TvMainActivity.releasePlayerForDecoderMismatch() {
     builtPlayerDecoderMode=null
     builtPlayerKernel=null
     builtPlayerBufferProfile=null
-    playbackReady=false
     runCatching { old.stop(); old.clearMediaItems(); old.release() }
 }

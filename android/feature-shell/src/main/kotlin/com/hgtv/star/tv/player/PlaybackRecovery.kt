@@ -431,7 +431,7 @@ private fun TvMainActivity.retryAfterPassiveHint(
  * 返回和方向键仍然可用。
  */
 fun TvMainActivity.showPassivePlaybackHint(message: String,onRetry: ()->Unit) {
-    playError=false
+    if(playback.failed) playbackSessionState.recover()
     recoveryHintActive=true
     recoveryRetry=onRetry
     player?.pause()
@@ -466,7 +466,7 @@ fun TvMainActivity.clearPassivePlaybackHint() {
  */
 fun TvMainActivity.clearFalsePlaybackError() {
     if(!playError || !pictureUpNow()) return
-    playError=false
+    playbackSessionState.recover()
     recoveryHintActive=false
     recoveryRetry=null
     panel=false

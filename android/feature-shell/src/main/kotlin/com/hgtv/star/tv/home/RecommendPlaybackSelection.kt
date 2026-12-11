@@ -209,7 +209,6 @@ private fun TvMainActivity.resetRecommendPlaybackForSwitch() {
     // `setKeepContentOnPlayerReset(false)` 让 PlaybackView 用黑色 shutter 清掉旧 Surface，
     // 新源直接复用同一块输出面；不需要解绑、重建或重新提交 Surface。
     // 上面还有一整屏 recommendCover 盖着，切源期间不会露出上一部。
-    playbackReady=false
     playbackSessionState.beginSession()
     video?.let { runCatching { it.close() } }
     video=null

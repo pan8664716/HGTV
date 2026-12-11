@@ -76,7 +76,11 @@ fun TvMainActivity.syncBufferingDots() {
     val actuallyPlaying=player?.isPlaying==true &&
         player?.playbackState==Player.STATE_READY &&
         currentId.isNotEmpty() && mediaId==currentId
-    if(actuallyPlaying) playbackReady=true
+    // 自愈闸门：真的在播但状态机还没 prepared（接手的实例 / 漏掉的 READY 回调）
+    // 补投一次 READY。兼容层删除后这是唯一的「补状态」路径，也必须是显式事件。
+    if(actuallyPlaying && !playback.prepared) {
+        playback.onPlayerState(Player.STATE_READY, player?.playWhenReady==true)
+    }
     val frameUp=actuallyPlaying && pictureUpNow()
     if(frameUp && screen=="recommend" && recommendCover?.alpha==1f) {
         // 播放器实例的首帧回调可能已经被消耗掉；这里只走统一闸门：
@@ -470,7 +474,8 @@ private fun TvMainActivity.finishSeamlessAdvance(
     if (p.currentMediaItem?.mediaId == mediaId && p.currentPosition > 1_000L) {
         p.seekTo(0L)
     }
-    playError=false; retryPending=false; autoRecovery=false
+    if(playback.failed) playbackSessionState.recover()
+    retryPending=false; autoRecovery=false
     // 换了一集：自动重试 / 画面重建 / 队列重开 / 地址自愈 / **连播链的失败计数**全部归零。
     // 早先这里散着四句、`recovery.reset()` 还单写一行，漏一处就会出现
     // 「新一集没有自动重试」或「错误页顶着上一集的建议」（见 `PlaybackAttemptLedger`）。

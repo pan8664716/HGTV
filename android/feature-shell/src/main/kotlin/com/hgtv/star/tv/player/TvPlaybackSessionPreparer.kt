@@ -75,8 +75,6 @@ internal fun TvMainActivity.preparePlaybackSession(
         "${playbackMaxQuality}P",
     )
     panel = false
-    playError = false
-    playbackReady = false
     quality = ""
     pausedForLifecycle = !autoplay
     // 片源尺寸属于「上一集」：新一集要知道自己的尺寸之后才能决定要不要自动全屏，

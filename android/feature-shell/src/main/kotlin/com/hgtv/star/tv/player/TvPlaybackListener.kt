@@ -84,7 +84,6 @@ private class TvPlaybackListener(
                 )
                 return
             }
-            host.playbackReady=true
             // 动态内核的 onMediaItemTransition 偶尔会漏（MPV append / IJK 换实例）。
             // READY 时以播放器当前 mediaId 为准补一次集号，避免「自动换集了，顶部还写上一集」。
             val currentMediaId=p.currentMediaItem?.mediaId.orEmpty()

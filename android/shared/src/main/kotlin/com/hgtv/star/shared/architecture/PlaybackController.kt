@@ -126,42 +126,6 @@ class PlaybackController :
     /** 释放。 */
     fun release() = dispatch(PlaybackEvent.Released(sessionId))
 
-    /**
-     * 兼容层：把改造前的 `playbackReady = true/false` 映射到状态机。
-     *
-     * 保留它是因为那 5 处赋值分散在三个文件、都夹在一长串副作用中间，
-     * 逐个改写成 `onPlayerState(...)` 会让这次重构的 diff 无法审阅。
-     * 语义仍然唯一：**`prepared` 只进不退**（见 [PlaybackMachine] 规则 2）。
-     */
-    fun setPrepared(value: Boolean) {
-        val current = _state.value
-        if (value == current.prepared) return
-        if (value) {
-            onPlayerState(PlaybackMachine.STATE_READY, current.playWhenReady)
-        } else {
-            // 回退到「准备中」：只在还没准备过时才允许，避免把已就绪的会话打回起点。
-            _state.update {
-                if (it.prepared) it else it.copy(phase = PlaybackPhase.PREPARING)
-            }
-        }
-    }
-
-    /**
-     * 兼容层：把改造前的 `playError = true/false` 映射到状态机。
-     *
-     * 置 true 时如果没有具体现场，用一个占位 [PlaybackFailure]——错误页的按钮
-     * 仍然由调用点自己算（那里有完整 cause 链），这里只负责「当前处于失败态」这一位。
-     */
-    fun setErrorFlag(value: Boolean) {
-        if (value) {
-            if (!failed) {
-                fail(PlaybackFailure(track = com.hgtv.star.core.playback.MediaTrack.UNKNOWN, code = 0, reason = "", retryable = true))
-            }
-        } else if (failed) {
-            recover()
-        }
-    }
-
     private fun dispatch(event: PlaybackEvent) {
         _state.update { PlaybackMachine.reduce(it, event) }
     }

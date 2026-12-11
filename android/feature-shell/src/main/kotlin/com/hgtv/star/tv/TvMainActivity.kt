@@ -666,9 +666,9 @@ class TvMainActivity: Activity() {
     @Volatile internal var configuredPlayer: PlaybackPlayer?=null
     var video: RemoteVideo?=null
     @Volatile internal var lastStreamHost=""
-    var playbackReady: Boolean
+    /** 只读投影：唯一写入口是内核事件（PlaybackStateSink）与显式恢复动作。 */
+    val playbackReady: Boolean
         get()=playback.prepared
-        set(value) { playback.setPrepared(value) }
     var pausedForLifecycle=false
     lateinit var hud: LinearLayout
     internal val hudReady: Boolean get() = ::hud.isInitialized
@@ -732,9 +732,9 @@ class TvMainActivity: Activity() {
     var nextSeasonFinishedFor=""
     var nextSeasonNotice: TextView?=null
     var pendingSeek: Long?=null
-    var playError: Boolean
+    /** 只读投影：FAILED 只能由 [PlaybackMachine] 的 Failed 事件进入、Recovered 退出。 */
+    val playError: Boolean
         get()=playback.failed
-        set(value) { playback.setErrorFlag(value) }
     var quality=""
     private val tick=object: Runnable {
         override fun run() = runTvMainTick(this)
