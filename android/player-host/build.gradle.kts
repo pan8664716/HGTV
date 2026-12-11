@@ -16,6 +16,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_1_8
     }
     kotlinOptions { jvmTarget = "1.8" }
+    testOptions { unitTests.isReturnDefaultValues = true }
     packaging {
         resources.excludes += setOf(
             "META-INF/versions/**", "META-INF/*.kotlin_module",
@@ -30,4 +31,7 @@ dependencies {
     implementation(project(":core"))
     // 目录与内核包下载。版本与 shared 的传输层一致，避免两个 OkHttp 版本同时进包。
     implementation("com.squareup.okhttp3:okhttp:3.12.13")
+    testImplementation(libs.junit)
+    // 单测跑在 JVM 上，org.json 用 maven 版本；设备运行时用 framework 实现。
+    testImplementation(libs.json)
 }

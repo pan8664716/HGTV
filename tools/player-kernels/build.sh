@@ -232,7 +232,7 @@ package_kernel() {
   cp "$WORK/build/$name/dex/classes.dex" "$pkg/classes.dex"
   cat > "$pkg/kernel.json" <<EOF
 {
-  "schema": 1,
+  "schema": 2,
   "id": "$name",
   "name": "$display",
   "versionName": "$version",
@@ -243,7 +243,7 @@ package_kernel() {
   "entryClass": "com.hgtv.kernel.$name.$entry",
   "vendor": "$vendor",
   "capabilities": [$capabilities],
-  "behavior": {"seamless": "$(kernel_seamless "$name")"},
+  "behavior": $(kernel_behavior_json "$name"),
   "description": "$desc"
 }
 EOF
@@ -253,11 +253,23 @@ EOF
   (cd "$pkg" && zip -qr "$OUT/$name-$version.hgtvk" .)
 }
 
-kernel_seamless() {
+# schema 2：behavior 全字段显式声明，宿主不再按内核 id 推断。
+# 取值必须与对应 *KernelFactory.descriptor() 的声明保持一致——
+# 改工厂行为时同步改这里，宿主的 KernelSwitchCoordinator 等元数据消费点才不会漂移。
+kernel_behavior_json() {
   case "$1" in
-    exo|media3|mpv) echo "native" ;;
-    system|ijk) echo "host_dual" ;;
-    *) echo "none" ;;
+    exo|media3)
+      echo '{"seamless":"native","supportsDirectStreamProvider":true,"supportsConcurrentInstances":true,"instantNativeFrame":true,"needsFrameHeartbeat":false,"legacyHostDualSeamless":false}' ;;
+    mpv)
+      echo '{"seamless":"native","supportsDirectStreamProvider":false,"supportsConcurrentInstances":false,"instantNativeFrame":false,"needsFrameHeartbeat":true,"legacyHostDualSeamless":false}' ;;
+    ijk)
+      echo '{"seamless":"host_dual","supportsDirectStreamProvider":true,"supportsConcurrentInstances":true,"instantNativeFrame":true,"needsFrameHeartbeat":true,"legacyHostDualSeamless":true}' ;;
+    system)
+      # directStream 的 SDK>=M 条件由运行时工厂描述符表达；manifest 层声明 true
+      # 只作为元数据（片源构建始终读工厂真值，不读 manifest）。
+      echo '{"seamless":"host_dual","supportsDirectStreamProvider":true,"supportsConcurrentInstances":true,"instantNativeFrame":true,"needsFrameHeartbeat":true,"legacyHostDualSeamless":true}' ;;
+    *)
+      echo '{"seamless":"none","supportsDirectStreamProvider":false,"supportsConcurrentInstances":true,"instantNativeFrame":false,"needsFrameHeartbeat":false,"legacyHostDualSeamless":false}' ;;
   esac
 }
 

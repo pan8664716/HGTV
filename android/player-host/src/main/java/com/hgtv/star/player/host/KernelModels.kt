@@ -30,6 +30,15 @@ data class KernelManifest(
     val sha256: String,
     val description: String,
     val url: String?,
+    /**
+     * manifest 格式版本（kernel.json 顶层 `schema` 字段）。
+     *
+     * * `<= 1`：旧格式。behavior 段缺失或只有部分字段，宿主按已知内核 id
+     *   推断缺省值（见 [Companion.legacyBehaviorById]）。
+     * * `>= 2`：新格式。behavior 必须自述，缺省一律中性值，**绝不查 id**——
+     *   新增内核不再需要改宿主的 id 分支。
+     */
+    val schema: Int = 1,
     val behavior: PlayerKernelBehavior = PlayerKernelBehavior.defaults(),
 ) {
     fun toDescriptor(builtIn: Boolean = false): PlayerKernelDescriptor =
@@ -51,6 +60,7 @@ data class KernelManifest(
             .build()
 
     fun toJson(): JSONObject = JSONObject()
+        .put("schema", schema)
         .put("id", id)
         .put("name", name)
         .put("versionName", versionName)
@@ -65,6 +75,7 @@ data class KernelManifest(
         .put("sha256", sha256)
         .put("description", description)
         .apply { url?.let { put("url", it) } }
+        .apply { put("behavior", Companion.behaviorToJson(behavior)) }
 
     companion object {
         private val ID_PATTERN = Regex("[a-z][a-z0-9_.-]{1,31}")
@@ -84,6 +95,9 @@ data class KernelManifest(
             sha256 = descriptor.sha256().orEmpty(),
             description = "",
             url = null,
+            // 运行时描述符的 behavior 由工厂自述（权威来源），等价于 schema 2 的严格语义。
+            schema = 2,
+            behavior = descriptor.behavior(),
         )
 
         fun parse(json: JSONObject): KernelManifest {
@@ -94,30 +108,59 @@ data class KernelManifest(
             require(versionCode > 0L) { "内核 versionCode 必须大于 0" }
             val apiVersion = json.optInt("apiVersion", 0)
             require(apiVersion > 0) { "内核 apiVersion 缺失" }
+            val schema = json.optInt("schema", 1)
             val minSdk = json.optInt("minSdk", 19).coerceAtLeast(19)
             val abis = json.optJSONArray("abis").toStringList()
             val capabilities = json.optJSONArray("capabilities").toStringList()
             val behaviorObj = json.optJSONObject("behavior")
-            val defaultConcurrent = id != "mpv"
-            // 旧 .hgtvk 没有 seamless 字段；先用已知 id 做兼容映射。
-            // 新包一律显式声明 seamless，避免宿主继续按内核 id 特判。
-            val seamlessRaw = behaviorObj?.optString("seamless").orEmpty()
-            val seamlessMode = when {
-                seamlessRaw == "none" -> PlayerSeamlessMode.NONE
-                seamlessRaw == "native" -> PlayerSeamlessMode.NATIVE
-                seamlessRaw == "host_dual" -> PlayerSeamlessMode.HOST_DUAL
-                id == "exo" || id == "media3" || id == "mpv" -> PlayerSeamlessMode.NATIVE
-                id == "system" || id == "ijk" -> PlayerSeamlessMode.HOST_DUAL
-                else -> PlayerSeamlessMode.UNSPECIFIED
+            // schema >= 2：严格模式，behavior 全按声明读取，缺省取中性值，不查 id。
+            // schema <= 1：兼容模式，保留按已知内核 id 推断的历史映射。
+            val behavior = if (schema >= 2) {
+                behaviorFromDeclared(behaviorObj)
+            } else {
+                legacyBehaviorById(id, behaviorObj)
             }
-            // 旧 .hgtvk 没有 behavior 扩展字段时，按已知 id 给出与内置工厂一致的默认值；
-            // 新包一律在 manifest 里显式声明。
+            return KernelManifest(
+                id = id,
+                name = json.optString("name", id).ifBlank { id },
+                versionName = json.optString("versionName", versionCode.toString()),
+                versionCode = versionCode,
+                apiVersion = apiVersion,
+                minSdk = minSdk,
+                abis = abis,
+                entryClass = entryClass,
+                vendor = json.optString("vendor"),
+                capabilities = capabilities,
+                sizeBytes = json.optLong("sizeBytes", 0L),
+                sha256 = json.optString("sha256").lowercase(),
+                description = json.optString("description"),
+                url = json.optString("url").takeIf { it.isNotBlank() },
+                schema = schema,
+                behavior = behavior,
+            )
+        }
+
+        /**
+         * 旧格式（schema <= 1）的兼容映射。
+         *
+         * 这里是**唯一**允许按内核 id 推断 behavior 的地方；推断值必须与对应
+         * 内置工厂 `descriptor()` 的声明保持一致（见各 `*KernelFactory`）。
+         * 已安装的 schema 1 包全部走这条路径，行为与历史版本逐字节相同。
+         */
+        private fun legacyBehaviorById(id: String, behaviorObj: JSONObject?): PlayerKernelBehavior {
+            val defaultConcurrent = id != "mpv"
             val legacyDirectStream = id == "exo" || id == "media3" || id == "ijk" ||
                 (id == "system" && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M)
             val legacyInstantFrame = id != "mpv"
             val legacyHeartbeat = id != "exo" && id != "media3"
             val legacyDualSeamless = id == "system" || id == "ijk"
-            val behavior = PlayerKernelBehavior.builder()
+            val legacySeamless = when {
+                id == "exo" || id == "media3" || id == "mpv" -> PlayerSeamlessMode.NATIVE
+                id == "system" || id == "ijk" -> PlayerSeamlessMode.HOST_DUAL
+                else -> PlayerSeamlessMode.UNSPECIFIED
+            }
+            val seamlessRaw = behaviorObj?.optString("seamless").orEmpty()
+            return PlayerKernelBehavior.builder()
                 .usesFactEvents(behaviorObj?.optBoolean("usesFactEvents", false) ?: false)
                 .reportsFirstFrame(behaviorObj?.optBoolean("reportsFirstFrame", true) ?: true)
                 .reportsBuffering(behaviorObj?.optBoolean("reportsBuffering", true) ?: true)
@@ -148,26 +191,74 @@ data class KernelManifest(
                     behaviorObj?.optBoolean("legacyHostDualSeamless", legacyDualSeamless)
                         ?: legacyDualSeamless,
                 )
-                .seamlessMode(seamlessMode)
+                .seamlessMode(seamlessModeOf(seamlessRaw, legacySeamless))
                 .build()
-            return KernelManifest(
-                id = id,
-                name = json.optString("name", id).ifBlank { id },
-                versionName = json.optString("versionName", versionCode.toString()),
-                versionCode = versionCode,
-                apiVersion = apiVersion,
-                minSdk = minSdk,
-                abis = abis,
-                entryClass = entryClass,
-                vendor = json.optString("vendor"),
-                capabilities = capabilities,
-                sizeBytes = json.optLong("sizeBytes", 0L),
-                sha256 = json.optString("sha256").lowercase(),
-                description = json.optString("description"),
-                url = json.optString("url").takeIf { it.isNotBlank() },
-                behavior = behavior,
-            )
         }
+
+        /**
+         * 新格式（schema >= 2）：每个字段只认声明值，缺省 = [PlayerKernelBehavior]
+         * builder 的中性默认（与工厂完全不声明时的语义一致），全程不读 id。
+         */
+        private fun behaviorFromDeclared(behaviorObj: JSONObject?): PlayerKernelBehavior {
+            val declared = behaviorObj
+            return PlayerKernelBehavior.builder()
+                .usesFactEvents(declared?.optBoolean("usesFactEvents", false) ?: false)
+                .reportsFirstFrame(declared?.optBoolean("reportsFirstFrame", true) ?: true)
+                .reportsBuffering(declared?.optBoolean("reportsBuffering", true) ?: true)
+                .requiresSurfaceBeforePrepare(
+                    declared?.optBoolean("requiresSurfaceBeforePrepare", false) ?: false,
+                )
+                .supportsConcurrentInstances(
+                    declared?.optBoolean("supportsConcurrentInstances", true) ?: true,
+                )
+                .seekBeforePrepare(declared?.optBoolean("seekBeforePrepare", true) ?: true)
+                .selfManagedAudioFocus(declared?.optBoolean("selfManagedAudioFocus", true) ?: true)
+                .selfManagedWakeLock(declared?.optBoolean("selfManagedWakeLock", true) ?: true)
+                .emitsEndedOnStop(declared?.optBoolean("emitsEndedOnStop", false) ?: false)
+                .supportsDirectStreamProvider(
+                    declared?.optBoolean("supportsDirectStreamProvider", false) ?: false,
+                )
+                .instantNativeFrame(declared?.optBoolean("instantNativeFrame", false) ?: false)
+                .needsFrameHeartbeat(declared?.optBoolean("needsFrameHeartbeat", false) ?: false)
+                .legacyHostDualSeamless(
+                    declared?.optBoolean("legacyHostDualSeamless", false) ?: false,
+                )
+                .seamlessMode(
+                    seamlessModeOf(declared?.optString("seamless").orEmpty(), PlayerSeamlessMode.UNSPECIFIED),
+                )
+                .build()
+        }
+
+        private fun seamlessModeOf(raw: String, fallback: PlayerSeamlessMode): PlayerSeamlessMode = when (raw) {
+            "none" -> PlayerSeamlessMode.NONE
+            "native" -> PlayerSeamlessMode.NATIVE
+            "host_dual" -> PlayerSeamlessMode.HOST_DUAL
+            else -> fallback
+        }
+
+        /** 把 behavior 序列化回 kernel.json，保证安装 / 目录导出的 round-trip 不丢声明。 */
+        private fun behaviorToJson(behavior: PlayerKernelBehavior): JSONObject = JSONObject()
+            .put("usesFactEvents", behavior.usesFactEvents())
+            .put("reportsFirstFrame", behavior.reportsFirstFrame())
+            .put("reportsBuffering", behavior.reportsBuffering())
+            .put("requiresSurfaceBeforePrepare", behavior.requiresSurfaceBeforePrepare())
+            .put("supportsConcurrentInstances", behavior.supportsConcurrentInstances())
+            .put("seekBeforePrepare", behavior.seekBeforePrepare())
+            .put("selfManagedAudioFocus", behavior.selfManagedAudioFocus())
+            .put("selfManagedWakeLock", behavior.selfManagedWakeLock())
+            .put("emitsEndedOnStop", behavior.emitsEndedOnStop())
+            .put("supportsDirectStreamProvider", behavior.supportsDirectStreamProvider())
+            .put("instantNativeFrame", behavior.instantNativeFrame())
+            .put("needsFrameHeartbeat", behavior.needsFrameHeartbeat())
+            .put("legacyHostDualSeamless", behavior.legacyHostDualSeamless())
+            .apply {
+                when (behavior.seamlessMode()) {
+                    PlayerSeamlessMode.NATIVE -> put("seamless", "native")
+                    PlayerSeamlessMode.HOST_DUAL -> put("seamless", "host_dual")
+                    PlayerSeamlessMode.NONE -> put("seamless", "none")
+                    PlayerSeamlessMode.UNSPECIFIED -> Unit
+                }
+            }
 
         private fun JSONArray?.toStringList(): List<String> {
             if (this == null) return emptyList()
