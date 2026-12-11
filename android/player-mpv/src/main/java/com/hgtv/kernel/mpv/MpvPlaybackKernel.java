@@ -1039,9 +1039,8 @@ public final class MpvPlaybackKernel implements PlayerKernel {
                 path = MPVLib.getPropertyString("path");
             } catch (Throwable ignored) {
             }
-            boolean nextLoaded = nextQueued && nextMediaId != null
-                    && ((nextUri != null && path != null && nextUri.equals(path))
-                    || playlistPos > 0);
+            boolean nextLoaded = MpvEventPolicy.isNextLoaded(
+                    nextQueued, nextUri, nextMediaId, path, playlistPos);
             if (nextLoaded) {
                 String mediaId = nextMediaId;
                 lastTransitionAt = SystemClock.elapsedRealtime();
@@ -1124,16 +1123,10 @@ public final class MpvPlaybackKernel implements PlayerKernel {
                     // stop / replace 命令竞态产生的收尾事件：stopped 标志已兜底，直接吞掉。
                     return;
                 }
-                // 原守卫无条件吞掉 FILE_LOADED 后 1 秒内的 END_FILE，会把两类必须处理的
-                // 事件一起吞掉：FILE_LOADED 后立刻失败（decoder init 失败 / header 被拒 /
-                // CDN 403）和超短视频的正常 EOF——表现为播放页永远停在 READY。这里按
-                // 「是否明显没播完」分流：截断 → 真失败；接近时长 → 交给 EOF 流程
-                // （超短视频、seek 到片尾、时长未知的流都按原行为走 EOF 兜底）。
-                long duration = getDuration();
-                long position = getCurrentPosition();
-                if (duration > 0L
-                        && position < duration - 1_000L
-                        && position < duration / 2) {
+                // 1 秒守卫按「是否明显没播完」分流（判定规则在 MpvEventPolicy，
+                // :player-kernel-test 逐条钉死）：截断 → 真失败；接近时长 → 交给
+                // EOF 流程（超短视频、seek 到片尾、时长未知的流都走 EOF 兜底）。
+                if (MpvEventPolicy.isTruncatedPlayback(getDuration(), getCurrentPosition())) {
                     fail(KernelErrorCode.PLAYER_IO_UNSPECIFIED, "MPV 播放中断", null);
                     return;
                 }

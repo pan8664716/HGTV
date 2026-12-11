@@ -29,6 +29,8 @@ val moduleLayers = mapOf(
     "player-host" to 1,
     "player-exo" to 1,
     "player-system" to 1,
+    // 纯 JVM 测试模块：直引内核决策源文件，无 project 依赖，不参与打包。
+    "player-kernel-test" to 1,
     "content-plugin-hongguo" to 1,
     "content-plugin-huangguo" to 1,
     "hongguo-sign" to 1,

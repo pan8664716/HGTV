@@ -37,6 +37,7 @@ include(
     ":content-api", ":content-host",
     ":player-api", ":player-host",
     ":player-exo", ":player-system",
+    ":player-kernel-test",
     ":core", ":shared", ":feature-shell", ":app",
 )
 
