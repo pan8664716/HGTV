@@ -629,7 +629,7 @@ fun TvMainActivity.maybePrefetch() {
     if(playbackResources.queuedEpisodeId==id) return
     if(preparedNext.isFresh(key) || prefetchJob?.isDone==false) return
     val now=android.os.SystemClock.elapsedRealtime()
-    val duration=p.duration
+    val duration=playbackDuration(p)
     val remaining=if(duration>0L) (duration-p.currentPosition).coerceAtLeast(0L) else Long.MAX_VALUE
     if(readySince==0L || now-readySince<3000) return
     if(remaining>8_000L && p.bufferedPosition-p.currentPosition<5000) return
