@@ -52,6 +52,12 @@ class TvPlaybackSessionTest {
         retryPosition = 60_000L
         retryEpisodeId = "ep-3"
         retryAutoplay = false
+        requestedAutoplay = false
+        pausedForLifecycle = true
+        playbackFromRecommend = true
+        detail = null
+        episodeIndex = 4
+        sessionSeriesId = "series-99"
     }
 
     @Test
@@ -128,6 +134,11 @@ class TvPlaybackSessionTest {
         assertEquals(0L, s.retryPosition)
         assertEquals("", s.retryEpisodeId)
         assertTrue(s.retryAutoplay)
+        assertTrue(s.requestedAutoplay)
+        assertFalse(s.pausedForLifecycle)
+        assertFalse(s.playbackFromRecommend)
+        assertEquals(0, s.episodeIndex)
+        assertEquals("", s.sessionSeriesId)
     }
 
     @Test
