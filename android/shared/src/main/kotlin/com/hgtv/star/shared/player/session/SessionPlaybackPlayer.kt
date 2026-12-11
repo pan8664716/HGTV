@@ -71,21 +71,91 @@ class SessionPlaybackPlayer(
         set(value) {
             playlist = playlist.copy(currentIndex = value)
         }
-    private var state = Player.STATE_IDLE
-    internal var playWhenReadyFlag = false
-    internal var volume = 1f
-    internal var speed = 1f
-    internal var repeatMode = Player.REPEAT_MODE_OFF
     internal val surfaceCoordinator = SurfaceCoordinator()
-    internal var videoWidth = 0
-    internal var videoHeight = 0
-    internal var videoFormat: Format = Format("", "", "", 0, 0, 0f, 0, 0)
-    internal var bufferedMs = 0L
-    internal var durationMs = 0L
-    internal var lastError: PlaybackException? = null
-    internal var firstFrameSeen = false
-    internal var prepared = false
     internal var released = false
+
+    /**
+     * P3-01：会话瞬态状态的唯一存储（见 [PlaybackCoreState]）。
+     * 下方属性全部委托到 coreState，调用点零改动；写入产生新实例。
+     */
+    internal var coreState = PlaybackCoreState()
+        private set
+
+    private var state: Int
+        get() = coreState.state
+        set(value) {
+            coreState = coreState.copy(state = value)
+        }
+    internal var playWhenReadyFlag: Boolean
+        get() = coreState.playWhenReady
+        set(value) {
+            coreState = coreState.copy(playWhenReady = value)
+        }
+    internal var volume: Float
+        get() = coreState.volume
+        set(value) {
+            coreState = coreState.copy(volume = value)
+        }
+    internal var speed: Float
+        get() = coreState.speed
+        set(value) {
+            coreState = coreState.copy(speed = value)
+        }
+    internal var repeatMode: Int
+        get() = coreState.repeatMode
+        set(value) {
+            coreState = coreState.copy(repeatMode = value)
+        }
+    internal var videoWidth: Int
+        get() = coreState.videoWidth
+        set(value) {
+            coreState = coreState.copy(videoWidth = value)
+        }
+    internal var videoHeight: Int
+        get() = coreState.videoHeight
+        set(value) {
+            coreState = coreState.copy(videoHeight = value)
+        }
+    internal var videoFormat: Format
+        get() = coreState.videoFormat
+        set(value) {
+            coreState = coreState.copy(videoFormat = value)
+        }
+    internal var bufferedMs: Long
+        get() = coreState.bufferedMs
+        set(value) {
+            coreState = coreState.copy(bufferedMs = value)
+        }
+    internal var durationMs: Long
+        get() = coreState.durationMs
+        set(value) {
+            coreState = coreState.copy(durationMs = value)
+        }
+    internal var lastError: PlaybackException?
+        get() = coreState.lastError
+        set(value) {
+            coreState = coreState.copy(lastError = value)
+        }
+    internal var firstFrameSeen: Boolean
+        get() = coreState.firstFrameSeen
+        set(value) {
+            coreState = coreState.copy(firstFrameSeen = value)
+        }
+    internal var prepared: Boolean
+        get() = coreState.prepared
+        set(value) {
+            coreState = coreState.copy(prepared = value)
+        }
+
+    /**
+     * P3-01：源级复位的唯一入口（错误 / 换源 / stop / release / 清队列共用）。
+     * 保留播放意图，渲染与源状态一次归零；实现见 [PlaybackCoreState.resetFrom]。
+     * 是成员而非扩展：coreState 的写权限只保留在类体内。
+     */
+    internal fun resetSourceState() {
+        frameMonitor.resetKernelFrameReports()
+        coreState = PlaybackCoreState.resetFrom(coreState)
+    }
     override fun isReleased(): Boolean = released
 
     /**
@@ -352,7 +422,7 @@ class SessionPlaybackPlayer(
         disposeStandby()
         runCatching { kernel.stop() }
         releaseLoudnessEnhancer()
-        resetCurrentSourceState()
+        resetSourceState()
         setState(Player.STATE_IDLE)
     }
 
@@ -369,7 +439,7 @@ class SessionPlaybackPlayer(
         runCatching { kernel.clearSurface() }
         runCatching { kernel.stop() }
         releaseLoudnessEnhancer()
-        resetCurrentSourceState()
+        resetSourceState()
         closeProxies()
         activeHandle.release()
         eventBus.clear()
@@ -446,7 +516,7 @@ class SessionPlaybackPlayer(
         disposeStandby()
         runCatching { kernel.stop() }
         playlist = PlaylistReducer.clear()
-        resetCurrentSourceState()
+        resetSourceState()
         setState(Player.STATE_IDLE)
         closeProxies()
         dispatch { it.onPlaylistChanged(Player.PLAYLIST_CHANGE_REASON_SOURCE_UPDATE) }

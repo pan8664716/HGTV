@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.hgtv.star.shared.player.session
 
-import com.hgtv.star.player.api.Format
 import com.hgtv.star.player.api.MediaItem
 import com.hgtv.star.player.api.Player
 
@@ -17,7 +16,7 @@ internal fun SessionPlaybackPlayer.bindCurrentAfterRemoval() {
         pendingSeekTransitionIndex = -1
         disposeStandby()
         runCatching { kernel.stop() }
-        resetCurrentSourceState()
+        resetSourceState()
         setState(Player.STATE_IDLE)
         closeProxies()
         return
@@ -51,22 +50,6 @@ internal fun SessionPlaybackPlayer.prepareInternal() {
     }
 }
 
-internal fun SessionPlaybackPlayer.resetRenderedSourceStateForError() {
-    resetCurrentSourceState()
-}
-
-internal fun SessionPlaybackPlayer.resetCurrentSourceState() {
-    prepared = false
-    firstFrameSeen = false
-    frameMonitor.resetKernelFrameReports()
-    durationMs = 0L
-    bufferedMs = 0L
-    videoWidth = 0
-    videoHeight = 0
-    videoFormat = Format("", "", "", 0, 0, 0f, 0, 0)
-    lastError = null
-}
-
 internal fun SessionPlaybackPlayer.applySource(item: MediaItem, startPositionMs: Long) {
     android.util.Log.i(
         "HGTV-PLAYER",
@@ -83,14 +66,7 @@ internal fun SessionPlaybackPlayer.applySource(item: MediaItem, startPositionMs:
     runCatching { kernel.clearNextSource() }
     runCatching { kernel.stop() }
     closeProxies()
-    firstFrameSeen = false
-    frameMonitor.resetKernelFrameReports()
-    durationMs = 0L
-    bufferedMs = 0L
-    videoWidth = 0
-    videoHeight = 0
-    lastError = null
-    prepared = false
+    resetSourceState()
     try {
         kernel.setSource(buildSource(item, startPositionMs))
     } catch (problem: Throwable) {

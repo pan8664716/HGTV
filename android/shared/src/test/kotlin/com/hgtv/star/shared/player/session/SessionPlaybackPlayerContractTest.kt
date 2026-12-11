@@ -232,6 +232,23 @@ class SessionPlaybackPlayerContractTest {
     }
 
     @Test
+    fun applySource_resetsVideoFormatForNewSource() {
+        // P3-01 对齐：applySource 的内联复位块原来漏掉 videoFormat，
+        // 换源后旧源的编码/尺寸诊断会残留。现在统一走 resetSourceState。
+        fake.emit { it.onVideoFormat("video/hevc", "hvc1", 1920, 1080, 30f, 4_000_000, 0) }
+        idle()
+        assertTrue(session.videoFormat.width > 0)
+
+        session.setMediaItem(MediaItem.builder().setMediaId("ep-2").build())
+        idle()
+
+        assertEquals(0, session.videoFormat.width)
+        assertEquals(0, session.videoFormat.height)
+        assertFalse(session.prepared)
+        assertFalse(session.hasRenderedFirstFrame)
+    }
+
+    @Test
     fun release_marksReleasedAndClearsRuntime() {
         fake.emitReady()
         fake.emitFirstFrame()

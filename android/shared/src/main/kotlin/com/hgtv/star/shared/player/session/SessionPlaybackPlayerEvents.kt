@@ -49,7 +49,7 @@ internal fun SessionPlaybackPlayer.onHandleStateChanged(source: KernelHandle, st
         KernelState.ENDED -> onEnded()
         // 具体错误由 onError 上报；这里不再补一条泛化错误，避免页面收到两次。
         // 但无论错误走哪条回调，源级“已可信”状态都必须失效。
-        KernelState.ERROR -> resetRenderedSourceStateForError()
+        KernelState.ERROR -> resetSourceState()
         else -> {
             if (playbackState != Player.STATE_IDLE) setState(Player.STATE_IDLE)
         }
@@ -270,7 +270,7 @@ internal fun SessionPlaybackPlayer.onHandleError(source: KernelHandle, error: Ke
         return
     }
     if (source !== activeHandle) return
-    resetRenderedSourceStateForError()
+    resetSourceState()
     val mapped = toPlaybackException(error, videoFormat)
     lastError = mapped
     stateSink?.onPlaybackFailed(mapped.errorCode(), mapped.canonicalCode())
