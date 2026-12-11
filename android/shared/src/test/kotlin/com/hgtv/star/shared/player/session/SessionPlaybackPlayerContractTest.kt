@@ -4,6 +4,7 @@ package com.hgtv.star.shared.player.session
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.hgtv.star.player.api.KernelError
+import com.hgtv.star.player.api.KernelState
 import com.hgtv.star.player.host.KernelHandle
 import com.hgtv.star.player.api.MediaItem
 import com.hgtv.star.player.api.Player
@@ -198,6 +199,36 @@ class SessionPlaybackPlayerContractTest {
         assertEquals(0, session.videoSize.width)
         assertEquals(0, session.videoSize.height)
         assertEquals(0L, session.getBufferedPosition())
+    }
+
+    @Test
+    fun repeatAll_wrapsToFirstItemOnEnd() {
+        session.addMediaItem(MediaItem.builder().setMediaId("ep-2").build())
+        session.setRepeatMode(Player.REPEAT_MODE_ALL)
+        session.play()
+        session.seekTo(1, 0L)
+        idle()
+        assertEquals(1, session.currentMediaItemIndex)
+
+        fake.emit { it.onStateChanged(KernelState.ENDED) }
+        idle()
+
+        assertEquals("REPEAT_MODE_ALL 必须回卷到第一集", 0, session.currentMediaItemIndex)
+        assertEquals("ep-1", session.currentMediaItem?.mediaId)
+        assertTrue(fake.prepareCalled)
+    }
+
+    @Test
+    fun clearMediaItems_afterRelease_isNoOp() {
+        session.release()
+        idle()
+
+        session.clearMediaItems()
+        idle()
+
+        assertTrue(session.isReleased())
+        // release 不清队列（原索引保持），守卫后的重复调用必须完全不改动状态。
+        assertEquals(0, session.currentMediaItemIndex)
     }
 
     @Test

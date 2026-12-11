@@ -115,7 +115,12 @@ internal fun SessionPlaybackPlayer.onEnded() {
         kernel.setPlayWhenReady(true)
         return
     }
-    if (currentIndex + 1 < mediaItems.size) {
+    // REPEAT_MODE_ALL：播到最后一集后回卷到第一集，而不是停在 ENDED。
+    // 内核只支持 setLooping(REPEAT_ONE)，ALL 传下去会被静默当 OFF，
+    // 会话层是唯一能实现回卷的位置。
+    if (currentIndex + 1 < mediaItems.size ||
+        (repeatMode == Player.REPEAT_MODE_ALL && mediaItems.isNotEmpty())
+    ) {
         val textureStandbyReady = useHostDualSeamless &&
             standbySurfaceHost != null &&
             seamless.standbyHandle != null &&
@@ -152,21 +157,25 @@ internal fun SessionPlaybackPlayer.onEnded() {
 }
 
 internal fun SessionPlaybackPlayer.advanceNext() {
-    if (currentIndex + 1 >= mediaItems.size) return
+    val nextIndex = when {
+        currentIndex + 1 < mediaItems.size -> currentIndex + 1
+        repeatMode == Player.REPEAT_MODE_ALL && mediaItems.isNotEmpty() -> 0
+        else -> return
+    }
     if (useHostDualSeamless) {
         if (promoteStandbyIfReady(Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)) return
     } else if (kernel.supportsSeamlessNext()) {
         syncNextSource()
         if (runCatching { kernel.advanceToNext() }.getOrDefault(false)) return
     }
-    currentIndex++
-    applySource(mediaItems[currentIndex], 0L)
+    currentIndex = nextIndex
+    applySource(mediaItems[nextIndex], 0L)
     prepareInternal()
     kernel.setPlayWhenReady(playWhenReadyFlag)
     syncNextSource()
     dispatch {
         it.onMediaItemTransition(
-            mediaItems[currentIndex],
+            mediaItems[nextIndex],
             Player.MEDIA_ITEM_TRANSITION_REASON_AUTO,
         )
     }
