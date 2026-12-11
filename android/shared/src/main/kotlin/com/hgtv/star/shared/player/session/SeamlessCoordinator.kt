@@ -2,7 +2,6 @@
 package com.hgtv.star.shared.player.session
 
 import android.view.Surface
-import com.hgtv.star.player.api.Format
 import com.hgtv.star.player.api.MediaItem
 import com.hgtv.star.player.api.Player
 import com.hgtv.star.player.api.VideoSize
@@ -51,18 +50,10 @@ internal class SeamlessCoordinator(
         dispose()
         val bridge = host.standbyBridge()
         val targetMediaId = nextItem.mediaId
+        // dispose 已释放旧 standby；clearStandby 保证 15 个字段一次归零，
+        // 再只写回新目标 mediaId——不会有上一集的镜像状态残留。
+        state.clearStandby()
         state.standbyMediaId = targetMediaId
-        state.standbyPrepared = false
-        state.standbyReady = false
-        state.standbyDurationMs = 0L
-        state.standbyBufferedMs = 0L
-        state.standbyVideoWidth = 0
-        state.standbyVideoHeight = 0
-        state.standbyVideoFormat = Format("", "", "", 0, 0, 0f, 0, 0)
-        state.standbyFirstFrameSeen = false
-        state.standbyDecoderName = null
-        state.standbyDecoderInitMs = 0L
-        state.standbyAudioSessionId = 0
         KernelHost.createAsync(host.kernelId, host.config, bridge) { result ->
             val nextHandle = result.getOrNull()
             if (host.released) {
@@ -130,11 +121,6 @@ internal class SeamlessCoordinator(
         val nextSurface = state.standbySurface?.takeIf { it.isValid }
         val useTextureDualSurface = host.standbySurfaceHost != null && nextSurface != null
         val wasPrepared = state.standbyPrepared
-
-        state.standbyHandle = null
-        state.standbyMediaId = null
-        state.standbySurface = null
-        state.standbyPrepared = false
         val readyNow = state.standbyReady
         val decodedFirstFrame = state.standbyFirstFrameSeen
         val nextDuration = state.standbyDurationMs
@@ -146,16 +132,9 @@ internal class SeamlessCoordinator(
         val decoderInitMs = state.standbyDecoderInitMs
         val nextAudioSessionId = state.standbyAudioSessionId
 
-        state.standbyReady = false
-        state.standbyFirstFrameSeen = false
-        state.standbyDurationMs = 0L
-        state.standbyBufferedMs = 0L
-        state.standbyVideoWidth = 0
-        state.standbyVideoHeight = 0
-        state.standbyVideoFormat = Format("", "", "", 0, 0, 0f, 0, 0)
-        state.standbyDecoderName = null
-        state.standbyDecoderInitMs = 0L
-        state.standbyAudioSessionId = 0
+        // 先完整捕获快照，再一次性清空：字段清单只维护在 clearStandby 一处，
+        // 不会出现「加了一个 standby 字段但这里忘清」的半一致性状态。
+        state.clearStandby()
 
         host.proxyLifecycle.promoteStandby(nextItem.mediaId)
 
@@ -291,20 +270,7 @@ internal class SeamlessCoordinator(
     internal fun dispose() {
         finishPendingCommit(commitView = false)
         val pending = state.standbyHandle
-        state.standbyHandle = null
-        state.standbyMediaId = null
-        state.standbySurface = null
-        state.standbyPrepared = false
-        state.standbyReady = false
-        state.standbyFirstFrameSeen = false
-        state.standbyDurationMs = 0L
-        state.standbyBufferedMs = 0L
-        state.standbyVideoWidth = 0
-        state.standbyVideoHeight = 0
-        state.standbyVideoFormat = Format("", "", "", 0, 0, 0f, 0, 0)
-        state.standbyDecoderName = null
-        state.standbyDecoderInitMs = 0L
-        state.standbyAudioSessionId = 0
+        state.clearStandby()
         if (pending != null) {
             runCatching { pending.kernel.clearSurface() }
             runCatching { pending.kernel.stop() }
