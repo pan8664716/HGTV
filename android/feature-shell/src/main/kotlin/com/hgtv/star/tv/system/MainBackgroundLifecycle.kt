@@ -61,6 +61,11 @@ internal fun TvMainActivity.onDestroyImpl(superOnDestroy: () -> Unit) {
     runCatching { initializationNetworkWatch?.cancel() }; initializationNetworkWatch=null
     recommendToken.incrementAndGet(); recommendPageToken.incrementAndGet(); closeRecommendCache()
     favoriteMonitor.destroy(); tvTools.destroy(); closeAccountPanelSession(); saveProgress(); releasePlayer(); library.flush()
+    // P0-03：Activity 销毁时清掉整个播放会话。releasePlayer 只放掉播放器实例，
+    // 这里把代际号、预取槽、去重窗、看门狗会话和自动重试状态一起归零，
+    // 防止重建后的新 Activity 读到上一轮的残留。
+    runCatching { playbackSessionState.release() }
+    playbackStore.reset()
     if(artwork.releaseHiddenCovers===initializationArtworkReleaseCallback) artwork.releaseHiddenCovers=null
     releaseCatalogViews(); mediaSession?.release(); mediaSession=null; main.removeCallbacksAndMessages(null)
     // 页面级协程作用域：只取消「属于这个 Activity」的协程，**不碰**线程池。

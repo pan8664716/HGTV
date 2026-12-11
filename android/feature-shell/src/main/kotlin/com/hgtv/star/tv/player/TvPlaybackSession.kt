@@ -126,4 +126,72 @@ internal class TvPlaybackSession {
         policy = sessionPlayback,
     )
     val playbackToasts = com.hgtv.star.core.ToastDeduper()
+
+    /**
+     * 销毁时的全量重置：Activity 重建 / 换剧时调用，防止旧会话的代际号、
+     * 预取槽、去重窗和看门狗状态泄漏到新一轮起播。
+     *
+     * 不重置 [playerBuildLock]（无状态）与 [playbackToasts]（提示去重跨轮有效）。
+     * 决策门面（playback / ledger / sessionPlayback / playbackSessionState）由
+     * 调用方显式走 [com.hgtv.star.shared.architecture.PlaybackSession.release]。
+     */
+    fun reset() {
+        player = null
+        playerBuildEpoch = 0L
+        playerBuildPending = false
+        builtPlayerDecoderMode = null
+        builtPlayerKernel = null
+        appliedUserKernelId = null
+        kernelFallbackUsed = false
+        forceExoForSession = false
+        builtPlayerBufferProfile = null
+        playerDisposed = false
+        configuredPlayer = null
+        playerListener = null
+        playerListenerPlayer = null
+
+        video = null
+        playbackHttp = null
+        lastStreamHost = ""
+        hostSwitchPending = false
+
+        failureHandledSession = -1
+        failureHandledAt = 0L
+        failureHandledEpisode = ""
+        playedItemPending = false
+        playedItemId = ""
+        transitionCleanupToken = 0
+        transitionMediaId = ""
+        transitionReady = false
+        transitionFirstFrame = false
+        transitionDropRequested = false
+        transitionConfirmAttempts = 0
+        lastRenderedMediaId = ""
+
+        pendingSeek = null
+        startPosition = 0L
+        lastEpisodeDuration = 0L
+        advancedAt = 0L
+        readySince = 0L
+
+        prefetchHttp = null
+        playbackFetching = false
+        playbackFetchSeq.set(0)
+        preparedNext.clear()
+        prefetchJob = null
+        prefetchScope = null
+        prefetchedFor = ""
+
+        bufferingSuppressed = false
+
+        playbackWatchdog = null
+        playbackWatchdogSession = -1
+        playbackStallWatchdog = null
+
+        retryPending = false
+        autoRecovery = false
+        retryPosition = 0L
+        retryEpisodeId = ""
+        retryAutoplay = true
+    }
 }
