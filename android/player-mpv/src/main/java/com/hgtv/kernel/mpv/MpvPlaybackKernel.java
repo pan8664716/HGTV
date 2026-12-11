@@ -510,11 +510,11 @@ public final class MpvPlaybackKernel implements PlayerKernel {
                     if (released || !awaitingLoad || generation != loadGeneration) {
                         return;
                     }
-                    Boolean idle = MPVLib.getPropertyBoolean("idle-active");
-                    if (idle != null && idle) {
-                        awaitingLoad = false;
-                        fail(KernelErrorCode.PLAYER_TIMEOUT, "MPV 打开片源超时", null);
-                    }
+                    // 无条件超时：demuxer 卡在读流（服务器 hang / TLS 半开 / CDN 不回包）
+                    // 时 mpv 不会回到 idle-active，只检查 idle 会让起播永远停在 BUFFERING，
+                    // 会话层恢复策略永远收不到失败事实。
+                    awaitingLoad = false;
+                    fail(KernelErrorCode.PLAYER_TIMEOUT, "MPV 打开片源超时", null);
                 }
             }, 12_000L);
         } catch (Throwable problem) {
@@ -543,11 +543,9 @@ public final class MpvPlaybackKernel implements PlayerKernel {
                     if (released || !awaitingLoad || generation != loadGeneration) {
                         return;
                     }
-                    Boolean idle = MPVLib.getPropertyBoolean("idle-active");
-                    if (idle != null && idle) {
-                        awaitingLoad = false;
-                        fail(KernelErrorCode.PLAYER_TIMEOUT, "MPV 打开片源超时", null);
-                    }
+                    // 同 loadSource：无条件超时，不再依赖 idle-active。
+                    awaitingLoad = false;
+                    fail(KernelErrorCode.PLAYER_TIMEOUT, "MPV 打开片源超时", null);
                 }
             }, 12_000L);
         } catch (Throwable problem) {
