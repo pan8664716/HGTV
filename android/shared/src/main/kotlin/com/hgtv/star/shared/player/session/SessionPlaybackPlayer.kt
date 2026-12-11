@@ -87,6 +87,22 @@ class SessionPlaybackPlayer(
     internal var prepared = false
     internal var released = false
     override fun isReleased(): Boolean = released
+
+    /**
+     * 主线程契约断言（仅 Debug）。
+     *
+     * 会话的全部可变状态（state / prepared / playlist / seamless）都只在主线程
+     * 读写；任何后台线程改写都会产生「半迁移状态」，而这类 bug 在Release 上
+     * 只表现为偶发黑屏。Debug 构建在入口处直接失败，把问题挡在开发期。
+     */
+    private fun assertMainThread(operation: String) {
+        if (!com.hgtv.star.shared.BuildConfig.DEBUG) return
+        if (Looper.myLooper() != main.looper) {
+            throw IllegalStateException(
+                "SessionPlaybackPlayer.$operation 必须在主线程调用（当前线程：${Thread.currentThread().name}）",
+            )
+        }
+    }
     @Volatile
     var seamlessFrameListener: SeamlessFrameListener? = null
     internal var pendingAdvance = false
@@ -171,6 +187,7 @@ class SessionPlaybackPlayer(
     }
 
     override fun setPlayWhenReady(playWhenReady: Boolean) {
+        assertMainThread("setPlayWhenReady")
         if (playWhenReadyFlag == playWhenReady) return
         playWhenReadyFlag = playWhenReady
         kernel.setPlayWhenReady(playWhenReady)
@@ -228,6 +245,7 @@ class SessionPlaybackPlayer(
     }
 
     override fun seekTo(positionMs: Long) {
+        assertMainThread("seekTo")
         kernel.seekTo(positionMs.coerceAtLeast(0L))
         dispatch { it.onPositionDiscontinuity(
             Player.PositionInfo(null, currentIndex, null, currentIndex, positionMs, positionMs, -1, -1),
@@ -237,6 +255,7 @@ class SessionPlaybackPlayer(
     }
 
     override fun seekTo(mediaItemIndex: Int, positionMs: Long) {
+        assertMainThread("seekTo(index)")
         if (mediaItemIndex !in mediaItems.indices) return
         if (mediaItemIndex != currentIndex) {
             if (mediaItemIndex == currentIndex + 1 && positionMs <= 0L && useHostDualSeamless) {
@@ -266,6 +285,7 @@ class SessionPlaybackPlayer(
     }
 
     override fun setPlaybackSpeed(speed: Float) {
+        assertMainThread("setPlaybackSpeed")
         if (speed <= 0f) return
         this.speed = speed
         stateSink?.onSpeedChanged(speed)
@@ -279,6 +299,7 @@ class SessionPlaybackPlayer(
     override fun getVolume(): Float = volume
 
     override fun setVolume(volume: Float) {
+        assertMainThread("setVolume")
         this.volume = volume.coerceIn(0f, 1f)
         kernel.setVolume(this.volume)
         seamless.standbyHandle?.let { runCatching { it.kernel.setVolume(this.volume) } }
@@ -287,6 +308,7 @@ class SessionPlaybackPlayer(
     override fun getRepeatMode(): Int = repeatMode
 
     override fun setRepeatMode(repeatMode: Int) {
+        assertMainThread("setRepeatMode")
         this.repeatMode = repeatMode
         kernel.setLooping(repeatMode == Player.REPEAT_MODE_ONE)
         seamless.standbyHandle?.let {
@@ -304,22 +326,26 @@ class SessionPlaybackPlayer(
     override fun getPlayerError(): PlaybackException? = lastError
 
     override fun prepare() {
+        assertMainThread("prepare")
         if (released || mediaItems.isEmpty()) return
         if (currentIndex !in mediaItems.indices) currentIndex = 0
         prepareInternal()
     }
 
     override fun play() {
+        assertMainThread("play")
         if (released) return
         setPlayWhenReady(true)
     }
 
     override fun pause() {
+        assertMainThread("pause")
         if (released) return
         setPlayWhenReady(false)
     }
 
     override fun stop() {
+        assertMainThread("stop")
         if (released) return
         nextQueuedMediaId = null
         pendingSeekTransitionIndex = -1
@@ -331,6 +357,7 @@ class SessionPlaybackPlayer(
     }
 
     override fun release() {
+        assertMainThread("release")
         if (released) return
         released = true
         pendingAdvance = false
@@ -354,6 +381,7 @@ class SessionPlaybackPlayer(
     }
 
     override fun setMediaItem(mediaItem: MediaItem, startPositionMs: Long) {
+        assertMainThread("setMediaItem")
         if (released) return
         playlist = PlaylistReducer.set(mediaItem)
         applySource(mediaItem, startPositionMs)
@@ -362,6 +390,7 @@ class SessionPlaybackPlayer(
     }
 
     override fun addMediaItem(mediaItem: MediaItem) {
+        assertMainThread("addMediaItem")
         playlist = PlaylistReducer.add(playlist, mediaItem)
         if (currentIndex < 0) {
             currentIndex = 0
@@ -373,12 +402,14 @@ class SessionPlaybackPlayer(
     }
 
     override fun addMediaItem(index: Int, mediaItem: MediaItem) {
+        assertMainThread("addMediaItem(index)")
         playlist = PlaylistReducer.insert(playlist, index, mediaItem)
         syncNextSource()
         dispatch { it.onPlaylistChanged(Player.PLAYLIST_CHANGE_REASON_SOURCE_UPDATE) }
     }
 
     override fun removeMediaItem(index: Int) {
+        assertMainThread("removeMediaItem")
         val currentBefore = currentIndex
         val (nextState, removed) = PlaylistReducer.remove(playlist, index)
         if (removed == null) return
@@ -392,6 +423,7 @@ class SessionPlaybackPlayer(
     }
 
     override fun removeMediaItems(fromIndex: Int, toIndex: Int) {
+        assertMainThread("removeMediaItems")
         val currentBefore = currentIndex
         val end = toIndex.coerceAtMost(mediaItems.size)
         if (fromIndex < 0 || fromIndex >= end) return
