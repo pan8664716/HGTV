@@ -118,11 +118,10 @@ private class SessionBridge : KernelListener {
             // attach() 会在主线程回放 pending；这里不能再另投一份，否则同一事件会执行两次。
             return
         }
-        if (Looper.myLooper() == main.looper) {
-            runnable()
-        } else {
-            main.post(runnable)
-        }
+        // 统一走 main.post：即使当前已在主线程，也必须排队而不是内联执行。
+        // 否则内核在 attach() 已经设置 target 但还没跑完 pending 回放时，从主线程
+        // 回调的新事件会插队到 pending 之前，READY 覆盖 ERROR 的状态。
+        main.post(runnable)
     }
 
     override fun onStateChanged(state: Int) = deliver { p, h -> p.onHandleStateChanged(h, state) }
