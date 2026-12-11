@@ -270,11 +270,15 @@ public final class IjkPlaybackKernel implements PlayerKernel {
             } catch (Throwable problem) {
                 report(KernelErrorCode.KERNEL_INTERNAL, "IJK seek 失败", problem);
             }
+            // 只有真正发起 seek 才上报跳变：延迟路径（未 prepared）把 target 暂存
+            // 到 pendingSeekMs，此时画面还在旧位置，立即上报会让进度条先跳到
+            // 目标、IJK keyframe seek 落盘后再跳一次。延迟 seek 由 onPrepared 里
+            // 的补偿 seek 与位置采样自然收敛。
+            if (listener != null) {
+                listener.onPositionDiscontinuity(target);
+            }
         } else {
             pendingSeekMs = target;
-        }
-        if (listener != null) {
-            listener.onPositionDiscontinuity(target);
         }
     }
 
