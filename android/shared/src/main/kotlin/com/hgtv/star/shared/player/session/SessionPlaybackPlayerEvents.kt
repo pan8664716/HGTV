@@ -245,6 +245,10 @@ internal fun SessionPlaybackPlayer.onHandleMediaItemTransition(source: KernelHan
 
 internal fun SessionPlaybackPlayer.onHandleSpeedChanged(source: KernelHandle, speed: Float) {
     if (released || source !== activeHandle) return
+    // setPlaybackSpeed 已先写 this.speed 并派发一次；内核回执同值时不重复派发，
+    // 否则 UI 每次调速收到两条 onPlaybackParametersChanged。回执值不同
+    // （内核拒绝/钳制）时仍然采纳内核为真相并派发。
+    if (this.speed == speed) return
     this.speed = speed
     dispatch { it.onPlaybackParametersChanged(PlaybackParameters(speed)) }
 }
