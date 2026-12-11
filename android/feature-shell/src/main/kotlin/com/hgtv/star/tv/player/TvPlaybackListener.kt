@@ -229,12 +229,17 @@ private class TvPlaybackListener(
 
     override fun onMediaItemTransition(mediaItem: MediaItem?,reason: Int) {
         // 队列自动切到下一集时，currentMediaItem 已经是新集，不能先用旧 mediaId
-        // 做过滤；这里先接住绑定，再把绑定的媒体 id 推到新集。
-        val bound=binding() ?: return
+        // 做过滤；这里先接住绑定，再创建一份 mediaId 不可变的新绑定顶替旧实例，
+        // 避免旧源在 transition 到集号更新之间的首帧回调被误判成新源。
+        val original=binding() ?: return
         if(reason!=Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) return
-        val p=bound.player
+        val p=original.player
         val mediaId=mediaItem?.mediaId.orEmpty()
-        if(mediaId.isNotEmpty()) bound.mediaId=mediaId
+        val bound=if(mediaId.isNotEmpty() && mediaId!=original.mediaId) {
+            val rebound=original.withMediaId(mediaId)
+            host.playbackBinding=rebound
+            rebound
+        } else original
         val currentDetail=host.detail ?: return
         val seasonTarget=host.playbackResources.queuedDetail?.takeIf {
             host.episodeIndex==currentDetail.episodes.lastIndex &&
