@@ -195,6 +195,14 @@ class FakeKernel(
         }
     }
 
+    fun emitVideoSize(width: Int, height: Int) {
+        emit { l ->
+            if (!released) {
+                l.onVideoSizeChanged(width, height)
+            }
+        }
+    }
+
     companion object {
         fun descriptor(): PlayerKernelDescriptor =
             PlayerKernelDescriptor.builder()

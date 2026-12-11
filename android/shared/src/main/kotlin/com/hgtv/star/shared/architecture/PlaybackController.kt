@@ -40,7 +40,8 @@ import kotlinx.coroutines.flow.update
  * 读取端（界面）用 `state.value` 同步读，或 `state.collect { }` 订阅。
  * 不在这里做任何 UI 操作：这个类不认识 Android 的 `View`。
  */
-class PlaybackController {
+class PlaybackController :
+    com.hgtv.star.shared.player.session.PlaybackStateSink {
 
     private val _state = MutableStateFlow(PlaybackState())
     val state: StateFlow<PlaybackState> = _state.asStateFlow()
@@ -163,5 +164,31 @@ class PlaybackController {
 
     private fun dispatch(event: PlaybackEvent) {
         _state.update { PlaybackMachine.reduce(it, event) }
+    }
+
+    // ---- PlaybackStateSink：SessionPlaybackPlayer 的内核事件从这里进入状态机 ----
+
+    override fun onPlayerStateChanged(playbackState: Int, playWhenReady: Boolean) {
+        onPlayerState(playbackState, playWhenReady)
+    }
+
+    override fun onVideoSizeChanged(width: Int, height: Int) {
+        onVideoSize(width, height)
+    }
+
+    override fun onSpeedChanged(speed: Float) {
+        onSpeed(speed)
+    }
+
+    override fun onPlaybackFailed(code: Int, canonicalCode: String?) {
+        if (code == 0 && canonicalCode.isNullOrBlank()) return
+        fail(
+            PlaybackFailure(
+                track = com.hgtv.star.core.playback.MediaTrack.UNKNOWN,
+                code = code,
+                reason = canonicalCode.orEmpty(),
+                retryable = true,
+            )
+        )
     }
 }

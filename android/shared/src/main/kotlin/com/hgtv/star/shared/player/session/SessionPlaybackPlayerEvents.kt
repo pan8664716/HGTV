@@ -91,6 +91,7 @@ internal fun SessionPlaybackPlayer.onHandleVideoSizeChanged(
     if (source !== activeHandle) return
     videoWidth = width
     videoHeight = height
+    stateSink?.onVideoSizeChanged(width, height)
     val size = VideoSize(width, height)
     dispatch { it.onVideoSizeChanged(size) }
     eventBus.onVideoSizeChanged(size)
@@ -263,6 +264,7 @@ internal fun SessionPlaybackPlayer.onHandleError(source: KernelHandle, error: Ke
     resetRenderedSourceStateForError()
     val mapped = toPlaybackException(error, videoFormat)
     lastError = mapped
+    stateSink?.onPlaybackFailed(mapped.errorCode(), mapped.canonicalCode())
     setState(Player.STATE_IDLE)
     dispatch { it.onPlayerError(mapped) }
     dispatch { it.onIsPlayingChanged(false) }

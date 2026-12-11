@@ -27,6 +27,7 @@ object PlaybackEngine {
         bufferProfile: Int = BufferProfile.BALANCED,
         audioFocus: Boolean = true,
         wakeLock: Boolean = true,
+        stateSink: PlaybackStateSink? = null,
     ): PlaybackPlayer {
         val config = PlayerKernels.config(
             context,
@@ -37,7 +38,7 @@ object PlaybackEngine {
         )
         val bridge = SessionBridge()
         val handle = KernelHost.create(kernelId, config, bridge)
-        val player = SessionPlaybackPlayer(context.applicationContext, handle, config)
+        val player = SessionPlaybackPlayer(context.applicationContext, handle, config, stateSink)
         bridge.attach(player, handle)
         return player
     }
@@ -49,6 +50,7 @@ object PlaybackEngine {
         bufferProfile: Int = BufferProfile.BALANCED,
         audioFocus: Boolean = true,
         wakeLock: Boolean = true,
+        stateSink: PlaybackStateSink? = null,
         callback: (Result<PlaybackPlayer>) -> Unit,
     ) {
         val config = PlayerKernels.config(
@@ -66,6 +68,7 @@ object PlaybackEngine {
                         context.applicationContext,
                         handle,
                         config,
+                        stateSink,
                     )
                     bridge.attach(player, handle)
                     callback(Result.success(player))

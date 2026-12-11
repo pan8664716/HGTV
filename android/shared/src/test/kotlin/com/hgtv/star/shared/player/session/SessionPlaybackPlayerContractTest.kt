@@ -383,4 +383,59 @@ class SessionPlaybackPlayerContractTest {
         assertEquals("ep-2", session.currentMediaItem?.mediaId)
         assertEquals(1, session.currentMediaItemIndex)
     }
+
+    @Test
+    fun stateSink_receivesStateSizeAndFailureEvents() {
+        // P0-1 阶段一：SessionPlaybackPlayer 必须把内核事件投递给状态机出口，
+        // 这是「状态机接入生产路径」的接缝契约。TV 端此前从未喂过状态机。
+        val states = mutableListOf<Int>()
+        val sizes = mutableListOf<Pair<Int, Int>>()
+        val failures = mutableListOf<Pair<Int, String?>>()
+        val sink = object : PlaybackStateSink {
+            override fun onPlayerStateChanged(playbackState: Int, playWhenReady: Boolean) {
+                states += playbackState
+            }
+
+            override fun onVideoSizeChanged(width: Int, height: Int) {
+                sizes += width to height
+            }
+
+            override fun onSpeedChanged(speed: Float) = Unit
+
+            override fun onPlaybackFailed(code: Int, canonicalCode: String?) {
+                failures += code to canonicalCode
+            }
+        }
+        val sinkFake = FakeKernel()
+        val sinkHandle = KernelHandle(FakeKernel.descriptor(), sinkFake, null)
+        val sinkSession = SessionPlaybackPlayer(context, sinkHandle, stateSink = sink)
+        sinkFake.initialize(
+            com.hgtv.star.player.api.PlayerKernelConfig.builder().build(),
+            sinkSession,
+        )
+        sinkSession.setMediaItem(MediaItem.builder().setMediaId("ep-1").build())
+        idle()
+
+        // 会话初始即 IDLE：setMediaItem → setState(IDLE) 是无迁移，不产生事件。
+        assertEquals(emptyList<Int>(), states)
+
+        sinkFake.emitReady()
+        idle()
+        assertEquals(Player.STATE_READY, states.last())
+        assertEquals(listOf(Player.STATE_READY), states)
+
+        sinkFake.emitVideoSize(1920, 1080)
+        idle()
+        assertEquals(1920 to 1080, sizes.last())
+
+        sinkFake.emitError(
+            KernelError.builder("KERNEL_INTERNAL")
+                .stage("sink-test")
+                .message("sink failure")
+                .build(),
+        )
+        idle()
+        assertTrue(failures.isNotEmpty())
+        assertTrue(failures.last().first != 0 || failures.last().second != null)
+    }
 }

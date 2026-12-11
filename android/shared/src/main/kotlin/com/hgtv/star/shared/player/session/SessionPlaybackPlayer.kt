@@ -38,6 +38,7 @@ class SessionPlaybackPlayer(
     private val context: Context,
     initialHandle: KernelHandle,
     internal val config: PlayerKernelConfig = PlayerKernelConfig.builder().build(),
+    internal val stateSink: PlaybackStateSink? = null,
 ) : PlaybackPlayer, KernelListener {
     interface SeamlessFrameListener {
         fun onBeforeSeamlessAdvance(proceed: () -> Unit)
@@ -267,6 +268,7 @@ class SessionPlaybackPlayer(
     override fun setPlaybackSpeed(speed: Float) {
         if (speed <= 0f) return
         this.speed = speed
+        stateSink?.onSpeedChanged(speed)
         kernel.setSpeed(speed)
         seamless.standbyHandle?.let { runCatching { it.kernel.setSpeed(speed) } }
         dispatch { it.onPlaybackParametersChanged(PlaybackParameters(speed)) }
@@ -557,6 +559,7 @@ class SessionPlaybackPlayer(
     internal fun setState(next: Int) {
         if (state == next) return
         state = next
+        stateSink?.onPlayerStateChanged(next, playWhenReadyFlag)
         dispatch { it.onPlaybackStateChanged(next) }
     }
 

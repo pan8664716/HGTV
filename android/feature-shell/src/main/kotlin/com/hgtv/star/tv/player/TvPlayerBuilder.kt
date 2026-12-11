@@ -258,6 +258,7 @@ internal fun TvMainActivity.buildPlayer(
         uiKernel.bufferProfile(profile.name),
         audioFocus = handleAudioFocus,
         wakeLock = true,
+        stateSink = playbackSessionState.controller,
     )
     PlaybackStartupTrace.point("player.built", "tv-${target.id}")
     return BuiltPlayer(player, target)
@@ -285,6 +286,7 @@ internal fun TvMainActivity.createPlayerAsync(
         bufferProfile,
         audioFocus = handleAudioFocus,
         wakeLock = true,
+        stateSink = playbackSessionState.controller,
     ) { result ->
         result.fold(
             onSuccess = { player ->
