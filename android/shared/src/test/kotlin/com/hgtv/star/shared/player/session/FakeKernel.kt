@@ -45,6 +45,12 @@ class FakeKernel(
         private set
     var looping = false
         private set
+    var setNextSourceCalled = 0
+        private set
+    var clearNextSourceCalled = 0
+        private set
+    var advanceToNextCalled = 0
+        private set
 
     override fun initialize(config: PlayerKernelConfig, listener: KernelListener?) {
         initializeCalled = true
@@ -68,6 +74,19 @@ class FakeKernel(
     }
 
     override fun supportsSeamlessNext(): Boolean = behavior.seamlessMode() != PlayerSeamlessMode.NONE
+
+    override fun setNextSource(source: PlaybackSource?) {
+        setNextSourceCalled++
+    }
+
+    override fun clearNextSource() {
+        clearNextSourceCalled++
+    }
+
+    override fun advanceToNext(): Boolean {
+        advanceToNextCalled++
+        return false
+    }
 
     override fun prepare() {
         prepareCalled = true

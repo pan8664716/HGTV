@@ -358,4 +358,29 @@ class SessionPlaybackPlayerContractTest {
         assertFalse(session.hasRenderedFirstFrame)
         assertTrue(fake.stopCalled)
     }
+
+    @Test
+    fun seekFallbackRebuild_clearsKernelQueuedNext() {
+        // 内核支持无缝切集（FakeKernel 走 UNSPECIFIED → supportsSeamlessNext=true），
+        // advanceToNext 永远失败。seekTo(next) 会先 syncNextSource 把下一集排进
+        // 内核，然后走 fallback 重建源。重建时必须清掉刚排进去的 queued next，
+        // 否则内核在后台继续消费残留源，或播完当前集后跳到残留项。
+        session.addMediaItem(MediaItem.builder().setMediaId("ep-2").build())
+        idle()
+
+        // addMediaItem 已把下一集排进内核（syncNextSource 的正常行为）。
+        val setBeforeSeek = fake.setNextSourceCalled
+        // setUp 的 setMediaItem 也走 applySource，clear 计数已有基线。
+        val clearBeforeSeek = fake.clearNextSourceCalled
+        session.seekTo(1, 0L)
+        idle()
+
+        assertEquals(1, fake.setNextSourceCalled)
+        // fallback 重建 applySource 必须清掉内核里残留的 queued next；
+        // 重建后的 syncNextSource 已是最后一集，不会再排也不会再清。
+        assertEquals(setBeforeSeek, fake.setNextSourceCalled)
+        assertEquals(clearBeforeSeek + 1, fake.clearNextSourceCalled)
+        assertEquals("ep-2", session.currentMediaItem?.mediaId)
+        assertEquals(1, session.currentMediaItemIndex)
+    }
 }

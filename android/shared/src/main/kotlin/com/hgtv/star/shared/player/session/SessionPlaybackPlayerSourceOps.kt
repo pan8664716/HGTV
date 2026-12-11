@@ -63,6 +63,12 @@ internal fun SessionPlaybackPlayer.applySource(item: MediaItem, startPositionMs:
     )
     nextQueuedMediaId = null
     disposeStandby()
+    // 上一条路径（advanceNext fallback / seekTo 重建 / 换剧）可能已经把下一集
+    // 排进内核（setNextSource）。重建源之前必须显式清掉，否则内核会在后台
+    // 继续消费残留源的带宽，某些内核还会在当前集播完后跳到残留项——
+    // 用户看到的就是「切集后流量翻倍」或「自动连播跳集」。
+    // GuardedPlayerKernel.call 已吞异常；runCatching 只兜住未走护栏的直连内核。
+    runCatching { kernel.clearNextSource() }
     runCatching { kernel.stop() }
     closeProxies()
     firstFrameSeen = false
