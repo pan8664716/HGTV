@@ -175,7 +175,14 @@ object PlaybackMachine {
             STATE_BUFFERING -> PlaybackPhase.BUFFERING
             STATE_READY -> PlaybackPhase.READY
             STATE_ENDED -> PlaybackPhase.ENDED
-            STATE_IDLE -> if (state.prepared) state.phase else PlaybackPhase.PREPARING
+            STATE_IDLE -> when {
+                // 错误页已经成立：随后的 IDLE 只是播放器复位，不是“回到准备中”。
+                // 早先这里按 prepared 判断，起播早期失败（prepared 仍为 false）会被
+                // 紧随其后的 IDLE 事件改回 PREPARING，错误页因此不出现。
+                state.phase == PlaybackPhase.FAILED -> PlaybackPhase.FAILED
+                state.prepared -> state.phase
+                else -> PlaybackPhase.PREPARING
+            }
             else -> state.phase
         }
 

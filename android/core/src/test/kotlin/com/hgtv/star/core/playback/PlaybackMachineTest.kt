@@ -79,6 +79,21 @@ class PlaybackMachineTest {
     }
 
     @Test
+    fun `idle after early failure keeps failed phase`() {
+        val idle = reduced(PlaybackEvent.PlayerState(1L, PlaybackMachine.STATE_IDLE, false))
+        val failure = PlaybackFailure(MediaTrack.VIDEO, 1, "prepare", true)
+        val failed = PlaybackMachine.reduce(idle, PlaybackEvent.Failed(1L, failure))
+        assertEquals(PlaybackPhase.FAILED, failed.phase)
+
+        val afterIdle = PlaybackMachine.reduce(
+            failed,
+            PlaybackEvent.PlayerState(1L, PlaybackMachine.STATE_IDLE, false),
+        )
+        assertEquals(PlaybackPhase.FAILED, afterIdle.phase)
+        assertEquals(failure, afterIdle.failure)
+    }
+
+    @Test
     fun `retry resets prepare state and increments attempt`() {
         val ready = reduced(PlaybackEvent.PlayerState(1L, PlaybackMachine.STATE_READY, true))
         val retried = PlaybackMachine.reduce(ready, PlaybackEvent.Retried(1L))
