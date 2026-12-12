@@ -4,6 +4,7 @@ package com.hgtv.star.player.host
 import android.os.Build
 import com.hgtv.star.player.api.KernelErrorCode
 import com.hgtv.star.player.api.PlayerApi
+import com.hgtv.star.player.api.PlayerKernelBehavior
 
 /**
  * 设备兼容性判定。
@@ -38,7 +39,33 @@ object KernelCompatibility {
                 )
             }
         }
+        val behaviorProblem = behaviorProblem(manifest.behavior)
+        if (behaviorProblem != null) {
+            return CompatibilityResult(
+                compatible = false,
+                reasonCode = KernelErrorCode.KERNEL_INCOMPATIBLE,
+                reason = behaviorProblem,
+            )
+        }
         return CompatibilityResult(compatible = true)
+    }
+
+    /**
+     * 宿主暂不支持的 behavior 声明。
+     *
+     * 这些字段如果静默忽略，插件会按声明写代码、宿主却按另一套行为执行。
+     * 宁可加载前明确拒绝，也不要把不确定性留到播放现场。
+     */
+    fun behaviorProblem(behavior: PlayerKernelBehavior): String? = when {
+        behavior.usesFactEvents() ->
+            "usesFactEvents=true 暂不支持"
+        !behavior.reportsBuffering() ->
+            "reportsBuffering=false 暂不支持"
+        !behavior.selfManagedAudioFocus() ->
+            "selfManagedAudioFocus=false 暂不支持"
+        !behavior.selfManagedWakeLock() ->
+            "selfManagedWakeLock=false 暂不支持"
+        else -> null
     }
 
     fun supportedAbis(): List<String> {

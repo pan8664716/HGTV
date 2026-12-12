@@ -165,7 +165,7 @@ data class KernelManifest(
                 .reportsFirstFrame(behaviorObj?.optBoolean("reportsFirstFrame", true) ?: true)
                 .reportsBuffering(behaviorObj?.optBoolean("reportsBuffering", true) ?: true)
                 .requiresSurfaceBeforePrepare(
-                    behaviorObj?.optBoolean("requiresSurfaceBeforePrepare", false) ?: false,
+                    behaviorObj?.optBoolean("requiresSurfaceBeforePrepare", id == "mpv") ?: (id == "mpv"),
                 )
                 .supportsConcurrentInstances(
                     behaviorObj?.optBoolean("supportsConcurrentInstances", defaultConcurrent)

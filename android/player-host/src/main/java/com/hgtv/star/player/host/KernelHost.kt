@@ -531,6 +531,9 @@ object KernelHost {
             )
         }
         val descriptor = factory.descriptor()
+        KernelCompatibility.behaviorProblem(descriptor.behavior())?.let { problem ->
+            throw KernelLoadException(KernelErrorCode.KERNEL_INCOMPATIBLE, problem)
+        }
         val rawKernel: PlayerKernel = try {
             factory.create(context, config)
         } catch (problem: Throwable) {
