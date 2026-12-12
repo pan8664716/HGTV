@@ -68,7 +68,6 @@ private class TvPlaybackListener(
             host.playerView?.forceShutterVisible()
         }
         host.syncBufferingDots()
-        host.playback.onPlayerState(state,p.playWhenReady)
         if(state==Player.STATE_READY) {
             PlaybackDiag.tracksSelected=p.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO)
             // 兼容桥的轨道表是合成的；动态内核在 READY 这一帧可能还没填好，

@@ -190,6 +190,9 @@ class PlaybackSession(
      */
     fun retry(): Long {
         nextAttempt++
+        // 同一次起播内的重建也是“换了一个播放器实例”：推进 session，
+        // 旧实例排队中的状态回调才会被 PlaybackMachine 的旧会话规则丢弃。
+        controller.beginSession()
         controller.retry()
         return nextAttempt
     }
