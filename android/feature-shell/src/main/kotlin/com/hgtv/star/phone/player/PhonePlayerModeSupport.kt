@@ -38,25 +38,11 @@ internal fun PhonePlayerActivity.scheduleCurrentPlayerSurfaceRebind(
         }
     }
 
-    fun verifySurface(remaining: Int) {
+    fun tick(remaining: Int) {
         root.postDelayed({
             if (isFinishing || isDestroyed) return@postDelayed
             if (token != playerSurfaceRebindToken || player !== exo) return@postDelayed
-            if (!exo.playWhenReady || exo.playbackState != Player.STATE_READY) return@postDelayed
-            if (
-                lastFrameAt > baselineFrameAt ||
-                lastSurfaceFirstFrameAt > baselineSurfaceFrameAt
-            ) {
-                return@postDelayed
-            }
-            if (attachCurrent() && remaining > 1) verifySurface(remaining - 1)
-        }, if (remaining == 2) 650L else 900L)
-    }
-
-    fun attempt(remaining: Int) {
-        root.postDelayed({
-            if (isFinishing || isDestroyed) return@postDelayed
-            if (token != playerSurfaceRebindToken || player !== exo) return@postDelayed
+            // 新帧已上屏（首帧或逐帧回调更新了时间戳）→ 输出面正确，收工。
             if (playerLandscapeMode) {
                 if (
                     playerLandscapePagerInitialized &&
@@ -70,27 +56,23 @@ internal fun PhonePlayerActivity.scheduleCurrentPlayerSurfaceRebind(
             ) {
                 playerEpisodePager.setCurrentItem(index, false)
             }
-            val targetAttached = if (playerLandscapeMode) {
-                playerLandscapePagerInitialized &&
-                    playerLandscapePager.pageAt(index)?.isAttachedToWindow == true
-            } else {
-                playerEpisodePagerInitialized &&
-                    playerEpisodePager.pageAt(index)?.isAttachedToWindow == true
-            }
-            if (!targetAttached) {
-                if (remaining > 1) attempt(remaining - 1)
+            // 帧未落地就持续强制重挂：BUFFERING、慢 prepare、页面 ViewHolder
+            // 延迟创建都不能成为放弃理由（旧实现 attempt 12×50ms≈600ms 烧完，
+            // verify 又被 READY 门槛挡住——滑动后画面冻结、声音照走正是这里
+            // 放弃后无人兜底）。400ms × attempts ≈ 5–10s 自愈窗口。
+            if (
+                lastFrameAt > baselineFrameAt ||
+                lastSurfaceFirstFrameAt > baselineSurfaceFrameAt
+            ) {
                 return@postDelayed
             }
-            val attached = attachCurrent()
-            if (!attached) {
-                if (remaining > 1) attempt(remaining - 1)
-                return@postDelayed
-            }
-            verifySurface(remaining = 2)
-        }, if (remaining == attempts) 48L else 50L)
+            if (remaining <= 0) return@postDelayed
+            attachCurrent()
+            tick(remaining - 1)
+        }, 400L)
     }
 
-    attempt(attempts)
+    tick(attempts)
 }
 
 /**

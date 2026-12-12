@@ -714,6 +714,24 @@ internal fun PhonePlayerActivity.attachCurrentPlayerOutput() {
     }
 }
 
+/**
+ * 解码方式切换后清空相邻集槽位。
+ *
+ * 槽位播放器构建时烙着当时的 decoderMode，进程级缓存跨集存活：不清掉的话，
+ * 滑到下一集激活的仍是旧模式实例，用户看到的还是旧解码。热身任务一并撤销，
+ * 避免清完立刻又被旧模式重建。
+ */
+internal fun PhonePlayerActivity.releaseAllAdjacentSlotsForDecoderChange() {
+    playerAdjacentState.warmRunnable?.let(root::removeCallbacks)
+    playerAdjacentState.warmPreviousRunnable?.let(root::removeCallbacks)
+    playerAdjacentState.warmRunnable = null
+    playerAdjacentState.warmPreviousRunnable = null
+    playerAdjacentState.warming.clear()
+    for (target in playerAdjacentState.slots.keys.toList()) {
+        releaseAdjacentSlot(target)
+    }
+}
+
 internal fun PhonePlayerActivity.releaseAdjacentSlot(target: Int) {
     val slot = playerAdjacentState.slots.remove(target) ?: return
     slot.listener?.let(slot.player::removeListener)

@@ -45,6 +45,10 @@ internal fun PhonePlayerActivity.buildSettingsRowsImpl(
         onDecoder = {
             playbackSessionState.onManualDecoderChange()
             syncChips()
+            // 与 TV 对齐：切解码立即重建并续播当前位置。相邻槽位播放器烙着
+            // 旧模式，不清的话滑到下一集又激活回旧解码实例。
+            releaseAllAdjacentSlotsForDecoderChange()
+            play(index, player?.currentPosition ?: 0L)
         },
         sleepChoice = if (nextSeasonSleepTimer.active) playerSleepChoice else 0,
         onSleep = { choice -> applySleepChoiceForSettings(choice) },

@@ -462,7 +462,7 @@ internal fun PhonePlayerActivity.bindLandscapePagerPage(
  * 这里只按集号取页，不再回退到 `playerLandscapeVideo`：后者可能还指向 pager 缓存里的
  * 旧页，挂错后就是“声音在走、当前页全黑”，切一次集又碰巧恢复。
  */
-internal fun PhonePlayerActivity.scheduleCurrentLandscapeAttach(attempts: Int = 12) {
+internal fun PhonePlayerActivity.scheduleCurrentLandscapeAttach(attempts: Int = 24) {
     if (!playerLandscapeMode || !playerLandscapePagerInitialized) return
     scheduleCurrentPlayerSurfaceRebind(attempts = attempts)
 }

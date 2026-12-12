@@ -44,6 +44,10 @@ internal fun PhoneFeedView.openSettingsImpl() {
             },
             onDecoder = {
                 PhoneSession.resetRecoveryOverrides()
+                // 与画质切换同路径：立即按新解码重建当前页并续播。
+                val position = feedPlayer?.currentPosition ?: 0L
+                feedSheet.dismiss()
+                playIndexForSettings(feedPlayingIndex, position)
             },
             onScale = { value -> feedBoundPage?.setVideoScale(value / 100f) },
             onDanmaku = {
