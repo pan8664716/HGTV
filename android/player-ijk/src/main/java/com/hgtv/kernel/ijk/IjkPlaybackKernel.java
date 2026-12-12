@@ -74,6 +74,8 @@ public final class IjkPlaybackKernel implements PlayerKernel {
     private int state = KernelState.IDLE;
     private boolean playWhenReady;
     private boolean prepared;
+    /** 当前实例已经 reset 过，下一次 prepare 不必再 reset。 */
+    private boolean nativeResetDone;
     private boolean playingStarted;
     private boolean starting;
     private boolean released;
@@ -107,6 +109,7 @@ public final class IjkPlaybackKernel implements PlayerKernel {
     public void initialize(PlayerKernelConfig config, KernelListener listener) {
         this.config = config != null ? config : PlayerKernelConfig.builder().build();
         this.listener = listener;
+        this.nativeResetDone = false;
         this.audioFocusEnabled = this.config.audioFocus();
         this.wakeLockEnabled = this.config.wakeLock();
         try {
@@ -152,7 +155,12 @@ public final class IjkPlaybackKernel implements PlayerKernel {
 
     @Override
     public void setSource(PlaybackSource source) {
-        stopInternal(false);
+        // 宿主 applySource 的顺序是 stop() -> setSource() -> prepare()。
+        // stop() 已经 reset 过 native 实例，这里再 reset 一次只会放大
+        // Surface 窗口竞争；只有“没有先 stop”的调用才需要补一次。
+        if (prepared || state != KernelState.IDLE || player == null) {
+            stopInternal(false);
+        }
         this.source = source;
         this.pendingSeekMs = source != null ? Math.max(0L, source.startPositionMs()) : 0L;
         this.durationMs = 0L;
@@ -188,7 +196,10 @@ public final class IjkPlaybackKernel implements PlayerKernel {
         }
         IjkMediaPlayer current = ensurePlayer();
         try {
-            current.reset();
+            if (!nativeResetDone) {
+                current.reset();
+            }
+            nativeResetDone = false;
             appliedSpeed = 1f;
             playingStarted = false;
             bindListeners(current);
@@ -955,6 +966,7 @@ public final class IjkPlaybackKernel implements PlayerKernel {
             } catch (Throwable ignored) {
             }
         }
+        nativeResetDone = true;
         prepared = false;
         appliedSpeed = 1f;
         pendingSeekMs = 0L;
