@@ -271,6 +271,15 @@ class SessionPlaybackPlayerContractTest {
     }
 
     @Test
+    fun checkedNextSeek_returnsFalseAtLastItem() {
+        assertFalse(session.seekToNextMediaItemChecked())
+
+        session.addMediaItem(MediaItem.builder().setMediaId("ep-2").build())
+        assertTrue(session.seekToNextMediaItemChecked())
+        assertEquals(1, session.currentMediaItemIndex)
+    }
+
+    @Test
     fun release_marksReleasedAndClearsRuntime() {
         fake.emitReady()
         fake.emitFirstFrame()

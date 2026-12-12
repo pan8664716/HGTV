@@ -42,25 +42,37 @@ private fun PhonePlayerActivity.seekToQueuedNext(target: Int): Boolean {
     listenerManualNextTarget = target
     listenerManualNextPosition = exo.currentPosition.coerceAtLeast(0L)
     exo.playWhenReady = true
-    if (runCatching { exo.seekToNextMediaItem() }.isFailure) {
+    val issued = (exo as? com.hgtv.star.shared.player.session.SessionPlaybackPlayer)
+        ?.seekToNextMediaItemChecked()
+        ?: run {
+            exo.seekToNextMediaItem()
+            true
+        }
+    if (!issued) {
         listenerManualNextTarget = -1
         listenerManualNextPosition = 0L
         return false
     }
     // `onMediaItemTransition` 正常会先到；这里只做一次兜底，避免个别设备不回调时
-    // 画面已经切过去、标题与集数却还停在上一集。
-    root.post {
+    // 画面已经切过去、标题与集数却还停在上一集。兜底必须先确认播放器真的换了媒体项，
+    // 否则队列在检查与 seek 之间被清掉时会把 UI 推到一集没在播的内容上。
+    root.postDelayed({
         if (listenerManualNextTarget == target) {
             listenerManualNextTarget = -1
-            onAdvanced(
-                target,
-                completedPrevious = false,
-                previousPosition = listenerManualNextPosition,
-                clearDanmakuOnSwitch = true,
-            )
+            val expectedId = detail?.episodes?.getOrNull(target)
+            if (expectedId != null && exo.currentMediaItem?.mediaId == expectedId) {
+                onAdvanced(
+                    target,
+                    completedPrevious = false,
+                    previousPosition = listenerManualNextPosition,
+                    clearDanmakuOnSwitch = true,
+                )
+            } else {
+                play(target, clearDanmakuOnSwitch = true)
+            }
             listenerManualNextPosition = 0L
         }
-    }
+    }, 120L)
     return true
 }
 

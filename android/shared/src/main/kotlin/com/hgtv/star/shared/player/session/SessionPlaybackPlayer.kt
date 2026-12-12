@@ -367,6 +367,18 @@ class SessionPlaybackPlayer(
         if (hasNextMediaItem()) seekTo(currentIndex + 1, 0L)
     }
 
+    /**
+     * 带结果的下一项 seek。队列被并发清空时返回 false，调用方不要据此推进 UI。
+     *
+     * [Player.seekToNextMediaItem] 是 `Unit`，no-op 也会被 `runCatching` 当成成功；
+     * 手机端手动上滑依赖这个返回值判断是否真的发出了切集。
+     */
+    fun seekToNextMediaItemChecked(): Boolean {
+        if (!hasNextMediaItem()) return false
+        seekTo(currentIndex + 1, 0L)
+        return true
+    }
+
     override fun seekToPreviousMediaItem() {
         if (hasPreviousMediaItem()) seekTo(currentIndex - 1, 0L)
     }
