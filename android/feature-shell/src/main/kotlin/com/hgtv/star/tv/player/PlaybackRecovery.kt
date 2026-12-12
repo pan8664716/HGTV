@@ -74,6 +74,12 @@ fun TvMainActivity.scheduleRecovery() {
     if(!foreground || !playError || !autoRecovery || retryPending) return
     if(!playbackCoordinator.autoRetryAvailable) { autoRecovery=false; playbackText.text=UiText.get(com.hgtv.star.shared.R.string.ui_0082); return }
     if(!networkAvailable()) { playbackText.text=UiText.get(com.hgtv.star.shared.R.string.ui_0206, episodeIndex+1, formatTime(retryPosition)); return }
+    val delay=playbackCoordinator.autoRetryDelayMs ?: 0L
+    if(delay>0L) {
+        retryPending=true
+        main.postDelayed(retryRunnable,delay)
+        return
+    }
     if(playbackCoordinator.consumeAutoRetry()) {
         prepareFreshPlaybackRetry()
         playEpisode(episodeIndex,retryPosition,retryAutoplay,recovering=true)

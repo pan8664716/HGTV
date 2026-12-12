@@ -24,10 +24,14 @@ object PlaybackQuality {
 class RecoveryBudget {
     var attempts=0; private set
     val remaining get()=attempts<3
-    /** 统一恢复不再使用固定等待；保留空值让旧调用点自然停用。 */
-    val delayMillis: Long? get()=null
+    /** 自动重试退避：3s / 6s / 12s；额度用尽后为 null。 */
+    val delayMillis: Long? get()=DELAYS_MS.getOrNull(attempts)
     fun consume(): Boolean { if(!remaining) return false; attempts++; return true }
     fun reset() { attempts=0 }
+
+    private companion object {
+        val DELAYS_MS = longArrayOf(3_000L, 6_000L, 12_000L)
+    }
 }
 
 data class ResumeTarget(val index: Int,val position: Long)
