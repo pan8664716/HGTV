@@ -10,10 +10,12 @@ import com.hgtv.star.player.api.PlayerKernelCapabilities;
 import com.hgtv.star.player.api.PlayerKernelConfig;
 import com.hgtv.star.player.api.PlayerKernelDescriptor;
 import com.hgtv.star.player.api.PlayerKernelFactory;
+import com.hgtv.star.player.api.PlayerKernelWarmup;
 import com.hgtv.star.player.api.PlayerSeamlessMode;
+import tv.danmaku.ijk.media.player.IjkMediaPlayer;
 
 /** IJKPlayer 动态内核入口。 */
-public final class IjkKernelFactory implements PlayerKernelFactory {
+public final class IjkKernelFactory implements PlayerKernelFactory, PlayerKernelWarmup {
     @Override
     public int apiVersion() {
         return PlayerApi.VERSION;
@@ -54,5 +56,10 @@ public final class IjkKernelFactory implements PlayerKernelFactory {
     @Override
     public PlayerKernel create(Context context, PlayerKernelConfig config) {
         return new IjkPlaybackKernel(context);
+    }
+
+    @Override
+    public void warmup(Context context) {
+        IjkMediaPlayer.loadLibrariesOnce(null);
     }
 }

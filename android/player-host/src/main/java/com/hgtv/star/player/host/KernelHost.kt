@@ -10,6 +10,7 @@ import com.hgtv.star.player.api.PlayerKernel
 import com.hgtv.star.player.api.PlayerKernelConfig
 import com.hgtv.star.player.api.PlayerKernelDescriptor
 import com.hgtv.star.player.api.PlayerKernelFactory
+import com.hgtv.star.player.api.PlayerKernelWarmup
 import java.io.File
 import java.util.zip.ZipFile
 import org.json.JSONObject
@@ -266,7 +267,6 @@ object KernelHost {
     fun hasUpdates(): Boolean = updateCount() > 0
 
     fun options(): List<KernelOption> {
-        awaitBundledInstall()
         optionsCache?.let { return it }
         val store = store ?: return emptyList()
         val installed = runCatching { store.listInstalled() }
@@ -381,8 +381,7 @@ object KernelHost {
     fun option(id: String): KernelOption? = options().firstOrNull { it.id == id }
 
     fun isInstalled(id: String): Boolean {
-        awaitBundledInstall()
-        if (builtIns.containsKey(id)) return true
+        if (synchronized(lock) { builtIns.containsKey(id) }) return true
         return store?.installed(id) != null
     }
 
@@ -391,13 +390,14 @@ object KernelHost {
      * 只做安全异步预热，任何失败均静默忽略。
      */
     fun preload(id: String) {
-        if (id.isBlank() || builtIns.containsKey(id)) return
+        if (id.isBlank() || synchronized(lock) { builtIns.containsKey(id) }) return
         val context = appContext ?: return
         executor.execute {
             runCatching {
                 awaitBundledInstall()
                 val dynamic = store?.installed(id) ?: return@execute
-                DynamicKernelLoader.load(context, dynamic)
+                val loaded = DynamicKernelLoader.load(context, dynamic)
+                warmup(context, loaded.factory)
             }
         }
     }
@@ -428,15 +428,13 @@ object KernelHost {
         callback: (Result<KernelHandle>) -> Unit,
     ) {
         executor.execute {
-            runCatching { awaitBundledInstall() }
-                .onFailure { problem ->
-                    MainThread.post { callback(Result.failure(problem)) }
-                }
-                .onSuccess {
-                    MainThread.post {
-                        callback(runCatching { createNow(id, config, listener) })
-                    }
-                }
+            val prepared = runCatching {
+                awaitBundledInstall()
+                prepareNow(id)
+            }
+            MainThread.post {
+                callback(prepared.mapCatching { instantiatePrepared(it, config, listener) })
+            }
         }
     }
 
@@ -444,36 +442,67 @@ object KernelHost {
         id: String,
         config: PlayerKernelConfig,
         listener: KernelListener,
-    ): KernelHandle {
+    ): KernelHandle = instantiatePrepared(prepareNow(id), config, listener)
+
+    private data class PreparedKernel(
+        val factory: PlayerKernelFactory,
+        val loaded: LoadedKernel?,
+    )
+
+    /**
+     * 在后台线程完成 classloader / 工厂准备与可选 native 预热。
+     *
+     * 真正必须主线程的 `factory.create` + `initialize` 留给 [instantiatePrepared]。
+     */
+    private fun prepareNow(id: String): PreparedKernel {
         val context = appContext ?: throw KernelLoadException(
             KernelErrorCode.KERNEL_LOAD_FAILED,
             "KernelHost 尚未初始化",
         )
-        val builtIn = builtIns[id]
+        val builtIn = synchronized(lock) { builtIns[id] }
         val installation = store?.installed(id)
-        val builtInDescriptor = builtInDescriptors[id]
+        val builtInDescriptor = synchronized(lock) { builtInDescriptors[id] }
         val useDynamicOverride = builtIn != null &&
             installation != null &&
             builtInDescriptor != null &&
             usableOverride(installation, builtInDescriptor)
         if (builtIn != null && !useDynamicOverride) {
-            return instantiate(context, builtIn, null, config, listener)
+            return PreparedKernel(builtIn, null)
         }
         val dynamic = installation ?: throw KernelLoadException(
             KernelErrorCode.KERNEL_NOT_INSTALLED,
             "内核未安装：$id",
         )
         if (builtIn != null && synchronized(lock) { failedOverrides.contains(id) }) {
-            return instantiate(context, builtIn, null, config, listener)
+            return PreparedKernel(builtIn, null)
         }
         return try {
             val loaded = DynamicKernelLoader.load(context, dynamic)
-            instantiate(context, loaded.factory, loaded, config, listener)
+            warmup(context, loaded.factory)
+            PreparedKernel(loaded.factory, loaded)
         } catch (problem: Throwable) {
             if (builtIn == null) throw problem
             synchronized(lock) { failedOverrides += id }
             KernelLog.warn("Dynamic override $id failed; falling back to built-in", problem)
-            instantiate(context, builtIn, null, config, listener)
+            PreparedKernel(builtIn, null)
+        }
+    }
+
+    private fun instantiatePrepared(
+        prepared: PreparedKernel,
+        config: PlayerKernelConfig,
+        listener: KernelListener,
+    ): KernelHandle {
+        val context = appContext ?: throw KernelLoadException(
+            KernelErrorCode.KERNEL_LOAD_FAILED,
+            "KernelHost 尚未初始化",
+        )
+        return instantiate(context, prepared.factory, prepared.loaded, config, listener)
+    }
+
+    private fun warmup(context: Context, factory: PlayerKernelFactory) {
+        if (factory is PlayerKernelWarmup) {
+            factory.warmup(context)
         }
     }
 
