@@ -28,7 +28,6 @@ internal fun PhonePlayerActivity.scheduleCurrentPlayerSurfaceRebind(
     if (!playerRootInitialized) return
     val exo = player ?: return
     val token = ++playerSurfaceRebindToken
-    val baselineSurfaceFrameAt = lastSurfaceFirstFrameAt
     android.util.Log.i(
         "HGTV-PHONE",
         "surface rebind armed attempts=$attempts player=${System.identityHashCode(exo)}",
@@ -46,7 +45,6 @@ internal fun PhonePlayerActivity.scheduleCurrentPlayerSurfaceRebind(
         root.postDelayed({
             if (isFinishing || isDestroyed) return@postDelayed
             if (token != playerSurfaceRebindToken || player !== exo) return@postDelayed
-            // 新帧已上屏（首帧或逐帧回调更新了时间戳）→ 输出面正确，收工。
             if (playerLandscapeMode) {
                 if (
                     playerLandscapePagerInitialized &&
@@ -59,16 +57,6 @@ internal fun PhonePlayerActivity.scheduleCurrentPlayerSurfaceRebind(
                 playerEpisodePager.currentItem != index
             ) {
                 playerEpisodePager.setCurrentItem(index, false)
-            }
-            // 帧未落地就持续强制重挂：BUFFERING、慢 prepare、页面 ViewHolder
-            // 延迟创建都不能成为放弃理由（旧实现 attempt 12×50ms≈600ms 烧完，
-            // verify 又被 READY 门槛挡住——滑动后画面冻结、声音照走正是这里
-            // 放弃后无人兜底）。400ms × attempts ≈ 5–10s 自愈窗口。
-            if (
-                lastFrameAt > baselineFrameAt ||
-                lastSurfaceFirstFrameAt > baselineSurfaceFrameAt
-            ) {
-                return@postDelayed
             }
             if (remaining <= 0) {
                 android.util.Log.i(
@@ -87,8 +75,20 @@ internal fun PhonePlayerActivity.scheduleCurrentPlayerSurfaceRebind(
                 tick(remaining - 1)
                 return@postDelayed
             }
+            // READY 后**无条件**强制重挂：重建的新实例必须绑到可见面。
+            // 帧证据不可靠——解码帧可以在孤儿 surface 上流动，旧实现以
+            // 「有帧」为由跳过绑定（真机 18:29 切换时间线：seek 渲染完成、
+            // 画面却冻结 = 可见页还挂着暂停的槽位预览）。
             attachCurrent()
-            tick(remaining - 1)
+            val boundAt = android.os.SystemClock.elapsedRealtime()
+            root.postDelayed({
+                if (isFinishing || isDestroyed) return@postDelayed
+                if (token != playerSurfaceRebindToken || player !== exo) return@postDelayed
+                if (!exo.playWhenReady) return@postDelayed
+                // 绑定后帧继续流动 → 收工；无新帧 → 再绑（真自愈）。
+                if (lastFrameAt > boundAt) return@postDelayed
+                if (remaining > 0) tick(remaining - 1)
+            }, 500L)
             // 首跳必须快：激活后 400ms 无绑定动作会让可见页短暂无人渲染
             // （旧实现 48ms 即绑）。首跳 60ms，其余 400ms 慢循环盯帧。
         }, if (remaining == attempts) 60L else 400L)
