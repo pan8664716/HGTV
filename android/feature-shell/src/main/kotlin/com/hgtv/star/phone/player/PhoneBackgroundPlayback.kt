@@ -770,8 +770,7 @@ internal fun PhonePlayerActivity.detachForBackgroundListeningImpl() {
     progressTicker?.cancel()
     progressTicker = null
     cancelAutoRetry()
-    playerListener?.let { player?.removeListener(it) }
-    playerListener = null
+    detachPlayerListener()
     player?.let { exo ->
         PhoneSession.markPosition(exo.currentPosition)
         runCatching { saveProgress(exo.currentPosition, exo.duration) }

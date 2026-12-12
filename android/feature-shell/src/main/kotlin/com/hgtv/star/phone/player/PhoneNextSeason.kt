@@ -326,8 +326,7 @@ internal fun PhonePlayerActivity.activateNextSeasonPool(target: Detail): Boolean
             capturedHandoff = true
         }
     }
-    playerListener?.let(oldPlayer::removeListener)
-    playerListener = null
+    detachPlayerListener(oldPlayer)
     runCatching {
         oldPlayer.volume = 0f
         oldPlayer.playWhenReady = false

@@ -13,7 +13,7 @@ import com.hgtv.star.shared.debug.PlaybackStartupTrace
 
 /** 挂播放器监听（换集时先摘旧的：进程单例上不能越积越多）。 */
 internal fun PhonePlayerActivity.attachPlayerListener(exo: PlaybackPlayer) {
-    playerListener?.let { exo.removeListener(it) }
+    detachPlayerListener()
     val hook = object : Player.Listener {
         /**
          * 片尾。
@@ -179,6 +179,7 @@ internal fun PhonePlayerActivity.attachPlayerListener(exo: PlaybackPlayer) {
         }
     }
     playerListener = hook
+    playerListenerPlayer = exo
     exo.addListener(hook)
     applyBackgroundAudioTrackSelection(exo)
     // 「画面还在走」的唯一硬证据是逐帧回调：播放位置在走、声音在响，都可能只是音频在动。
@@ -200,6 +201,22 @@ internal fun PhonePlayerActivity.attachPlayerListener(exo: PlaybackPlayer) {
             watchdog.onFrame()
         }
     }
+}
+
+/**
+ * 从**监听器实际挂着的那个播放器**上摘除。
+ *
+ * 早先各处直接 `player?.removeListener(listener)`：换集时 `player` 可能已经指向
+ * 新实例，旧实例上的监听器永远摘不掉；推荐页播放器池复用旧实例时会出现重复回调。
+ */
+internal fun PhonePlayerActivity.detachPlayerListener(expected: PlaybackPlayer? = null) {
+    val target = expected ?: playerListenerPlayer
+    val hook = playerListener
+    if (target != null && hook != null) {
+        runCatching { target.removeListener(hook) }
+    }
+    playerListener = null
+    playerListenerPlayer = null
 }
 
 /** READY 时以播放器当前 mediaId 为准补一次集号：动态内核的 transition 回调偶尔会漏。 */

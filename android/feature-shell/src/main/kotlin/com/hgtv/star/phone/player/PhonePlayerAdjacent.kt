@@ -605,8 +605,7 @@ internal fun PhonePlayerActivity.activateAdjacentEpisode(
     // 正式播放内部换集必须回到本页自己的画面层；继续借推荐页 Surface 会把新集
     // 输出到下层，过渡层/黑快门也会盖错地方。
     if (playerFeedUnderlay) dropUnderlay()
-    playerListener?.let(oldPlayer::removeListener)
-    playerListener = null
+    detachPlayerListener(oldPlayer)
     oldPlayer.playWhenReady = false
     oldPlayer.volume = 0f
     PhoneServices.playbackRuntime.enableAudioFocus(oldPlayer, false)

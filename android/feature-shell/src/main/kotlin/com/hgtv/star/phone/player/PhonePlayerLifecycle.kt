@@ -8,8 +8,7 @@ internal fun PhonePlayerActivity.releasePlayerImpl() {
     progressTicker = null
     cancelAutoRetry()
     clearPlaybackError()
-    playerListener?.let { player?.removeListener(it) }
-    playerListener = null
+    detachPlayerListener()
     player?.pause()
     if (hostPortraitVideoInitialized) PhoneServices.playbackRuntime.detach(hostPortraitVideo)
     else if (playerPageInitialized) PhoneServices.playbackRuntime.detach(playerPage.playerView)
@@ -29,8 +28,7 @@ internal fun PhonePlayerActivity.detachForHandoffImpl() {
     releaseAllAdjacentPlayers()
     progressTicker?.cancel()
     progressTicker = null
-    playerListener?.let { player?.removeListener(it) }
-    playerListener = null
+    detachPlayerListener()
     val handoff = handingBackToFeedForLifecycle()
     player?.let { exo ->
         PhoneSession.markPosition(exo.currentPosition)

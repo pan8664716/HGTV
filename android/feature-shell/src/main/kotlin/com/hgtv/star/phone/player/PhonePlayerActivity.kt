@@ -429,9 +429,13 @@ open class PhonePlayerActivity : PhoneActivity() {
         returningToFeed && isFinishing && PhoneSession.owner == PhoneSession.Owner.PLAYER
     internal fun handingBackToFeedForLifecycle(): Boolean = handingBackToFeed()
     private var listener: Player.Listener? = null
+    private var listenerPlayer: PlaybackPlayer? = null
     internal var playerListener: Player.Listener?
         get()=listener
         set(value) { listener=value }
+    internal var playerListenerPlayer: PlaybackPlayer?
+        get()=listenerPlayer
+        set(value) { listenerPlayer=value }
     internal val runtimeState = PhonePlayerRuntimeState()
     internal val playerAdjacentState = PhonePlayerAdjacentState()
     private val sleepTimer = com.hgtv.star.core.SleepTimer { android.os.SystemClock.elapsedRealtime() }

@@ -66,8 +66,7 @@ internal fun PhonePlayerActivity.play(
     val warm = PhoneSession.takeNext(episodeId, playbackMaxQuality)
     if (warm != null) {
         // 旧媒体源先解绑（不 release 播放器），再挂预热好的这一集。
-        playerListener?.let { player?.removeListener(it) }
-        playerListener = null
+        detachPlayerListener()
         // 借下层 Surface 时**不要动推荐页那一块**：它是本页现在的输出端。
         if (!playerFeedUnderlay) {
             PhoneServices.playbackRuntime.detach(if (hostPortraitVideoInitialized) hostPortraitVideo else playerPage.playerView)
