@@ -261,6 +261,14 @@ internal fun SessionPlaybackPlayer.onHandleError(source: KernelHandle, error: Ke
         return
     }
     if (source !== activeHandle) return
+    // 当前集已经报错：standby、下一集排队和别的集的代理都不该继续跑。
+    // 当前集代理保留给恢复路径（applySource / release 会统一关闭）。
+    disposeStandby()
+    nextQueuedMediaId = null
+    pendingSeekTransitionIndex = -1
+    mediaItems.forEachIndexed { index, item ->
+        if (index != currentIndex) closeProxy(item.mediaId)
+    }
     resetSourceState()
     val mapped = toPlaybackException(error, videoFormat)
     lastError = mapped

@@ -280,6 +280,22 @@ class SessionPlaybackPlayerContractTest {
     }
 
     @Test
+    fun error_clearsQueuedNextSource() {
+        session.addMediaItem(MediaItem.builder().setMediaId("ep-2").build())
+        assertEquals("ep-2", session.nextQueuedMediaId)
+
+        fake.emitError(
+            KernelError.builder("KERNEL_INTERNAL")
+                .stage("contract-test")
+                .message("simulate active error")
+                .build(),
+        )
+        idle()
+
+        assertNull(session.nextQueuedMediaId)
+    }
+
+    @Test
     fun release_marksReleasedAndClearsRuntime() {
         fake.emitReady()
         fake.emitFirstFrame()
