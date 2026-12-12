@@ -249,6 +249,21 @@ class SessionPlaybackPlayerContractTest {
     }
 
     @Test
+    fun mediaItemTransition_doesNotFakeFirstFrame() {
+        fake.emitReady()
+        fake.emitFirstFrame()
+        idle()
+        assertTrue(session.hasRenderedFirstFrame)
+
+        session.addMediaItem(MediaItem.builder().setMediaId("ep-2").build())
+        fake.emit { it.onMediaItemTransition("ep-2") }
+        idle()
+
+        assertEquals(1, session.currentMediaItemIndex)
+        assertFalse("transition 本身不能当作首帧证据", session.hasRenderedFirstFrame)
+    }
+
+    @Test
     fun release_marksReleasedAndClearsRuntime() {
         fake.emitReady()
         fake.emitFirstFrame()

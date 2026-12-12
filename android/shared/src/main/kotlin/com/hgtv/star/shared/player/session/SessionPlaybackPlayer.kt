@@ -47,7 +47,13 @@ class SessionPlaybackPlayer(
 
     interface StandbySurfaceHost {
         fun acquireStandbySurface(onReady: (Surface) -> Unit)
-        fun commitStandbySurface()
+        /**
+         * 交换 standby / 主输出面。
+         *
+         * [hasFrame] 为 false 时只交换视图，**不能**打开快门：此时新内核还没有
+         * 真实渲染过一帧，提前开快门就是一块黑屏。
+         */
+        fun commitStandbySurface(hasFrame: Boolean)
         fun releaseStandbySurface()
     }
 

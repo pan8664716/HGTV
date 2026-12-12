@@ -263,8 +263,8 @@ open class PlaybackView @JvmOverloads constructor(
         standbySurfaceController.acquire(onReady)
     }
 
-    override fun commitStandbySurface() {
-        standbySurfaceController.commit()
+    override fun commitStandbySurface(hasFrame: Boolean) {
+        standbySurfaceController.commit(hasFrame)
     }
 
     override fun releaseStandbySurface() {

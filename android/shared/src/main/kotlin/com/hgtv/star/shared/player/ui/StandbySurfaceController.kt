@@ -48,7 +48,7 @@ internal class StandbySurfaceController(
         parent.addView(standby, 0, FrameLayout.LayoutParams(-1, -1))
     }
 
-    fun commit(): Boolean {
+    fun commit(hasFrame: Boolean): Boolean {
         val nextView = view ?: return false
         val nextSurface = surface?.takeIf { it.isValid } ?: return false
         nextView.alpha = 1f
@@ -59,7 +59,7 @@ internal class StandbySurfaceController(
         onCommitted(nextView, nextSurface)
         parent.requestLayout()
         nextView.invalidate()
-        forceShutterHidden()
+        if (hasFrame) forceShutterHidden()
         return true
     }
 

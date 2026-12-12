@@ -213,10 +213,6 @@ internal fun SessionPlaybackPlayer.onHandleMediaItemTransition(source: KernelHan
     } else {
         Player.MEDIA_ITEM_TRANSITION_REASON_AUTO
     }
-    val wasSurfaceHot = firstFrameSeen && surfaceCoordinator.hasValidSurface
-    val instantNativeFrame = wasSurfaceHot &&
-        activeHandle.descriptor.behavior().instantNativeFrame() &&
-        !useHostDualSeamless
     currentIndex = index
     nextQueuedMediaId = null
     for (i in 0 until index) {
@@ -234,13 +230,8 @@ internal fun SessionPlaybackPlayer.onHandleMediaItemTransition(source: KernelHan
     getDuration()
     syncNextSource()
     dispatch { it.onMediaItemTransition(mediaItems[index], reason) }
-    if (instantNativeFrame) {
-        firstFrameSeen = true
-        dispatch { it.onRenderedFirstFrame() }
-        seamlessFrameListener?.onSeamlessFirstFrame()
-    } else {
-        firstFrameSeen = false
-    }
+    // 新一集必须等内核真实渲染回调，不能因为上一集 Surface 还热就伪造首帧。
+    firstFrameSeen = false
 }
 
 internal fun SessionPlaybackPlayer.onHandleSpeedChanged(source: KernelHandle, speed: Float) {

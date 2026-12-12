@@ -34,6 +34,8 @@ internal class SeamlessState {
     var pendingStandbySwap = false
     var standbySwapTimeout: Runnable? = null
     var pendingCommitSurface: Surface? = null
+    /** 待提交的 standby 是否已经真实渲染过首帧。 */
+    var pendingCommitHasFrame = false
 
     /** 旧内核延迟释放（native 线程可能还在读尾块）。 */
     var retiringHandle: KernelHandle? = null
@@ -54,5 +56,9 @@ internal class SeamlessState {
         standbyDecoderName = null
         standbyDecoderInitMs = 0L
         standbyAudioSessionId = 0
+        pendingStandbySwap = false
+        standbySwapTimeout = null
+        pendingCommitSurface = null
+        pendingCommitHasFrame = false
     }
 }

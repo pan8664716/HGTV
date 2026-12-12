@@ -163,6 +163,7 @@ internal class SeamlessCoordinator(
             host.proxyLifecycle.setRetiring(oldProxy)
             state.pendingStandbySwap = true
             state.pendingCommitSurface = nextSurface
+            state.pendingCommitHasFrame = decodedFirstFrame
         } else {
             runCatching { oldHandle.kernel.clearSurface() }
             runCatching { oldHandle.kernel.stop() }
@@ -236,9 +237,11 @@ internal class SeamlessCoordinator(
         state.standbySwapTimeout?.let { host.main.removeCallbacks(it) }
         state.standbySwapTimeout = null
         val wasPending = state.pendingStandbySwap
+        val hadFrame = state.pendingCommitHasFrame
         state.pendingStandbySwap = false
         val newSurface = state.pendingCommitSurface
         state.pendingCommitSurface = null
+        state.pendingCommitHasFrame = false
         val committed = commitView && wasPending
         val old = state.retiringHandle
         state.retiringHandle = null
@@ -251,11 +254,13 @@ internal class SeamlessCoordinator(
         if (committed) {
             // 旧内核已经 clear/stop/release，才能安全地释放旧 TextureView 的 Surface。
             // commit 内部会移除旧 view、释放旧 Surface，并把新 view 提为主输出面。
-            host.standbySurfaceHost?.commitStandbySurface()
+            host.standbySurfaceHost?.commitStandbySurface(hadFrame)
             if (newSurface != null && newSurface.isValid) {
                 host.surfaceCoordinator.commit(newSurface)
             }
-            host.markFirstFrameSeen()
+            // 只有 standby 真的出过帧才派发首帧。超时提交只换视图，快门继续盖着，
+            // 等新内核真实的 onRenderedFirstFrame 到达再打开。
+            if (hadFrame) host.markFirstFrameSeen()
         }
         if (committed && !host.released) {
             syncNextSource()
