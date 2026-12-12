@@ -461,10 +461,7 @@ class SessionPlaybackPlayer(
 
     override fun getVideoSize(): VideoSize = VideoSize(videoWidth, videoHeight)
 
-    override fun getCurrentTracks(): Tracks {
-        if (videoWidth <= 0 || videoHeight <= 0) return Tracks.EMPTY
-        return Tracks(listOf(Tracks.TrackGroup(C.TRACK_TYPE_VIDEO, true, listOf(videoFormat))))
-    }
+    override fun getCurrentTracks(): Tracks = Tracks.EMPTY
 
     override fun getPlayerError(): PlaybackException? = lastError
 

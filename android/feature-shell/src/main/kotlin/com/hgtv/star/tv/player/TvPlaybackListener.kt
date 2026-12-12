@@ -69,10 +69,15 @@ private class TvPlaybackListener(
         }
         host.syncBufferingDots()
         if(state==Player.STATE_READY) {
-            PlaybackDiag.tracksSelected=p.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO)
             // 兼容桥的轨道表是合成的；动态内核在 READY 这一帧可能还没填好，
             // 不能拿它当「没有视频轨道」把正常播放打到错误页。
             val bridged=p is com.hgtv.star.shared.player.session.SessionPlaybackPlayer
+            PlaybackDiag.tracksSelected = if (bridged) {
+                // 会话层不再合成 Tracks：用真实视频尺寸判断有没有视频轨。
+                p.videoSize.width > 0 && p.videoSize.height > 0
+            } else {
+                p.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO)
+            }
             if(!bridged && !PlaybackDiag.tracksSelected) {
                 host.playerFailure(
                     PlaybackException(

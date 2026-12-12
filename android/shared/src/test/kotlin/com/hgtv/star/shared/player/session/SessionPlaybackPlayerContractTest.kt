@@ -296,6 +296,14 @@ class SessionPlaybackPlayerContractTest {
     }
 
     @Test
+    fun currentTracks_areNotSynthesizedFromVideoSize() {
+        fake.emit { it.onVideoSizeChanged(1920, 1080) }
+        idle()
+
+        assertTrue(session.currentTracks.groups.isEmpty())
+    }
+
+    @Test
     fun release_marksReleasedAndClearsRuntime() {
         fake.emitReady()
         fake.emitFirstFrame()
