@@ -187,7 +187,15 @@ internal fun PhonePlayerActivity.handleUnifiedPlaybackFailure(
                 )
             }
             prepareFreshRetrySource()
-            play(index, position)
+            val targetIndex = index + ((action as? com.hgtv.star.core.RecoveryAction.RefetchStream)?.episodeOffset ?: 0)
+            val targetAt = if ((action as? com.hgtv.star.core.RecoveryAction.RefetchStream)?.fromStart == true) 0L else position
+            if (targetIndex != index) {
+                queuedVideo?.let { runCatching { it.close() } }
+                queuedVideo = null
+                queuedEpisodeId = ""
+                PhoneSession.clearNext()
+            }
+            play(targetIndex, targetAt)
         }
         com.hgtv.star.core.RecoveryAction.RebuildPlayer -> rebuildSameQuality(position)
         is com.hgtv.star.core.RecoveryAction.SwitchSoftware -> {

@@ -62,6 +62,8 @@ data class RecoveryRequest(
     val networkAvailable: Boolean = true,
     val queued: Boolean = false,
     val queuedNearEnd: Boolean = false,
+    /** 推荐页连续失败了几部；由平台层维护，决策层只读。 */
+    val recommendFailures: Int = 0,
 )
 
 sealed interface RecoveryAction {
@@ -153,6 +155,7 @@ class UnifiedRecoveryBudget(
     private val maxAttempts: Int = AppConfig.Playback.RECOVERY_ATTEMPTS,
 ) {
     private val used = HashMap<RecoveryLayer, Int>()
+    private var queueNearEndAttempts = 0
 
     val limit: Int get() = maxAttempts
 
@@ -172,6 +175,15 @@ class UnifiedRecoveryBudget(
 
     fun resetAll() {
         used.clear()
+        queueNearEndAttempts = 0
+    }
+
+    /** 片尾队列项只允许重切一次，避免反复黑屏。 */
+    fun canRetryQueueNearEnd(): Boolean = queueNearEndAttempts < 1
+
+    fun consumeQueueNearEnd(): Int {
+        queueNearEndAttempts++
+        return queueNearEndAttempts
     }
 }
 
@@ -192,11 +204,53 @@ object UnifiedPlaybackRecoveryPolicy {
         budget: UnifiedRecoveryBudget,
     ): RecoveryDecision {
         val kind = classify(request)
-        if (kind == RecoveryErrorKind.NON_RETRYABLE) {
-            return terminal(request, kind, budget)
-        }
         if (!request.networkAvailable && kind in setOf(RecoveryErrorKind.NETWORK, RecoveryErrorKind.SOURCE)) {
             return decision(request, kind, RecoveryAction.WaitForNetwork, budget.attempts(request.layer))
+        }
+        val staleCache = request.streamExpired || request.videoChanged ||
+            request.hostUnresolved || request.transportDead
+        // 推荐页：放不了就换下一部；连续失败达到上限才停手。
+        // 地址 / 索引 / 连接层过期仍先走重取，不直接跳过。
+        if (!staleCache && request.surface == RecoverySurface.RECOMMEND) {
+            val action = if (request.recommendFailures + 1 >
+                AppConfig.Playback.FAILURE_RECOMMEND_SKIP_LIMIT
+            ) {
+                RecoveryAction.GiveUpRecommend
+            } else {
+                RecoveryAction.SkipRecommend
+            }
+            return decision(request, kind, action, budget.attempts(request.layer))
+        }
+        // 队列项：片尾窗口内从下一集开头重切一次；中段报错只接回当前集。
+        if (request.queued) {
+            if (request.queuedNearEnd) {
+                if (budget.canRetryQueueNearEnd()) {
+                    val attempt = budget.consumeQueueNearEnd()
+                    return decision(
+                        request,
+                        kind,
+                        RecoveryAction.RefetchStream(
+                            episodeOffset = 1,
+                            fromStart = true,
+                            dropTransport = false,
+                            consumeStreamBudget = false,
+                        ),
+                        attempt,
+                        layer = RecoveryLayer.QUEUE,
+                    )
+                }
+            } else {
+                return decision(
+                    request,
+                    kind,
+                    RecoveryAction.RecoverQueuedCurrent,
+                    budget.attempts(RecoveryLayer.QUEUE),
+                    layer = RecoveryLayer.QUEUE,
+                )
+            }
+        }
+        if (kind == RecoveryErrorKind.NON_RETRYABLE) {
+            return terminal(request, kind, budget)
         }
         return when (request.layer) {
             RecoveryLayer.ADDRESS -> addressDecision(request, kind, budget)

@@ -65,6 +65,7 @@ object PlaybackFailures {
         queued: Boolean = false,
         queuedNearEnd: Boolean = false,
         stageOverride: String? = null,
+        recommendFailures: Int = 0,
     ): RecoveryRequest {
         val attr = attribution(
             problem = problem,
@@ -90,6 +91,7 @@ object PlaybackFailures {
             networkAvailable = networkAvailable,
             queued = queued,
             queuedNearEnd = queuedNearEnd,
+            recommendFailures = recommendFailures,
         )
     }
 

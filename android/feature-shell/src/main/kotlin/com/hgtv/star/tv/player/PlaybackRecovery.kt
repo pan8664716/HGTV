@@ -292,6 +292,10 @@ fun TvMainActivity.handleUnifiedPlaybackFailure(problem: Throwable, layer: Recov
         (player?.currentPosition ?: 0)>=duration-2_000
     val info=if(queued) playbackResources.queuedVideo?.info else video?.info
     val surface=if(screen=="recommend") RecoverySurface.RECOMMEND else RecoverySurface.FORMAL
+    val recommendFailures = if (surface == RecoverySurface.RECOMMEND) {
+        recommendPlaybackFailures++
+        recommendPlaybackFailures
+    } else 0
     val request=com.hgtv.star.shared.media.PlaybackFailures.recoveryRequest(
         problem=problem,
         layer=layer,
@@ -302,6 +306,7 @@ fun TvMainActivity.handleUnifiedPlaybackFailure(problem: Throwable, layer: Recov
         networkAvailable=networkAvailable(),
         queued=queued,
         queuedNearEnd=queuedNearEnd,
+        recommendFailures=recommendFailures,
     )
     val decision=playbackCoordinator.decideRecovery(request)
     android.util.Log.i(
@@ -332,7 +337,9 @@ fun TvMainActivity.handleUnifiedPlaybackFailure(problem: Throwable, layer: Recov
                 )
             }
             prepareFreshPlaybackRetry()
-            playEpisode(episodeIndex,at,autoplay,recovering=true)
+            val targetIndex = episodeIndex + ((action as? RecoveryAction.RefetchStream)?.episodeOffset ?: 0)
+            val targetAt = if ((action as? RecoveryAction.RefetchStream)?.fromStart == true) 0L else at
+            playEpisode(targetIndex,targetAt,autoplay,recovering=true)
         }
         RecoveryAction.RebuildPlayer -> {
             if(queued) dropQueuedEpisode()
@@ -399,7 +406,8 @@ fun TvMainActivity.handleUnifiedPlaybackFailure(problem: Throwable, layer: Recov
         }
         RecoveryAction.SkipRecommend -> {
             // P1-04：推荐页失败跳到下一部（与旧路径 SkipRecommend 对齐）。
-            recommendPlaybackFailures=0
+            // 计数只在真正 READY / 出帧时清零（见 TvPlaybackListener），
+            // 这里清零会让 GiveUpRecommend 永远达不到上限。
             playRecommendAt(recommendIndex+1)
         }
         RecoveryAction.GiveUpRecommend -> {
