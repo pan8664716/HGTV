@@ -55,4 +55,13 @@ public final class MpvEventPolicy {
                 && ((nextUri != null && loadedPath != null && nextUri.equals(loadedPath))
                 || playlistPosition > 0);
     }
+
+    /**
+     * header 不兼容时，片尾会走 {@code setSource(pending)} 而不是 mpv 原生 playlist。
+     * 这次加载完成后必须补发一次 {@code onMediaItemTransition}，否则宿主 currentIndex
+     * 会停在上一集，后续 syncNextSource 会重复排队同一集。
+     */
+    public static boolean shouldDispatchManualTransition(String mediaId) {
+        return mediaId != null && !mediaId.isEmpty();
+    }
 }

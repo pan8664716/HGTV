@@ -76,4 +76,11 @@ public class MpvEventPolicyTest {
         assertTrue(MpvEventPolicy.isNextLoaded(true, null, "id", null, 1));
         assertFalse(MpvEventPolicy.isNextLoaded(true, null, "id", "u", 0));
     }
+
+    @Test
+    public void manualTransition_requiresMediaId() {
+        assertFalse(MpvEventPolicy.shouldDispatchManualTransition(null));
+        assertFalse(MpvEventPolicy.shouldDispatchManualTransition(""));
+        assertTrue(MpvEventPolicy.shouldDispatchManualTransition("ep-2"));
+    }
 }

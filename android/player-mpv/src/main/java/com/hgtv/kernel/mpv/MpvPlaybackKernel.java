@@ -68,6 +68,8 @@ public final class MpvPlaybackKernel implements PlayerKernel {
     private String nextMediaId;
     private String nextUri;
     private boolean nextQueued;
+    /** header 不兼容时手动 setSource 切集，FILE_LOADED 后要补发的 transition mediaId。 */
+    private String pendingManualTransitionMediaId;
     private PlaybackSource pendingNextSource;
     private String nextAppliedUri;
     private boolean currentEnded;
@@ -294,6 +296,7 @@ public final class MpvPlaybackKernel implements PlayerKernel {
         attachedSurface = null;
         awaitingLoad = false;
         waitingForStartFile = false;
+        pendingManualTransitionMediaId = null;
         prepared = false;
         bufferingForCache = false;
         endWatchdogToken++;
@@ -695,6 +698,7 @@ public final class MpvPlaybackKernel implements PlayerKernel {
         nextMediaId = null;
         nextUri = null;
         nextQueued = false;
+        pendingManualTransitionMediaId = null;
         currentSource = null;
         nextSource = null;
         pendingNextSource = null;
@@ -739,6 +743,7 @@ public final class MpvPlaybackKernel implements PlayerKernel {
         nextMediaId = null;
         nextUri = null;
         nextQueued = false;
+        pendingManualTransitionMediaId = null;
         pendingNextSource = null;
         nextAppliedUri = null;
         currentEnded = false;
@@ -1098,6 +1103,12 @@ public final class MpvPlaybackKernel implements PlayerKernel {
                 videoOutputBound = true;
                 bindVideoOutputIfNeeded();
             }
+            String manualTransitionMediaId = pendingManualTransitionMediaId;
+            pendingManualTransitionMediaId = null;
+            if (MpvEventPolicy.shouldDispatchManualTransition(manualTransitionMediaId)
+                    && listener != null) {
+                listener.onMediaItemTransition(manualTransitionMediaId);
+            }
             setState(KernelState.READY);
             if (pendingSeekMs > 0L) {
                 seekTo(pendingSeekMs);
@@ -1239,6 +1250,7 @@ public final class MpvPlaybackKernel implements PlayerKernel {
                     nextUri = null;
                     nextAppliedUri = null;
                     currentEnded = false;
+                    pendingManualTransitionMediaId = pending.mediaId();
                     setSource(pending);
                     return;
                 }
