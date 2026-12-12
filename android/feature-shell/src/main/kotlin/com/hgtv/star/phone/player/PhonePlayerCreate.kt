@@ -24,10 +24,8 @@ internal fun PhonePlayerActivity.initializePlayerActivity(tEnter: Long) {
     // 让「下次起播生效」不必退到杀进程。
     PhoneSession.onKernelPreferenceChanged = {
         if (!isFinishing && !isDestroyed) {
-            val position = player?.currentPosition ?: 0L
             PhoneServices.playbackRuntime.invalidateKernelPreference()
-            releaseAllAdjacentSlotsForRebuild()
-            play(index, position)
+            scheduleSettingsRebuild()
         }
     }
 

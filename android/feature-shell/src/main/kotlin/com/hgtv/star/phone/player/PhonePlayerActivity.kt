@@ -303,6 +303,8 @@ open class PhonePlayerActivity : PhoneActivity() {
     internal var player: PlaybackPlayer? = null
     /** 横竖屏切换时，作废旧一轮 Surface 重挂任务。 */
     internal var playerSurfaceRebindToken = 0
+    /** 解码方式 / 播放内核的防抖重建任务：快速连续切换合并为最后一次。 */
+    internal var playerSettingsRebuildRunnable: Runnable? = null
     internal var remote: RemoteVideo? = null
     internal var detail: Detail? = null
     internal var library: Library? = null
