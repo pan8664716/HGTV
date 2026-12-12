@@ -185,6 +185,11 @@ internal fun PhonePlayerActivity.attachPlayerListener(exo: PlaybackPlayer) {
     // 回调在播放线程上、每帧一次，因此这里只写一个 volatile 字段，不碰任何 View。
     exo.setVideoFrameMetadataListener { _, _, _, _ ->
         if (player !== exo) return@setVideoFrameMetadataListener
+        // 解码 ≠ 渲染：ijk / system 的内核探针按「解码帧数推进」上报帧回调，
+        // 解码器实例被占满、视频轨静默失败时解码照走、画面全黑——这时不能把
+        // 帧回调喂给看门狗（喂了它就永远看不见黑屏）。只有首帧确实上过屏，
+        // 后续逐帧回调才是画面证据（首帧本身在 onRenderedFirstFrame 里单独喂）。
+        if (!exo.hasRenderedFirstFrame()) return@setVideoFrameMetadataListener
         // 调试包注入「有声音无画面」（`DebugFaults.STALL_FRAME`）：故意不记账，
         // 让看门狗那条链路能在开发机上按需复现。正式包里 BuildConfig.DEBUG 是常量 false。
         if (!com.hgtv.star.shared.BuildConfig.DEBUG ||
