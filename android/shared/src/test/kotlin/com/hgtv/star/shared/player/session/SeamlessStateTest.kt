@@ -67,18 +67,21 @@ class SeamlessStateTest {
     }
 
     @Test
-    fun clearStandby_doesNotTouchSwapCommitFields() {
-        // pendingStandbySwap / pendingCommitSurface / retiringHandle 属于
-        // 双 TextureView 提交时序，由 finishPendingCommit 单独管理；
-        // clearStandby 不得越权清掉它们（promoteIfReady 先捕获后清空的
-        // 前提就是这组字段不受影响）。
+    fun clearStandby_resetsPendingCommitFields() {
+        // pendingStandbySwap / pendingCommitSurface 是 standby 快照的一部分；
+        // 新增字段漏清就是「上一集提交时序残留」。retiringHandle 必须由
+        // finishPendingCommit 负责 clear/stop/release，不在这里直接置空。
         val state = populated().apply {
             pendingStandbySwap = true
+            pendingCommitHasFrame = true
         }
 
         state.clearStandby()
 
-        assertEquals(true, state.pendingStandbySwap)
+        assertFalse(state.pendingStandbySwap)
+        assertFalse(state.pendingCommitHasFrame)
+        assertNull(state.pendingCommitSurface)
+        assertNull(state.standbySwapTimeout)
     }
 
     @Test
