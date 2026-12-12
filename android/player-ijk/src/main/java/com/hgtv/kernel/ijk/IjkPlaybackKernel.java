@@ -553,7 +553,10 @@ public final class IjkPlaybackKernel implements PlayerKernel {
         target.setOption(IjkMediaPlayer.OPT_CATEGORY_PLAYER, "framedrop", 1L);
         target.setOption(IjkMediaPlayer.OPT_CATEGORY_PLAYER, "start-on-prepared", 0L);
         target.setOption(IjkMediaPlayer.OPT_CATEGORY_PLAYER, "packet-buffering", 1L);
-        target.setOption(IjkMediaPlayer.OPT_CATEGORY_PLAYER, "enable-accurate-seek", 0L);
+        // 精确 seek 必须开：关掉时拖动落在目标前的关键帧上（一个 GOP ≈ 2–5s），
+        // 用户看到进度条「往回走几秒」再继续播。代价是从关键帧解码到目标帧
+        // 的 100–300ms 延迟，远小于位置倒退带来的困惑。
+        target.setOption(IjkMediaPlayer.OPT_CATEGORY_PLAYER, "enable-accurate-seek", 1L);
         if (seekAtStartMs > 0L) {
             target.setOption(IjkMediaPlayer.OPT_CATEGORY_PLAYER, "seek-at-start", seekAtStartMs);
         }
