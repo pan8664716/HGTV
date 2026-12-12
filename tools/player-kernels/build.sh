@@ -261,7 +261,7 @@ kernel_behavior_json() {
     exo|media3)
       echo '{"seamless":"native","supportsDirectStreamProvider":true,"supportsConcurrentInstances":true,"instantNativeFrame":true,"needsFrameHeartbeat":false,"legacyHostDualSeamless":false}' ;;
     mpv)
-      echo '{"seamless":"native","supportsDirectStreamProvider":false,"supportsConcurrentInstances":false,"instantNativeFrame":false,"needsFrameHeartbeat":true,"legacyHostDualSeamless":false}' ;;
+      echo '{"seamless":"native","supportsDirectStreamProvider":false,"supportsConcurrentInstances":false,"requiresSurfaceBeforePrepare":true,"instantNativeFrame":false,"needsFrameHeartbeat":true,"legacyHostDualSeamless":false}' ;;
     ijk)
       echo '{"seamless":"host_dual","supportsDirectStreamProvider":true,"supportsConcurrentInstances":true,"instantNativeFrame":true,"needsFrameHeartbeat":true,"legacyHostDualSeamless":true}' ;;
     system)

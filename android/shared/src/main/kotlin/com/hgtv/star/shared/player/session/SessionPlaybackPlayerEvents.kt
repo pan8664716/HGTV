@@ -38,6 +38,10 @@ internal fun SessionPlaybackPlayer.onHandleStateChanged(source: KernelHandle, st
         KernelState.READY -> {
             prepared = true
             durationMs = runCatching { kernel.getDuration() }.getOrDefault(durationMs)
+            pendingSeekBeforePrepare?.let { target ->
+                pendingSeekBeforePrepare = null
+                runCatching { kernel.seekTo(target) }
+            }
             if (playbackState != Player.STATE_READY) setState(Player.STATE_READY)
             kernel.setVolume(volume)
             kernel.setSpeed(speed)
@@ -46,7 +50,13 @@ internal fun SessionPlaybackPlayer.onHandleStateChanged(source: KernelHandle, st
         KernelState.BUFFERING -> {
             if (playbackState != Player.STATE_BUFFERING) setState(Player.STATE_BUFFERING)
         }
-        KernelState.ENDED -> onEnded()
+        KernelState.ENDED -> {
+            if (ignoreEndedAfterStop) {
+                ignoreEndedAfterStop = false
+            } else {
+                onEnded()
+            }
+        }
         // 具体错误由 onError 上报；这里不再补一条泛化错误，避免页面收到两次。
         // 但无论错误走哪条回调，源级“已可信”状态都必须失效。
         KernelState.ERROR -> resetSourceState()
@@ -168,6 +178,11 @@ internal fun SessionPlaybackPlayer.onHandleFirstFrameRendered(source: KernelHand
 
 internal fun SessionPlaybackPlayer.onHandleVideoFrameRendered(source: KernelHandle) {
     if (released || source === seamless.retiringHandle || source !== activeHandle) return
+    if (!firstFrameSeen && !activeHandle.descriptor.behavior().reportsFirstFrame()) {
+        if (markFirstFrameSeen()) {
+            eventBus.onRenderedFirstFrame(surfaceCoordinator.surface ?: Any())
+        }
+    }
     frameMonitor.noteKernelFrame()
 }
 

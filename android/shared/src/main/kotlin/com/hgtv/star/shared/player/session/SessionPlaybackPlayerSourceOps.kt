@@ -35,6 +35,14 @@ internal fun SessionPlaybackPlayer.bindCurrentAfterRemoval() {
 }
 
 internal fun SessionPlaybackPlayer.prepareInternal() {
+    if (activeHandle.descriptor.behavior().requiresSurfaceBeforePrepare() &&
+        !surfaceCoordinator.hasValidSurface
+    ) {
+        pendingPrepare = true
+        return
+    }
+    pendingPrepare = false
+    ignoreEndedAfterStop = false
     // GuardedPlayerKernel 的 setSource / prepare 是同步资源型操作：失败会抛异常，
     // 调用方（这里）必须接住并转成会话内错误，否则异常会冒到 Activity 的主线程
     // 调用栈上，直接崩掉播放页。

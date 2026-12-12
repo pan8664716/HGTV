@@ -154,6 +154,9 @@ class SessionPlaybackPlayer(
      * 是成员而非扩展：coreState 的写权限只保留在类体内。
      */
     internal fun resetSourceState() {
+        pendingPrepare = false
+        pendingSeekBeforePrepare = null
+        ignoreEndedAfterStop = false
         coreState = PlaybackCoreState.resetFrom(coreState)
     }
 
@@ -230,6 +233,12 @@ class SessionPlaybackPlayer(
     internal var pendingAdvance = false
     internal var nextQueuedMediaId: String? = null
     internal var pendingSeekTransitionIndex = -1
+    /** 内核要求先有 Surface 才能 prepare 时，暂存这次 prepare。 */
+    internal var pendingPrepare = false
+    /** 内核不支持 prepare 前 seek 时，暂存目标，READY 后再补。 */
+    internal var pendingSeekBeforePrepare: Long? = null
+    /** stop() 后内核可能补发 ENDED；按 behavior 声明决定是否吞掉。 */
+    internal var ignoreEndedAfterStop = false
 
     internal var standbySurfaceHost: StandbySurfaceHost? = null
 
@@ -389,6 +398,10 @@ class SessionPlaybackPlayer(
 
     override fun seekTo(positionMs: Long) {
         assertMainThread("seekTo")
+        if (!prepared && !activeHandle.descriptor.behavior().seekBeforePrepare()) {
+            pendingSeekBeforePrepare = positionMs.coerceAtLeast(0L)
+            return
+        }
         kernel.seekTo(positionMs.coerceAtLeast(0L))
         dispatch { it.onPositionDiscontinuity(
             Player.PositionInfo(null, currentIndex, null, currentIndex, positionMs, positionMs, -1, -1),
@@ -493,6 +506,7 @@ class SessionPlaybackPlayer(
         runCatching { kernel.stop() }
         releaseLoudnessEnhancer()
         resetSourceState()
+        ignoreEndedAfterStop = activeHandle.descriptor.behavior().emitsEndedOnStop()
         setState(Player.STATE_IDLE)
     }
 
@@ -600,6 +614,10 @@ class SessionPlaybackPlayer(
             // 非空但已失效的 Surface 不能静默丢弃：当前内核可能还挂着旧面，
             // 必须显式解绑，否则会出现旧 SurfaceView 继续接管渲染的状态漂移。
             !surface.isValid -> kernel.setSurface(null)
+        }
+        if (pendingPrepare && !released && surfaceCoordinator.hasValidSurface) {
+            pendingPrepare = false
+            prepareInternal()
         }
     }
 

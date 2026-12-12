@@ -47,6 +47,7 @@ public final class MpvKernelFactory implements PlayerKernelFactory {
                 // libmpv 的 JNI 是进程级单实例；相邻集预热不能同时再建第二个。
                 .behavior(PlayerKernelBehavior.builder()
                         .supportsConcurrentInstances(false)
+                        .requiresSurfaceBeforePrepare(true)
                         .instantNativeFrame(false)
                         .needsFrameHeartbeat(true)
                         .legacyHostDualSeamless(false)

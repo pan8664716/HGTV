@@ -52,6 +52,10 @@ class FakeKernel(
         private set
     var advanceToNextCalled = 0
         private set
+    var seekCalls = 0
+        private set
+    var lastSeekMs = -1L
+        private set
 
     override fun initialize(config: PlayerKernelConfig, listener: KernelListener?) {
         initializeCalled = true
@@ -115,7 +119,10 @@ class FakeKernel(
         listener = null
     }
 
-    override fun seekTo(positionMs: Long) {}
+    override fun seekTo(positionMs: Long) {
+        seekCalls++
+        lastSeekMs = positionMs
+    }
 
     override fun setPlayWhenReady(playWhenReady: Boolean) {
         playWhenReadyFlag = playWhenReady
@@ -200,6 +207,14 @@ class FakeKernel(
         }
     }
 
+    fun emitVideoFrameRendered() {
+        emit { l ->
+            if (!released) {
+                l.onVideoFrameRendered()
+            }
+        }
+    }
+
     fun emitVideoSize(width: Int, height: Int) {
         emit { l ->
             if (!released) {
@@ -209,11 +224,11 @@ class FakeKernel(
     }
 
     companion object {
-        fun descriptor(): PlayerKernelDescriptor =
+        fun descriptor(behavior: PlayerKernelBehavior = PlayerKernelBehavior.defaults()): PlayerKernelDescriptor =
             PlayerKernelDescriptor.builder()
                 .id("fake")
                 .displayName("Fake")
-                .behavior(PlayerKernelBehavior.defaults())
+                .behavior(behavior)
                 .builtIn(true)
                 .build()
     }
