@@ -40,7 +40,12 @@ internal class SeamlessState {
     /** 旧内核延迟释放（native 线程可能还在读尾块）。 */
     var retiringHandle: KernelHandle? = null
 
-    /** standby 状态一键清空（不释放 handle，由调用方决定释放时机）。 */
+    /**
+     * standby 快照 + 待提交状态一键清空。
+     *
+     * 不释放 [standbyHandle] / [retiringHandle]：前者由调用方决定 release 时机，
+     * 后者必须走 [SeamlessCoordinator.finishPendingCommit] 的 clear/stop/release 顺序。
+     */
     fun clearStandby() {
         standbyHandle = null
         standbyMediaId = null
