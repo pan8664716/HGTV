@@ -29,6 +29,10 @@ internal fun PhonePlayerActivity.scheduleCurrentPlayerSurfaceRebind(
     val exo = player ?: return
     val token = ++playerSurfaceRebindToken
     val baselineSurfaceFrameAt = lastSurfaceFirstFrameAt
+    android.util.Log.i(
+        "HGTV-PHONE",
+        "surface rebind armed attempts=$attempts player=${System.identityHashCode(exo)}",
+    )
 
     fun attachCurrent(): Boolean = if (playerLandscapeMode) {
         attachCurrentPlayerToLandscapePagerPage(force = true)
@@ -66,10 +70,19 @@ internal fun PhonePlayerActivity.scheduleCurrentPlayerSurfaceRebind(
             ) {
                 return@postDelayed
             }
-            if (remaining <= 0) return@postDelayed
+            if (remaining <= 0) {
+                android.util.Log.i(
+                    "HGTV-PHONE",
+                    "surface rebind exhausted player=${System.identityHashCode(exo)} " +
+                        "lastFrame=$lastFrameAt baseline=$baselineFrameAt",
+                )
+                return@postDelayed
+            }
             attachCurrent()
             tick(remaining - 1)
-        }, 400L)
+            // 首跳必须快：激活后 400ms 无绑定动作会让可见页短暂无人渲染
+            // （旧实现 48ms 即绑）。首跳 60ms，其余 400ms 慢循环盯帧。
+        }, if (remaining == attempts) 60L else 400L)
     }
 
     tick(attempts)

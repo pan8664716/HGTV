@@ -479,8 +479,13 @@ internal fun PhonePlayerActivity.attachCurrentPlayerToLandscapePagerPage(
         }
     }
     playerLandDanmakuSlot = current.danmaku
+    if (!playerLandscapeVideoInitialized) {
+        // 守卫必须放在藏页面视频**之前**：host 视图没就绪时藏掉页面自己的
+        // 输出又不绑任何东西，循环每 400ms 重复一次就是持续黑屏
+        // （真机「滑动后画面冻结、声音照走」的视图层成因之一）。
+        return false
+    }
     current.setVideoSurfaceVisible(false)
-    if (!playerLandscapeVideoInitialized) return false
     playerLandscapeVideo.visibility = View.VISIBLE
     playerLandscapeVideo.translationY = 0f
     if (force) playerLandscapeVideo.forceBindVideoSurface(exo)
