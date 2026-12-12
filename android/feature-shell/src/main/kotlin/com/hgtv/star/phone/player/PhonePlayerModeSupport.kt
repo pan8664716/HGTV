@@ -2,6 +2,7 @@
 package com.hgtv.star.phone
 
 import android.view.View
+import com.hgtv.star.player.api.PlaybackPlayer
 import com.hgtv.star.player.api.Player
 import com.hgtv.star.core.VideoFrameMode
 import com.hgtv.star.core.toFit
@@ -75,10 +76,15 @@ internal fun PhonePlayerActivity.scheduleCurrentPlayerSurfaceRebind(
                 tick(remaining - 1)
                 return@postDelayed
             }
-            // READY 后**无条件**强制重挂：重建的新实例必须绑到可见面。
-            // 帧证据不可靠——解码帧可以在孤儿 surface 上流动，旧实现以
-            // 「有帧」为由跳过绑定（真机 18:29 切换时间线：seek 渲染完成、
-            // 画面却冻结 = 可见页还挂着暂停的槽位预览）。
+            // 视图已持有该播放器时**绝不重绑**：对已连接窗口的 IJK 再
+            // setSurface 会触发 reconfigure_codec，窗口连接竞争时
+            // nativeWindowConnect 直接 -22 失败，解码线程进入 dequeue
+            // 异常死循环（真机 18:36 configure failed 实证）。绑定但无帧
+            // 属于解码层故障，交给看门狗，不做视图层手术。
+            if (isPlayerOnVisibleOutput(exo)) {
+                return@postDelayed
+            }
+            // 重建的新实例必须绑到可见面（旧实例已先释放/不持窗）。
             attachCurrent()
             val boundAt = android.os.SystemClock.elapsedRealtime()
             root.postDelayed({
@@ -96,6 +102,23 @@ internal fun PhonePlayerActivity.scheduleCurrentPlayerSurfaceRebind(
 
     tick(attempts)
 }
+
+/**
+ * 当前可见输出面是否已经持有该播放器。
+ *
+ * 重挂循环以它决定是否动手：视图已持有同一实例时绝不再 setSurface——
+ * IJK 硬解对已连接窗口做 reconfigure 会 nativeWindowConnect -22，
+ * 解码线程进入 dequeue 异常死循环（真机实证）。
+ */
+internal fun PhonePlayerActivity.isPlayerOnVisibleOutput(exo: PlaybackPlayer): Boolean =
+    if (playerLandscapeMode) {
+        (playerLandscapeVideoInitialized && playerLandscapeVideo.player === exo) ||
+            playerLandscapePager.pageAt(index)?.video?.player === exo
+    } else {
+        (hostPortraitVideoInitialized && hostPortraitVideo.player === exo) ||
+            playerEpisodePager.pageAt(index)?.playerView?.player === exo ||
+            playerPage.playerView.player === exo
+    }
 
 /**
  * 手机竖屏“顶部信息栏”和弹幕共用的落点。

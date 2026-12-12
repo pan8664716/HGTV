@@ -120,8 +120,13 @@ class PhonePlaybackRuntime(
             return
         }
         val stale = synchronized(this) { activePlayer }
+        // 同内核换解码模式：新候选与旧实例要的是**同一路硬件解码器**，
+        // 旧实例的异步释放还没交还窗口/实例时，新实例 configure 同一
+        // Surface 会 nativeWindowConnect -22（真机 18:36 实证）。必须
+        // 串行：先释放旧实例，再创建候选。
         val needsSequential = stale != null &&
-            needsSequentialPlayerSwap(context, desired, stale)
+            (needsSequentialPlayerSwap(context, desired, stale) ||
+                (decoderMismatch && kernelIdOf(stale) == desired.id))
         if (stale != null && decoderMismatch) {
             android.util.Log.i(
                 "HGTV-PHONE",
