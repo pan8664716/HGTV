@@ -28,6 +28,7 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadFactory;
 
@@ -232,12 +233,16 @@ public final class IjkPlaybackKernel implements PlayerKernel {
         }
         released = true;
         stopInternal(false);
-        // release() 是最后一次调用：宿主已经关掉 proxy，异步释放不会撞上在读线程。
-        // native release() 放到串行守护线程收尾，避免退出阻塞主线程。
         final IjkMediaPlayer dying = player;
         player = null;
         if (dying != null) {
-            RELEASE_EXECUTOR.execute(new Runnable() {
+            // native release 必须有界同步完成：TextureView 的窗口连接随
+            // native 释放才断开。异步释放时，换解码模式重建的新候选会在
+            // 窗口仍被旧实例占用时 configure → nativeWindowConnect -22 →
+            // 解码线程异常死循环（真机 18:36/18:45 实证：configure_surface
+            // 失败 + dequeueOutputBuffer 每 1.1s 异常、本集画面冻结）。
+            // 同步释放保证「先断窗、后建新」；超时上限兜底避免卡死主线程。
+            java.util.concurrent.Future<?> done = RELEASE_EXECUTOR.submit(new Runnable() {
                 @Override
                 public void run() {
                     try {
@@ -246,6 +251,11 @@ public final class IjkPlaybackKernel implements PlayerKernel {
                     }
                 }
             });
+            try {
+                done.get(800, TimeUnit.MILLISECONDS);
+            } catch (Throwable ignored) {
+                // 超时则释放继续在守护线程收尾，主线程不再等待。
+            }
         }
         main.removeCallbacksAndMessages(null);
         releaseWake();
