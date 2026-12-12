@@ -43,11 +43,10 @@ internal class StandbyBridge(
             // attach() 会在主线程回放 pending；这里不能再另投一份，否则同一事件会执行两次。
             return
         }
-        if (Looper.myLooper() == main.looper) {
-            runnable()
-        } else {
-            main.post(runnable)
-        }
+        // 与 SessionBridge 保持一致：即使当前已在主线程也排队。
+        // 内联执行会让内核在 prepare() 栈内同步回调 READY/ERROR，
+        // 宿主可能在 prepare 还没返回时就把 standby dispose 掉。
+        main.post(runnable)
     }
 
     override fun onStateChanged(state: Int) = deliver { player.onHandleStateChanged(it, state) }

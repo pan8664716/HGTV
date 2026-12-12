@@ -71,8 +71,14 @@ internal class SeamlessCoordinator(
                 StandbyAdoption.DISPOSE -> dispose()
                 StandbyAdoption.ADOPT -> {
                     val nextHandle = nextHandle ?: return@createAsync
-                    bridge.attach(nextHandle)
                     state.standbyHandle = nextHandle
+                    // 先写 handle 再回放 pending：内核可能在 initialize 阶段同步发过
+                    // READY/ERROR，attach 回放时必须能认出这是 standby，而不是过期事件。
+                    bridge.attach(nextHandle)
+                    if (state.standbyHandle !== nextHandle) {
+                        // pending 回放里的 ERROR 已经 dispose 了这颗 handle。
+                        return@createAsync
+                    }
                     runCatching {
                         nextHandle.kernel.setAudioFocusEnabled(false)
                         nextHandle.kernel.setWakeLockEnabled(false)
