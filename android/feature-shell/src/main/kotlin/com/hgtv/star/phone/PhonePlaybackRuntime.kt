@@ -102,8 +102,18 @@ class PhonePlaybackRuntime(
             mainHandler.post { callback(result) }
         }
         val desired = desiredKernel(context, decoder, allowDecoderRebuild = true)
+        // 解码方式是「受控重建」维度：engineLock 里记录的是**旧实例**的解码模式。
+        // 只比对内核 ID 会让同内核硬↔软切换直接复用旧实例——新模式永远不生效
+        // （进程级缓存跨集存活，旧模式一直用到进程被杀）。ID 相同但解码模式
+        // 不同时必须按内核变更同一条重建路径走：并发内核建候选后回收旧实例，
+        // 串行内核先释放旧实例再建候选。
+        val mode = decoder ?: PhoneDecoder.mode
+        val currentLock = engineLock
+        val decoderMismatch = currentLock != null && currentLock.decoderMode != mode
         val reusable = synchronized(this) {
-            activePlayer?.takeIf { kernelIdOf(it) == desired.id && !it.isReleased() }
+            activePlayer?.takeIf {
+                kernelIdOf(it) == desired.id && !it.isReleased() && !decoderMismatch
+            }
         }
         if (reusable != null) {
             deliver(Result.success(reusable))
@@ -112,6 +122,13 @@ class PhonePlaybackRuntime(
         val stale = synchronized(this) { activePlayer }
         val needsSequential = stale != null &&
             needsSequentialPlayerSwap(context, desired, stale)
+        if (stale != null && decoderMismatch) {
+            android.util.Log.i(
+                "HGTV-PHONE",
+                "decoder changed ${engineLock?.decoderMode} -> $mode on ${desired.id};" +
+                    " controlled rebuild player",
+            )
+        }
         if (stale != null && needsSequential) {
             android.util.Log.i(
                 "HGTV-PHONE",
