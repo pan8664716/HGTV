@@ -200,6 +200,17 @@ object PhoneSession {
     /** 正式播放换集时，下层推荐页那块 PlaybackView 也要冻结旧画面比例。 */
     @Volatile var feedHoldFirstFrameAspectRatio: (() -> Unit)? = null
     @Volatile var feedCompleteFirstFrameAspectRatio: (() -> Unit)? = null
+    /**
+     * 播放内核偏好变更回调（设置页保存后广播）。
+     *
+     * 播放页活着时注册：收到即失效 runtime 的 engineLock 并按新内核重建当前集，
+     * 让「内核在下次起播时生效」不需要杀进程。播放页销毁时置空。
+     */
+    @Volatile var onKernelPreferenceChanged: (() -> Unit)? = null
+
+    fun notifyKernelPreferenceChanged() {
+        onKernelPreferenceChanged?.invoke()
+    }
 
     fun holdFeedFirstFrameAspectRatio() {
         feedHoldFirstFrameAspectRatio?.invoke()

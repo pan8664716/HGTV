@@ -715,13 +715,13 @@ internal fun PhonePlayerActivity.attachCurrentPlayerOutput() {
 }
 
 /**
- * 解码方式切换后清空相邻集槽位。
+ * 播放设置变更（解码方式 / 播放内核）后清空相邻集槽位。
  *
- * 槽位播放器构建时烙着当时的 decoderMode，进程级缓存跨集存活：不清掉的话，
- * 滑到下一集激活的仍是旧模式实例，用户看到的还是旧解码。热身任务一并撤销，
- * 避免清完立刻又被旧模式重建。
+ * 槽位播放器构建时烙着当时的 decoderMode / 内核 ID，进程级缓存跨集存活：
+ * 不清掉的话，滑到下一集激活的仍是旧配置实例。热身任务一并撤销，避免
+ * 清完立刻又被旧配置重建。
  */
-internal fun PhonePlayerActivity.releaseAllAdjacentSlotsForDecoderChange() {
+internal fun PhonePlayerActivity.releaseAllAdjacentSlotsForRebuild() {
     playerAdjacentState.warmRunnable?.let(root::removeCallbacks)
     playerAdjacentState.warmPreviousRunnable?.let(root::removeCallbacks)
     playerAdjacentState.warmRunnable = null

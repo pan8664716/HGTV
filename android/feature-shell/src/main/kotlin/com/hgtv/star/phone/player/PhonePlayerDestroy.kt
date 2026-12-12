@@ -6,6 +6,7 @@ import kotlinx.coroutines.cancel
 
 internal fun PhonePlayerActivity.handlePlayerDestroy() {
     PhoneSession.playerForeground = false
+    PhoneSession.onKernelPreferenceChanged = null
     window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     PhoneDebugReport.resetSamples()
     if (playerRootInitialized) root.removeCallbacks(relatedChromeHideRunnable)

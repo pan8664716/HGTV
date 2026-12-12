@@ -392,6 +392,15 @@ class PhonePlaybackRuntime(
     fun peekPlayer(): PlaybackPlayer? = activePlayer
 
     /**
+     * 用户在设置里换了播放内核：作废 engineLock，下一次 playerAsync 按
+     * 新偏好解析内核。旧实例的内核 ID 与 desired 不同，自然走内核变更
+     * 的重建路径（并发建候选后回收 / 串行先释放再建）。
+     */
+    fun invalidateKernelPreference() {
+        synchronized(this) { engineLock = null }
+    }
+
+    /**
      * 相邻预渲染播放器必须关闭音频焦点，否则 0 音量播放也会抢走当前集的焦点，
      * 系统会把正在播放的实例暂停。真正切为当前集时再重新启用。
      */

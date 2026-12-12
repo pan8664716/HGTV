@@ -20,6 +20,16 @@ internal fun PhonePlayerActivity.initializePlayerActivity(tEnter: Long) {
         return
     }
     PhoneSession.playerForeground = true
+    // 设置页保存内核偏好后立即广播到这里：失效 runtime 的内核锁并重建当前集，
+    // 让「下次起播生效」不必退到杀进程。
+    PhoneSession.onKernelPreferenceChanged = {
+        if (!isFinishing && !isDestroyed) {
+            val position = player?.currentPosition ?: 0L
+            PhoneServices.playbackRuntime.invalidateKernelPreference()
+            releaseAllAdjacentSlotsForRebuild()
+            play(index, position)
+        }
+    }
 
     listenerPendingFullscreen =
         intent.getBooleanExtra(PhonePlayerActivity.EXTRA_FULLSCREEN, false)
