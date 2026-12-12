@@ -70,6 +70,17 @@ object VendorConstants {
     }
     /** 没有档案时的兜底 UA（内置那一台设备）。 */
     val VIDEO_UA: String get() = userAgent(emptyMap(), video = true)
+
+    /**
+     * 红果视频 CDN 要求的最小请求头。
+     *
+     * 由红果内容插件写进 [StreamInfo.requestHeaders]；宿主 `RemoteVideo`
+     * 不再硬编码这些厂商值，其他内容平台可以完全不带红果的 UA/Referer。
+     */
+    fun videoHeaders(): Map<String, String> = linkedMapOf(
+        "User-Agent" to VIDEO_UA,
+        "Referer" to "https://novel.snssdk.com/",
+    )
     val APP_UA: String get() = userAgent(emptyMap(), video = false)
     val device = linkedMapOf(
         "iid" to "1905892595382586",

@@ -105,11 +105,9 @@ class RemoteVideo(private val http: OkHttpClient, val info: StreamInfo, private 
         val began=System.nanoTime()
         val request=Request.Builder()
             .url(url)
-            .header("User-Agent",VendorConstants.VIDEO_UA)
-            .header("Referer","https://novel.snssdk.com/")
             .header("Range","bytes=$start-$end")
             .header("Accept-Encoding","identity")
-            .apply { info.requestHeaders.forEach { (name,value) -> header(name,value) } }
+            .applyVideoHeaders()
             .build()
         val call=http.newCall(request)
         synchronized(calls) { if(closed) throw IOException("播放请求已取消"); calls+=call }
@@ -346,9 +344,7 @@ class RemoteVideo(private val http: OkHttpClient, val info: StreamInfo, private 
         runCatching {
             val request=Request.Builder()
                 .url(activeUrl)
-                .header("User-Agent",VendorConstants.VIDEO_UA)
-                .header("Referer","https://novel.snssdk.com/")
-                .apply { info.requestHeaders.forEach { (name,value) -> header(name,value) } }
+                .applyVideoHeaders()
                 .build()
             val call=http.newCall(request)
             synchronized(calls) { if(closed) return; calls+=call }
@@ -368,6 +364,25 @@ class RemoteVideo(private val http: OkHttpClient, val info: StreamInfo, private 
                 synchronized(calls) { calls-=call }
             }
         }
+    }
+
+    /**
+     * 内容插件声明的 headers 优先；缺省时才补红果兼容头。
+     *
+     * `content-plugin-hongguo` 是本地未跟踪源码，不能假设每个构建都带上了
+     * `VendorConstants.videoHeaders()`；fallback 保证旧插件/旧缓存仍能播放，
+     * 其他平台则可以用自己的 `User-Agent` / `Referer` 完全覆盖。
+     */
+    private fun Request.Builder.applyVideoHeaders(): Request.Builder {
+        val headers = info.requestHeaders
+        if (!headers.containsKey("User-Agent")) {
+            header("User-Agent", VendorConstants.VIDEO_UA)
+        }
+        if (!headers.containsKey("Referer")) {
+            header("Referer", "https://novel.snssdk.com/")
+        }
+        headers.forEach { (name, value) -> header(name, value) }
+        return this
     }
     /**
      * 只准备「元数据」：取地址之后的索引解析 + 写盘，**不取首块**（文档 L2）。

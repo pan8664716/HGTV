@@ -53,7 +53,7 @@ object PlaybackCache {
      * 5 起多了实际画面宽高；2 起多了请求档位 / 实际档位 / 全部可播档位（见 [StreamInfo]）。
      * 版本不符就整条当未命中：旧文件留在盘上会被下一次 [saveUrl] 覆盖，不会错位读取。
      */
-    private const val URL_VERSION=5
+    private const val URL_VERSION=6
     private const val HEAD_VERSION=1
     private const val CHUNK_VERSION=1
     /** 首块上限：与 `RemoteVideo.HEAD_CHUNK` 一致（512KB），留一点余量。 */
@@ -440,6 +440,12 @@ object PlaybackCache {
                 val backups=info.backupUrls
                 output.writeInt(backups.size)
                 backups.forEach { writeText(output,it) }
+                val headers=info.requestHeaders
+                output.writeInt(headers.size)
+                headers.forEach { (name,value) ->
+                    writeText(output,name)
+                    writeText(output,value)
+                }
             }
             file.delete()
             tmp.renameTo(file)
@@ -528,10 +534,19 @@ object PlaybackCache {
                 val value=readText(input)
                 if(value.isNotEmpty()) backups+=value
             }
+            val headerCount=input.readInt()
+            if(headerCount !in 0..32) return null
+            val headers=LinkedHashMap<String,String>(headerCount)
+            repeat(headerCount) {
+                val name=readText(input)
+                val value=readText(input)
+                if(name.isNotEmpty()) headers[name]=value
+            }
             return Url(
                 StreamInfo(
                     url,key,quality,requestedQuality,actualQuality,available,backups,
                     videoWidth,videoHeight,
+                    requestHeaders=headers,
                 ),
                 at
             )
