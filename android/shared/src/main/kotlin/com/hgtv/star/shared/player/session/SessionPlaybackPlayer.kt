@@ -331,8 +331,17 @@ class SessionPlaybackPlayer(
         return durationMs
     }
 
-    override fun getBufferedPosition(): Long =
-        if (bufferedMs > 0L) bufferedMs else getCurrentPosition()
+    override fun getBufferedPosition(): Long {
+        // Exo / Media3 只在状态切换时回调缓冲位置，播放中不会持续上报。
+        // 直接返回 bufferedMs 会让缓冲条停住，也会让 stall_buffer 看门狗
+        // 把「缓冲还在前进」误判成「不再前进」。优先问内核实时值，再回落缓存。
+        val live = runCatching { kernel.getBufferedPosition() }.getOrDefault(0L)
+        if (live > 0L) {
+            bufferedMs = live
+            return live
+        }
+        return if (bufferedMs > 0L) bufferedMs else getCurrentPosition()
+    }
 
     override fun getBufferedPercentage(): Int {
         val total = getDuration()

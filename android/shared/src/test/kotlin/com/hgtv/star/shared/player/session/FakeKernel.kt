@@ -33,6 +33,7 @@ class FakeKernel(
     private var surface: Surface? = null
     private var released = false
     private var lastError: KernelError? = null
+    private var bufferedPositionMs = 0L
     var initializeCalled = false
         private set
     var prepareCalled = false
@@ -151,7 +152,11 @@ class FakeKernel(
 
     override fun getDuration(): Long = PlayerApi.TIME_UNSET
 
-    override fun getBufferedPosition(): Long = 0L
+    override fun getBufferedPosition(): Long = bufferedPositionMs
+
+    fun setBufferedPosition(positionMs: Long) {
+        bufferedPositionMs = positionMs
+    }
 
     override fun getVideoWidth(): Int = 0
 

@@ -264,6 +264,13 @@ class SessionPlaybackPlayerContractTest {
     }
 
     @Test
+    fun bufferedPosition_readsLiveKernelValueWithoutCallback() {
+        fake.setBufferedPosition(1_234L)
+
+        assertEquals(1_234L, session.bufferedPosition)
+    }
+
+    @Test
     fun release_marksReleasedAndClearsRuntime() {
         fake.emitReady()
         fake.emitFirstFrame()
