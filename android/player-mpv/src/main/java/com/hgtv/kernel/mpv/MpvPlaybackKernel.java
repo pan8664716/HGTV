@@ -103,6 +103,7 @@ public final class MpvPlaybackKernel implements PlayerKernel {
     private PowerManager.WakeLock wakeLock;
     private AudioManager audioManager;
     private AudioManager.OnAudioFocusChangeListener focusListener;
+    private boolean resumeOnFocusGain;
     private KernelError lastError;
 
     private final MPVLib.EventObserver observer = new MPVLib.EventObserver() {
@@ -1580,9 +1581,17 @@ public final class MpvPlaybackKernel implements PlayerKernel {
                 focusListener = new AudioManager.OnAudioFocusChangeListener() {
                     @Override
                     public void onAudioFocusChange(int change) {
-                        if (change == AudioManager.AUDIOFOCUS_LOSS
-                                || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
-                            setPlayWhenReady(false);
+                        if (change == AudioManager.AUDIOFOCUS_LOSS) {
+                            resumeOnFocusGain = false;
+                            pauseForFocusLoss();
+                            abandonAudioFocus();
+                        } else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+                            resumeOnFocusGain = playWhenReady;
+                            pauseForFocusLoss();
+                        } else if (change == AudioManager.AUDIOFOCUS_GAIN
+                                && resumeOnFocusGain) {
+                            resumeOnFocusGain = false;
+                            setPlayWhenReady(true);
                         }
                     }
                 };
@@ -1590,6 +1599,23 @@ public final class MpvPlaybackKernel implements PlayerKernel {
             audioManager.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC,
                     AudioManager.AUDIOFOCUS_GAIN);
         } catch (Throwable ignored) {
+        }
+    }
+
+    /** 焦点瞬断：只暂停，不放弃焦点，否则收不到 GAIN。 */
+    private void pauseForFocusLoss() {
+        playWhenReady = false;
+        frameProbeToken++;
+        if (initialized) {
+            try {
+                MPVLib.setPropertyString("pause", "yes");
+            } catch (Throwable ignored) {
+            }
+        }
+        releaseWake();
+        if (listener != null) {
+            listener.onPlayWhenReadyChanged(false);
+            listener.onIsPlayingChanged(false);
         }
     }
 

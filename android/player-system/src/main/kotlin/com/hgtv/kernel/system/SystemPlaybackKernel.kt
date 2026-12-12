@@ -70,6 +70,7 @@ class SystemPlaybackKernel(private val context: Context) : PlayerKernel {
     private var wakeLockEnabled = true
     private var audioFocusListener: AudioManager.OnAudioFocusChangeListener? = null
     private var audioFocusRequest: Any? = null
+    private var audioFocusHeld = false
     private var resumeOnFocusGain = false
     private var metricsProbeToken = 0
     private var lastReportedMetricFrames = -1L
@@ -674,6 +675,19 @@ class SystemPlaybackKernel(private val context: Context) : PlayerKernel {
         listener?.onIsPlayingChanged(false)
     }
 
+    /**
+     * 焦点瞬断导致的暂停：只停播放，不放弃焦点。
+     *
+     * 放弃焦点后系统不会再发 GAIN，`resumeOnFocusGain` 永远等不到恢复。
+     */
+    private fun pauseForFocusLoss() {
+        metricsProbeToken++
+        if (prepared) mediaPlayer?.let { player -> runCatching { player.pause() } }
+        releaseWake()
+        listener?.onPlayWhenReadyChanged(false)
+        listener?.onIsPlayingChanged(false)
+    }
+
     private fun stopInternal(keepSource: Boolean) {
         releaseWake()
         abandonAudioFocus()
@@ -759,17 +773,20 @@ class SystemPlaybackKernel(private val context: Context) : PlayerKernel {
     }
 
     private fun requestAudioFocus() {
-        if (!audioFocusEnabled) return
+        if (!audioFocusEnabled || audioFocusHeld) return
         val manager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
         val focusListener = audioFocusListener ?: AudioManager.OnAudioFocusChangeListener { change ->
             when (change) {
                 AudioManager.AUDIOFOCUS_LOSS -> {
                     resumeOnFocusGain = false
-                    setPlayWhenReady(false)
+                    playWhenReadyFlag = false
+                    pauseForFocusLoss()
+                    abandonAudioFocus()
                 }
                 AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
                     resumeOnFocusGain = playWhenReadyFlag
-                    setPlayWhenReady(false)
+                    playWhenReadyFlag = false
+                    pauseForFocusLoss()
                 }
                 AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
                     mediaPlayer?.let { player ->
@@ -792,20 +809,24 @@ class SystemPlaybackKernel(private val context: Context) : PlayerKernel {
                 .setWillPauseWhenDucked(true)
                 .build()
             audioFocusRequest = request
-            runCatching { manager.requestAudioFocus(request) }
+            val granted = runCatching { manager.requestAudioFocus(request) }
+                .getOrDefault(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
+            audioFocusHeld = granted == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         } else {
             @Suppress("DEPRECATION")
-            runCatching {
+            val granted = runCatching {
                 manager.requestAudioFocus(
                     focusListener,
                     AudioManager.STREAM_MUSIC,
                     AudioManager.AUDIOFOCUS_GAIN,
                 )
-            }
+            }.getOrDefault(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
+            audioFocusHeld = granted == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         }
     }
 
     private fun abandonAudioFocus() {
+        if (!audioFocusHeld) return
         val manager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val request = audioFocusRequest as? AudioFocusRequest
@@ -818,6 +839,7 @@ class SystemPlaybackKernel(private val context: Context) : PlayerKernel {
             }
         }
         audioFocusRequest = null
+        audioFocusHeld = false
     }
 
     private fun androidAudioAttributes(): android.media.AudioAttributes =

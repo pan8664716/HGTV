@@ -96,6 +96,7 @@ public final class IjkPlaybackKernel implements PlayerKernel {
     private PowerManager.WakeLock wakeLock;
     private AudioManager audioManager;
     private AudioManager.OnAudioFocusChangeListener focusListener;
+    private boolean resumeOnFocusGain;
     private KernelError lastError;
 
     public IjkPlaybackKernel(Context context) {
@@ -911,6 +912,24 @@ public final class IjkPlaybackKernel implements PlayerKernel {
         }
     }
 
+    /** 焦点瞬断：只暂停，不放弃焦点，否则收不到 GAIN。 */
+    private void pauseForFocusLoss() {
+        playingStarted = false;
+        playWhenReady = false;
+        frameProbeToken++;
+        if (player != null && prepared) {
+            try {
+                player.pause();
+            } catch (Throwable ignored) {
+            }
+        }
+        releaseWake();
+        if (listener != null) {
+            listener.onPlayWhenReadyChanged(false);
+            listener.onIsPlayingChanged(false);
+        }
+    }
+
     private void stopInternal(boolean keepSource) {
         playingStarted = false;
         firstFramePollToken++;
@@ -1047,9 +1066,17 @@ public final class IjkPlaybackKernel implements PlayerKernel {
                 focusListener = new AudioManager.OnAudioFocusChangeListener() {
                     @Override
                     public void onAudioFocusChange(int change) {
-                        if (change == AudioManager.AUDIOFOCUS_LOSS
-                                || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
-                            setPlayWhenReady(false);
+                        if (change == AudioManager.AUDIOFOCUS_LOSS) {
+                            resumeOnFocusGain = false;
+                            pauseForFocusLoss();
+                            abandonAudioFocus();
+                        } else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+                            resumeOnFocusGain = playWhenReady;
+                            pauseForFocusLoss();
+                        } else if (change == AudioManager.AUDIOFOCUS_GAIN
+                                && resumeOnFocusGain) {
+                            resumeOnFocusGain = false;
+                            setPlayWhenReady(true);
                         }
                     }
                 };
