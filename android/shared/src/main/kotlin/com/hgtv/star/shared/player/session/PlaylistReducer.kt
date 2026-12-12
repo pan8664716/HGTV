@@ -21,6 +21,11 @@ internal object PlaylistReducer {
 
     fun insert(state: PlaylistState, index: Int, item: MediaItem): PlaylistState {
         val at = index.coerceIn(0, state.items.size)
+        if (state.currentIndex < 0) {
+            // 空列表 / 已清空：插入第一项就必须成为当前项，否则调用方
+            // addMediaItem(0, item) 之后没有可播放的 current，seek/prepare 全是 no-op。
+            return PlaylistState(listOf(item), 0)
+        }
         val nextItems = state.items.toMutableList().apply { add(at, item) }
         val nextIndex = if (state.currentIndex >= at) state.currentIndex + 1 else state.currentIndex
         return PlaylistState(nextItems, nextIndex)

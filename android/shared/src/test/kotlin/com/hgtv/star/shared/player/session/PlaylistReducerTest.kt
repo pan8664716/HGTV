@@ -29,6 +29,13 @@ class PlaylistReducerTest {
     }
 
     @Test
+    fun `insert into empty list becomes current`() {
+        val next = PlaylistReducer.insert(PlaylistState.empty(), 0, item("ep-1"))
+        assertEquals(listOf("ep-1"), next.items.map { it.mediaId })
+        assertEquals(0, next.currentIndex)
+    }
+
+    @Test
     fun `remove current keeps index for following item`() {
         val (next, removed) = PlaylistReducer.remove(state(listOf("ep-1", "ep-2", "ep-3"), 1), 1)
         assertEquals("ep-2", removed?.mediaId)
