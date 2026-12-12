@@ -334,6 +334,12 @@ content = content.replace(
     'ExoPlayer 2.19.1 播放内核实现',
     'Media3 1.4.1 播放内核实现',
 )
+content = content.replace(
+    '// SPDX-License-Identifier: GPL-3.0-only\n',
+    '// SPDX-License-Identifier: GPL-3.0-only\n'
+    '// DO NOT EDIT: generated from player-exo/ExoPlaybackKernel.java by tools/player-kernels/build.sh\n',
+    1,
+)
 
 with open(dst, 'w') as f:
     f.write(content)
