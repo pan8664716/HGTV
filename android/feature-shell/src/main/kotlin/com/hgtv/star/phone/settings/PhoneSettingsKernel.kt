@@ -50,8 +50,11 @@ private fun PhoneSettingsActivity.handleKernelChoice(option: KernelOption) {
 private fun PhoneSettingsActivity.selectKernel(option: KernelOption) {
     settingsLibrary.playerKernel = PlayerKernel(option.id, option.label)
     toastImpl("播放内核已保存")
-    // engineLock 会把会话开始时的内核钉到进程生命周期；不通知失效的话，
-    // 播放页活着时换内核永远走回旧内核，只有杀进程才生效（真机确认）。
+    // engineLock 会把会话开始时的内核钉到进程生命周期；失效动作必须在
+    // 保存源头直接做——设置页保存时播放页可能根本没开，经 PhoneSession
+    // 广播给播放页的路径会没人接（真机 17:34 三次杀进程实证）。
+    PhoneServices.playbackRuntime.invalidateKernelPreference()
+    // 播放页活着时再广播一次：立即按新内核重建当前集并续播。
     PhoneSession.notifyKernelPreferenceChanged()
     renderSettings()
 }
