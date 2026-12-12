@@ -55,12 +55,7 @@ class SessionPlaybackPlayer(
     internal val kernel get() = activeHandle.kernel
     internal val main = Handler(Looper.getMainLooper())
     internal val eventBus = SessionEventBus { now() }
-    internal val frameMonitor = SessionFrameMonitor(
-        main = main,
-        isPlaying = { isPlaying() },
-        needsHeartbeat = { activeHandle.descriptor.behavior().needsFrameHeartbeat() },
-        videoFormat = { videoFormat },
-    )
+    internal val frameMonitor = SessionFrameMonitor(videoFormat = { videoFormat })
     internal var playlist = PlaylistState()
     internal val mediaItems: List<MediaItem> get() = playlist.items
     internal val proxyLifecycle = ProxyLifecycle()
@@ -153,7 +148,6 @@ class SessionPlaybackPlayer(
      * 是成员而非扩展：coreState 的写权限只保留在类体内。
      */
     internal fun resetSourceState() {
-        frameMonitor.resetKernelFrameReports()
         coreState = PlaybackCoreState.resetFrom(coreState)
     }
 
