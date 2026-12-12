@@ -545,6 +545,13 @@ public final class IjkPlaybackKernel implements PlayerKernel {
         target.setOption(IjkMediaPlayer.OPT_CATEGORY_PLAYER, "mediacodec-avc", software ? 0L : 1L);
         target.setOption(IjkMediaPlayer.OPT_CATEGORY_PLAYER, "mediacodec-auto-rotate", 1L);
         target.setOption(IjkMediaPlayer.OPT_CATEGORY_PLAYER, "mediacodec-handle-resolution-change", 1L);
+        if (!software) {
+            // GSY 调研 P0：硬解模式补 Codec2 解码器选择器——ijk 内建选择器在
+            // API 29+ 上漏掉 c2.* 硬解，真机表现为解码器挑不到后静默纯音频（黑屏）。
+            target.setOnMediaCodecSelectListener(IjkMediaCodecSelector.INSTANCE);
+            // 硬解失败时 ijk 内部自动回软解；不支持该选项的旧 .so 无害忽略。
+            target.setOption(IjkMediaPlayer.OPT_CATEGORY_PLAYER, "mediacodec-auto-fallback", 1L);
+        }
 
         // 常规 1.0x 播放关闭 soundtouch，防止部分盒子在 pause -> start 时音频同步时钟锁死在末帧。
         boolean customSpeed = Math.abs(speed - 1f) > 0.01f;
