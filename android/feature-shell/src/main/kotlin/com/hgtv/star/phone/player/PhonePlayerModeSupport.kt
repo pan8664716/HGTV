@@ -78,6 +78,15 @@ internal fun PhonePlayerActivity.scheduleCurrentPlayerSurfaceRebind(
                 )
                 return@postDelayed
             }
+            // 解码 / 寻址进行中禁止强制重挂：IJK 在 prepare 与 accurate-seek
+            // 期间被二次 setSurface 会重置 vout，把 pending 的视频帧全部丢弃
+            // ——本集画面冻结、音频照走，直到下一集（真机 17:58 时间线实证，
+            // 只有带断点续播寻址的重建路径会命中）。非 READY 只等待不重挂，
+            // READY 后仍无帧才视为输出面真的坏了去强制重挂。
+            if (exo.playbackState != Player.STATE_READY) {
+                tick(remaining - 1)
+                return@postDelayed
+            }
             attachCurrent()
             tick(remaining - 1)
             // 首跳必须快：激活后 400ms 无绑定动作会让可见页短暂无人渲染
