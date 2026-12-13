@@ -259,7 +259,6 @@ internal object HgtvStartup {
         StartupTrace.section("startup.cacheInit") {
             runCatching {
             val cache=context.cacheDir
-            com.hgtv.star.core.TncConfigStore.init(File(cache,"tnc-v1.json"))
             com.hgtv.star.core.HgtvDns.init(File(cache,"dns-v1.txt"))
             com.hgtv.star.core.PlaybackCache.init(File(cache,"playback-v1"))
             com.hgtv.star.core.RecommendCache.init(File(cache,"feed-v1.json"))

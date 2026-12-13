@@ -367,20 +367,11 @@ class RemoteVideo(private val http: OkHttpClient, val info: StreamInfo, private 
     }
 
     /**
-     * 内容插件声明的 headers 优先；缺省时才补红果兼容头。
-     *
-     * `content-plugin-hongguo` 是本地未跟踪源码，不能假设每个构建都带上了
-     * `VendorConstants.videoHeaders()`；fallback 保证旧插件/旧缓存仍能播放，
-     * 其他平台则可以用自己的 `User-Agent` / `Referer` 完全覆盖。
+     * 内容插件声明的 headers 优先；壳层不再补任何平台默认头。
+     * 平台需要的 UA / Referer 由插件写进 `StreamInfo.requestHeaders`。
      */
     private fun Request.Builder.applyVideoHeaders(): Request.Builder {
         val headers = info.requestHeaders
-        if (!headers.containsKey("User-Agent")) {
-            header("User-Agent", VendorConstants.VIDEO_UA)
-        }
-        if (!headers.containsKey("Referer")) {
-            header("Referer", "https://novel.snssdk.com/")
-        }
         headers.forEach { (name, value) -> header(name, value) }
         return this
     }
