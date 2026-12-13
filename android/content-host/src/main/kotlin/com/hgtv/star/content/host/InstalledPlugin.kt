@@ -10,6 +10,8 @@ data class InstalledPlugin(
     val directory: File,
 ) {
     val dexFile: File get() = File(directory, "classes.dex")
+    /** 包内布局清单；缺失时 null（壳回退内置布局）。 */
+    val layoutFile: File? get() = File(directory, LayoutManifest.DEFAULT_FILE_NAME).takeIf { it.isFile }
     val nativeLibDir: File?
         get() {
             val abi = if (Build.VERSION.SDK_INT >= 21) {

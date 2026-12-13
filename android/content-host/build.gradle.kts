@@ -18,6 +18,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_1_8
     }
     kotlinOptions { jvmTarget = "1.8" }
+    testOptions { unitTests { isReturnDefaultValues = true } }
     packaging {
         resources.excludes += setOf(
             "META-INF/versions/**", "META-INF/*.kotlin_module",
@@ -28,4 +29,7 @@ android {
 
 dependencies {
     api(project(":content-api"))
+    // layout.json 校验与单测：org.json 在 JVM 单测里用真实实现（android.jar 只有 stub）。
+    testImplementation(libs.junit)
+    testImplementation(libs.json)
 }
