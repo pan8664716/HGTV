@@ -46,7 +46,8 @@ dependencies {
     // 宿主 APK 不再编译任何红果实现；宿主只依赖 SPI + 宿主 core。
     // 播放内核 SPI 与宿主：两端页面只认 PlayerKernel / KernelError。
     // Exo / 系统内核各自是独立模块（插件目录结构），编译期直接引用；
-    // IJK / MPV / Media3 仍由宿主从 `.hgtvk` 动态加载。
+    // IJK / MPV / Media3 的宿主代码与源码保留，但当前阶段由
+    // PlayerKernels.DYNAMIC_KERNELS_ENABLED 统一关闭，只注册内置 Exo。
     api(project(":player-host"))
     api(project(":player-api"))
     implementation(project(":player-exo"))

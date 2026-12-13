@@ -3,6 +3,7 @@ package com.hgtv.star.phone
 
 import com.hgtv.star.shared.ui.UiText
 import com.hgtv.star.shared.player.uiKernel
+import com.hgtv.star.shared.player.PlayerKernels
 import com.hgtv.star.core.DANMAKU_MERGE_MIN_RANGE
 import com.hgtv.star.core.DanmakuMode
 import com.hgtv.star.core.DanmakuSpeed
@@ -176,7 +177,7 @@ private fun PhoneSettingsActivity.showMountedTextInputDialog(effect: SettingUiEf
 
 internal fun PhoneSettingsActivity.renderUnifiedPlayback() {
     renderSpecs(
-        listOf(
+        listOfNotNull(
             SettingRowSpec.Section("播放偏好"),
             SettingRowSpec.Choice(
                 SettingsController.ID_QUALITY,
@@ -209,21 +210,29 @@ internal fun PhoneSettingsActivity.renderUnifiedPlayback() {
                 "decoder.hint",
                 "硬件省电、4K 更稳；软件兼容性更好，花屏、绿屏、有声无画时换它。改完下一次起播生效。",
             ),
-            SettingRowSpec.Action(
-                SettingsController.ID_KERNEL,
-                "播放内核",
-                uiKernel.label(this, settingsLibrary.playerKernel),
-            ),
-            SettingRowSpec.Action(
-                "kernel.manager",
-                "内核管理",
-                if (uiKernel.hasUpdates(this)) {
-                    "有内核可更新"
-                } else {
-                    "安装、更新或卸载内核"
-                },
-                badge = uiKernel.hasUpdates(this),
-            ),
+            if (PlayerKernels.DYNAMIC_KERNELS_ENABLED) {
+                SettingRowSpec.Action(
+                    SettingsController.ID_KERNEL,
+                    "播放内核",
+                    uiKernel.label(this, settingsLibrary.playerKernel),
+                )
+            } else {
+                null
+            },
+            if (PlayerKernels.DYNAMIC_KERNELS_ENABLED) {
+                SettingRowSpec.Action(
+                    "kernel.manager",
+                    "内核管理",
+                    if (uiKernel.hasUpdates(this)) {
+                        "有内核可更新"
+                    } else {
+                        "安装、更新或卸载内核"
+                    },
+                    badge = uiKernel.hasUpdates(this),
+                )
+            } else {
+                null
+            },
             SettingRowSpec.Slider(
                 SettingsController.ID_VIDEO_SCALE,
                 "画面缩放",

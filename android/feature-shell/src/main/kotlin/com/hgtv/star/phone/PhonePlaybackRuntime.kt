@@ -10,6 +10,7 @@ import com.hgtv.star.core.VideoDecoderMode
 import com.hgtv.star.player.api.PlaybackPlayer
 import com.hgtv.star.shared.data.Library
 import com.hgtv.star.shared.debug.PlaybackStartupTrace
+import com.hgtv.star.shared.player.PlayerKernels
 import com.hgtv.star.shared.player.session.PlaybackEngine
 import com.hgtv.star.shared.player.session.PlaybackEngineLock
 import com.hgtv.star.shared.player.session.SessionPlaybackPlayer
@@ -193,7 +194,9 @@ class PhonePlaybackRuntime(
             result.fold(
                 onSuccess = { callback(Result.success(it)) },
                 onFailure = { problem ->
-                    if (!allowFallback) {
+                    // 动态内核停用时只有内置 Exo 可用，再回退到 system 只会多报一次
+                    // “内核未安装”。保留回退代码，恢复多内核时把开关打开即可。
+                    if (!allowFallback || !PlayerKernels.DYNAMIC_KERNELS_ENABLED) {
                         callback(Result.failure(problem))
                         return@createAsync
                     }

@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
 """
-Build local `.hgtvc` (content plugins) and `.hgtvk` (player kernels) into an
-assets directory for Android debug builds (`assets/debug-plugins/{content,kernels}/`).
+Build local `.hgtvc` (content plugins) and, when enabled, `.hgtvk` (player
+kernels) into an assets directory for Android debug builds
+(`assets/debug-plugins/{content,kernels}/`).
 
 This avoids needing to run release/publish flows or bump `versionCode` during
 local development while preserving the production `DexClassLoader` boundary.
+
+当前阶段动态播放内核已关闭，Gradle 调用时传 `--skip-kernels`：只打包内容插件，
+内核源码与下面的 `build_kernels` 保留，恢复多内核时去掉该参数即可。
 """
 
 from __future__ import annotations
@@ -381,7 +385,12 @@ def main() -> int:
     parser.add_argument("--hongguo-sign-jar", type=pathlib.Path, required=True)
     parser.add_argument("--hongguo-plugin-jar", type=pathlib.Path, required=True)
     parser.add_argument("--huangguo-plugin-jar", type=pathlib.Path, required=True)
-    parser.add_argument("--player-api-jar", type=pathlib.Path, required=True)
+    parser.add_argument("--player-api-jar", type=pathlib.Path)
+    parser.add_argument(
+        "--skip-kernels",
+        action="store_true",
+        help="只打包内容插件；动态播放内核当前阶段不进入 debug assets",
+    )
     parser.add_argument("--output-dir", type=pathlib.Path, required=True)
     args = parser.parse_args()
 
@@ -393,7 +402,10 @@ def main() -> int:
         work = pathlib.Path(tmp)
         build_hongguo(args, work, content_out, d8)
         build_huangguo(args, work, content_out, d8)
-        build_kernels(args, work, kernels_out, d8)
+        if not args.skip_kernels:
+            if args.player_api_jar is None:
+                parser.error("--player-api-jar is required unless --skip-kernels is set")
+            build_kernels(args, work, kernels_out, d8)
 
     return 0
 

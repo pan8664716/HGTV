@@ -32,7 +32,7 @@ class HgtvApplication: Application() {
         UiText.init(this)
         // P6.2：形态入口由 feature-shell 工厂选择，LaunchActivity 不再直接 import 两端 Activity。
         ShellRenderers.registerDefaults()
-        // 注册内置播放内核；动态内核目录只读一个小 JSON，真正的 dex 在选中时才加载。
+        // 注册内置播放内核；当前只启用编译期 Exo，动态内核代码保留但不再加载。
         PlayerKernels.install(this)
         // 内容平台注册：用户下载 / 导入的 .hgtvc 在首帧后由 HgtvStartup 动态加载（APK 不随包插件）。
         ContentPlatforms.install(this)

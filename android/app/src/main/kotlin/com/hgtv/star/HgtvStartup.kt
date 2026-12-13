@@ -77,7 +77,7 @@ internal object HgtvStartup {
         StartupDeferredTasks.schedule("startup.umeng",25_000L) {
             initUmeng(app)
         }
-        // 内核目录是纯静态 JSON；延后拉取，不占启动首帧，也不影响内置内核播放。
+        // 动态内核停用时 catalogUrl 为空，这里不会发起目录请求；恢复多内核后自动生效。
         if (PlayerKernels.catalogUrl(app).isNotBlank()) {
             StartupDeferredTasks.schedule("startup.kernelCatalog", 30_000L) {
                 runCatching { PlayerKernels.refreshCatalog(app) {} }

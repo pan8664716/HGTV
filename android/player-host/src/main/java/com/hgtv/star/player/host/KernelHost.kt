@@ -48,6 +48,8 @@ object KernelHost {
     @Volatile private var store: KernelStore? = null
     @Volatile private var catalog: KernelCatalog = KernelCatalog(1, "", emptyList())
     @Volatile private var catalogUrl: String = ""
+    /** 当前阶段是否允许 `.hgtvk` 动态内核参与加载。内置工厂不受这个开关影响。 */
+    @Volatile private var dynamicKernelsAllowed: Boolean = true
     @Volatile private var optionsCache: List<KernelOption>? = null
     @Volatile private var bundledInstallFuture: Future<*>? = null
 
@@ -56,6 +58,7 @@ object KernelHost {
         factories: List<PlayerKernelFactory>,
         catalogUrl: String = "",
         preferBuiltInOverDynamic: Boolean = false,
+        allowDynamicKernels: Boolean = true,
         bundledAssetsDir: String = "",
     ) {
         synchronized(lock) {
@@ -68,15 +71,24 @@ object KernelHost {
             factories.forEach { registerBuiltInLocked(it) }
             optionsCache = null
             val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            this.catalogUrl = catalogUrl.ifBlank { prefs.getString(KEY_CATALOG_URL, "").orEmpty() }
+            dynamicKernelsAllowed = allowDynamicKernels
+            this.catalogUrl = if (allowDynamicKernels) {
+                catalogUrl.ifBlank { prefs.getString(KEY_CATALOG_URL, "").orEmpty() }
+            } else {
+                ""
+            }
             prefs
                 .edit()
                 .putString(KEY_CATALOG_URL, this.catalogUrl)
                 .apply()
-            catalog = loadCachedCatalog()
-            // Exo / System 默认用编译期代码；release 只保留更高版本的动态覆盖，
-            // debug 直接清理动态覆盖确保本地 :player-exo / :player-system 修改生效，
-            // 并将 debug-plugins/kernels 里的动态内核自动安装/更新到私有目录。
+            catalog = if (allowDynamicKernels) {
+                loadCachedCatalog()
+            } else {
+                KernelCatalog(1, "", emptyList())
+            }
+            // Exo / System 默认用编译期代码；当前阶段 allowDynamicKernels=false，
+            // 这里只清理已安装的 exo/system 动态覆盖。debug-plugins/kernels 的
+            // 自动安装也只在动态内核启用时才会发生。
             bundledInstallFuture = executor.submit {
                 val current = store ?: return@submit
                 listOf("exo", "system").forEach { id ->
@@ -177,6 +189,7 @@ object KernelHost {
      * 只在后台线程读包、校验、安装；失败不影响启动和已安装版本。
      */
     fun installLocalUpdates() {
+        if (!dynamicKernelsAllowed) return
         executor.execute {
             val store = store ?: return@execute
             val dir = File(
@@ -365,12 +378,14 @@ object KernelHost {
             )
         }
 
-        val sorted = result.values.sortedWith(
-            compareByDescending<KernelOption> { it.builtIn }
-                .thenByDescending { it.installed }
-                .thenByDescending { it.hasBuiltIn }
-                .thenBy { it.label.lowercase() },
-        )
+        val sorted = result.values
+            .filter { dynamicKernelsAllowed || it.hasBuiltIn }
+            .sortedWith(
+                compareByDescending<KernelOption> { it.builtIn }
+                    .thenByDescending { it.installed }
+                    .thenByDescending { it.hasBuiltIn }
+                    .thenBy { it.label.lowercase() },
+            )
         optionsCache = sorted
         return sorted
     }
@@ -381,6 +396,9 @@ object KernelHost {
     fun option(id: String): KernelOption? = options().firstOrNull { it.id == id }
 
     fun isInstalled(id: String): Boolean {
+        if (!dynamicKernelsAllowed) {
+            return synchronized(lock) { builtIns.containsKey(id) }
+        }
         if (synchronized(lock) { builtIns.containsKey(id) }) return true
         return store?.installed(id) != null
     }
@@ -390,6 +408,7 @@ object KernelHost {
      * 只做安全异步预热，任何失败均静默忽略。
      */
     fun preload(id: String) {
+        if (!dynamicKernelsAllowed) return
         if (id.isBlank() || synchronized(lock) { builtIns.containsKey(id) }) return
         val context = appContext ?: return
         executor.execute {
@@ -462,6 +481,12 @@ object KernelHost {
         val builtIn = synchronized(lock) { builtIns[id] }
         val installation = store?.installed(id)
         val builtInDescriptor = synchronized(lock) { builtInDescriptors[id] }
+        if (!dynamicKernelsAllowed && builtIn == null) {
+            throw KernelLoadException(
+                KernelErrorCode.KERNEL_NOT_INSTALLED,
+                "动态播放内核已停用：$id",
+            )
+        }
         val useDynamicOverride = builtIn != null &&
             installation != null &&
             builtInDescriptor != null &&
@@ -514,7 +539,8 @@ object KernelHost {
         installation: KernelInstallation,
         builtIn: PlayerKernelDescriptor,
     ): Boolean =
-        installation.manifest.versionCode > builtIn.versionCode() &&
+        dynamicKernelsAllowed &&
+            installation.manifest.versionCode > builtIn.versionCode() &&
             KernelCompatibility.evaluate(installation.manifest).compatible
 
     private fun instantiate(

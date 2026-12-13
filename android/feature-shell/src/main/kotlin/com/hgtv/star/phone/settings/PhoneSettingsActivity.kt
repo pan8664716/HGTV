@@ -2,7 +2,6 @@
 package com.hgtv.star.phone
 
 import com.hgtv.star.shared.ui.UiText
-import com.hgtv.star.shared.player.uiKernel
 import com.hgtv.star.shared.content.uiContent
 import android.content.Intent
 import android.content.Context
@@ -291,15 +290,6 @@ class PhoneSettingsActivity : PhoneActivity() {
             }
         }
         updateController.check()
-        // 内核目录是纯静态 JSON；打开设置时顺手刷新一次，让“内核管理”的红点
-        // 与目录里的 per-kernel versionCode 保持一致。只有数量变化才重建页面，
-        // 避免每次进设置都把滚动位置弹回顶部。
-        val kernelUpdatesBefore = uiKernel.updateCount(this)
-        uiKernel.refreshCatalog(this) { result ->
-            if (isDestroyed || result.isFailure || !library.isLoaded) return@refreshCatalog
-            val after = uiKernel.updateCount(this)
-            if (after != kernelUpdatesBefore) renderSettings()
-        }
         val activeSource = uiContent.activeSourceId()
         if (observedPlatformSourceId.isNotBlank() && observedPlatformSourceId != activeSource) {
             uiContent.observePlatformSettings(observedPlatformSourceId, null)

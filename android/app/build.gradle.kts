@@ -98,8 +98,6 @@ abstract class PrepareDebugPluginsTask : DefaultTask() {
     @get:InputFiles abstract val hongguoSignJar: ConfigurableFileCollection
     @get:InputFiles abstract val hongguoPluginJar: ConfigurableFileCollection
     @get:InputFiles abstract val huangguoPluginJar: ConfigurableFileCollection
-    @get:InputFiles abstract val playerApiJar: ConfigurableFileCollection
-    @get:InputFiles abstract val kernelSources: ConfigurableFileCollection
     @get:InputFiles abstract val versionFiles: ConfigurableFileCollection
     @get:InputFiles abstract val helperScript: ConfigurableFileCollection
     @get:Input abstract val repoRootPath: Property<String>
@@ -125,7 +123,8 @@ abstract class PrepareDebugPluginsTask : DefaultTask() {
                 "--hongguo-sign-jar", hongguoSignJar.singleFile.absolutePath,
                 "--hongguo-plugin-jar", hongguoPluginJar.singleFile.absolutePath,
                 "--huangguo-plugin-jar", huangguoPluginJar.singleFile.absolutePath,
-                "--player-api-jar", playerApiJar.singleFile.absolutePath,
+                // 当前阶段只注册内置 Exo；内核源码保留，但不再打进 debug assets。
+                "--skip-kernels",
                 "--output-dir", out.absolutePath,
             )
         }
@@ -145,18 +144,12 @@ androidComponents {
         if (hasLocalContentPlugins) {
             val prepareTask = tasks.register<PrepareDebugPluginsTask>("prepare${variant.name.replaceFirstChar { it.uppercase() }}Plugins") {
                 group = "build"
-                description = "Build and bundle all local content & player kernel plugins into debug assets."
+                description = "Build and bundle local content plugins into debug assets (player kernels disabled)."
                 contentApiJar.from(project(":content-api").tasks.named("jar").map { it.outputs.files })
                 coreJar.from(project(":core").tasks.named("jar").map { it.outputs.files })
                 hongguoSignJar.from(project(":hongguo-sign").tasks.named("jar").map { it.outputs.files })
                 hongguoPluginJar.from(project(":content-plugin-hongguo").tasks.named("jar").map { it.outputs.files })
                 huangguoPluginJar.from(project(":content-plugin-huangguo").tasks.named("jar").map { it.outputs.files })
-                playerApiJar.from(project(":player-api").tasks.named("bundleLibCompileToJarDebug").map { it.outputs.files })
-                kernelSources.from(
-                    fileTree(rootProject.file("player-ijk/src/main")) { include("**/*.java") },
-                    fileTree(rootProject.file("player-media3/src/main")) { include("**/*.java") },
-                    fileTree(rootProject.file("player-mpv/src/main")) { include("**/*.java") },
-                )
                 versionFiles.from(
                     File(repoRoot, "tools/content-plugins/version.json"),
                     File(repoRoot, "tools/huangguo-content-plugin/version.json"),

@@ -36,8 +36,9 @@ object PlaybackEngine {
             audioFocus = audioFocus,
             wakeLock = wakeLock,
         )
+        val effectiveKernelId = PlayerKernels.effectiveKernelId(context, kernelId)
         val bridge = SessionBridge()
-        val handle = KernelHost.create(kernelId, config, bridge)
+        val handle = KernelHost.create(effectiveKernelId, config, bridge)
         val player = SessionPlaybackPlayer(context.applicationContext, handle, config, stateSink)
         bridge.attach(player, handle)
         return player
@@ -60,8 +61,9 @@ object PlaybackEngine {
             audioFocus = audioFocus,
             wakeLock = wakeLock,
         )
+        val effectiveKernelId = PlayerKernels.effectiveKernelId(context, kernelId)
         val bridge = SessionBridge()
-        KernelHost.createAsync(kernelId, config, bridge) { result ->
+        KernelHost.createAsync(effectiveKernelId, config, bridge) { result ->
             result.fold(
                 onSuccess = { handle ->
                     val player = SessionPlaybackPlayer(

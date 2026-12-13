@@ -3,6 +3,7 @@ package com.hgtv.star.tv
 
 import com.hgtv.star.shared.ui.UiText
 import com.hgtv.star.shared.player.uiKernel
+import com.hgtv.star.shared.player.PlayerKernels
 import com.hgtv.star.shared.content.uiContent
 import android.app.Activity
 import android.graphics.Typeface
@@ -422,78 +423,85 @@ fun TvMainActivity.settings(parent: LinearLayout) {
     heading(playback,"播放偏好","所有剧集共用，播放中也可调整")
     // 系统内核的硬解档仍由 MediaPlayer 决定；软解档由内置 Exo 软件选择器接管
     //（见 `effectiveEngineKernel`）。设置页按实际生效的方式写，避免把「硬件解码」
-    // 误读成已经强制 MediaPlayer 用硬解。
+    // 误读成已经强制 MediaPlayer 用硬解。动态内核停用时 resolve 会落到 Exo，
+    // 旧备份里的 system / 插件 id 也不会让这一行显示成「系统决定」。
+    val effectiveKernel=uiKernel.resolve(this, library.playerKernel)
     val decoderLabel=when {
-        library.playerKernel.isSystem && library.decoderMode==VideoDecoderMode.HARDWARE -> "系统决定"
-        library.playerKernel.isSystem -> "软件解码（内置软解）"
+        effectiveKernel.isSystem && library.decoderMode==VideoDecoderMode.HARDWARE -> "系统决定"
+        effectiveKernel.isSystem -> "软件解码（内置软解）"
         else -> library.decoderMode.label
+    }
+    val host=this
+    val playbackRows=buildList<SettingRowSpec> {
+        add(SettingRowSpec.Choice(
+            "playback.quality",
+            "默认清晰度",
+            "${library.maxQuality}P",
+            PlaybackQuality.options.map { "$it P" },
+        ))
+        add(SettingRowSpec.Slider(
+            "playback.speed",
+            "默认倍速",
+            library.playbackSpeed,
+            PlaybackSpeed.MIN,
+            PlaybackSpeed.MAX,
+            PlaybackSpeed.STEP,
+            PlaybackSpeed.label(library.playbackSpeed),
+        ))
+        add(SettingRowSpec.Choice(
+            "playback.frame",
+            "画面模式",
+            library.frameMode.label,
+            VideoFrameMode.entries.map { it.label },
+        ))
+        add(SettingRowSpec.Slider(
+            "playback.scale",
+            "画面缩放",
+            library.videoScale,
+            1f,
+            100f,
+            1f,
+            "${library.videoScale.toInt()}%",
+        ))
+        add(SettingRowSpec.Choice(
+            "playback.decoder",
+            "视频解码",
+            decoderLabel,
+            VideoDecoderMode.entries.map { it.label },
+        ))
+        add(SettingRowSpec.Slider(
+            "playback.seekStep",
+            "快进快退",
+            library.seekStep.toFloat(),
+            2f,
+            20f,
+            1f,
+            "${library.seekStep} 秒",
+        ))
+        if (PlayerKernels.DYNAMIC_KERNELS_ENABLED) {
+            // 动态内核恢复时，选择器与内核管理入口原样回来。
+            add(SettingRowSpec.Choice(
+                "playback.kernel",
+                "播放内核",
+                uiKernel.label(host, library.playerKernel),
+                listOf(uiKernel.label(host, library.playerKernel)),
+            ))
+            add(SettingRowSpec.Action(
+                "kernel.manager",
+                "内核管理",
+                badge = uiKernel.hasUpdates(host),
+            ))
+        }
+        add(SettingRowSpec.Switch(
+            "playback.autoNext",
+            "自动连播",
+            library.autoNext,
+        ))
     }
     renderSchemaRows(
         playback,
         0,
-        listOf(
-            SettingRowSpec.Choice(
-                "playback.quality",
-                "默认清晰度",
-                "${library.maxQuality}P",
-                PlaybackQuality.options.map { "$it P" },
-            ),
-            SettingRowSpec.Slider(
-                "playback.speed",
-                "默认倍速",
-                library.playbackSpeed,
-                PlaybackSpeed.MIN,
-                PlaybackSpeed.MAX,
-                PlaybackSpeed.STEP,
-                PlaybackSpeed.label(library.playbackSpeed),
-            ),
-            SettingRowSpec.Choice(
-                "playback.frame",
-                "画面模式",
-                library.frameMode.label,
-                VideoFrameMode.entries.map { it.label },
-            ),
-            SettingRowSpec.Slider(
-                "playback.scale",
-                "画面缩放",
-                library.videoScale,
-                1f,
-                100f,
-                1f,
-                "${library.videoScale.toInt()}%",
-            ),
-            SettingRowSpec.Choice(
-                "playback.decoder",
-                "视频解码",
-                decoderLabel,
-                VideoDecoderMode.entries.map { it.label },
-            ),
-            SettingRowSpec.Slider(
-                "playback.seekStep",
-                "快进快退",
-                library.seekStep.toFloat(),
-                2f,
-                20f,
-                1f,
-                "${library.seekStep} 秒",
-            ),
-            SettingRowSpec.Choice(
-                "playback.kernel",
-                "播放内核",
-                uiKernel.label(this, library.playerKernel),
-                listOf(uiKernel.label(this, library.playerKernel)),
-            ),
-            SettingRowSpec.Action(
-                "kernel.manager",
-                "内核管理",
-                badge = uiKernel.hasUpdates(this),
-            ),
-            SettingRowSpec.Switch(
-                "playback.autoNext",
-                "自动连播",
-                library.autoNext,
-            ),
-        ),
+        playbackRows,
         onChoice = { id, anchor ->
             when (id) {
                 "playback.quality" -> showQualityPicker(anchor as TextView, false)
@@ -537,16 +545,6 @@ fun TvMainActivity.settings(parent: LinearLayout) {
         },
         commitDelayMs = { id -> if (id == "playback.speed") 500L else 0L },
     )
-    playback.findViewWithTag<TvSettingButton>("settings-schema-kernel.manager")?.postDelayed({
-        val cell = playback.findViewWithTag<TvSettingButton>("settings-schema-kernel.manager")
-        if (cell != null && cell.isAttachedToWindow) {
-            uiKernel.refreshCatalog(this) { result ->
-                if (result.isSuccess) {
-                    cell.setBadge(uiKernel.hasUpdates(this))
-                }
-            }
-        }
-    }, 1_500L)
 
     val playInfoPanel=panel(playbackPage)
     heading(playInfoPanel,"播放显示","默认全关 · 唤出菜单或轻点时四项全部显示")

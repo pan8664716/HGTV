@@ -27,47 +27,85 @@ import java.util.concurrent.atomic.AtomicBoolean
 object PlayerKernels {
     const val EXO = PlayerKernel.EXO_ID
     const val SYSTEM = PlayerKernel.SYSTEM_ID
+
+    /**
+     * 当前阶段只允许内置 Exo。
+     *
+     * 动态内核的代码、安装器、目录和加载器全部保留；这里只关闭“选择 / 加载 / 更新”
+     * 入口。后续有能力优化多内核时，把这一位改回 true 即可恢复。
+     */
+    const val DYNAMIC_KERNELS_ENABLED = false
+
     private const val DEBUG_KERNEL_ASSETS_DIR = "debug-plugins/kernels"
 
     private val installed = AtomicBoolean(false)
 
     fun install(context: Context, catalogUrl: String = AppConfig.Playback.KERNEL_CATALOG_URL) {
         if (!installed.compareAndSet(false, true)) return
+        val allowDynamic = DYNAMIC_KERNELS_ENABLED
         KernelHost.install(
             context = context.applicationContext,
-            factories = listOf(ExoKernelFactory(), SystemKernelFactory()),
-            catalogUrl = catalogUrl,
-            preferBuiltInOverDynamic = BuildConfig.DEBUG,
-            bundledAssetsDir = if (BuildConfig.DEBUG) DEBUG_KERNEL_ASSETS_DIR else "",
+            factories = if (allowDynamic) {
+                listOf(ExoKernelFactory(), SystemKernelFactory())
+            } else {
+                listOf(ExoKernelFactory())
+            },
+            catalogUrl = if (allowDynamic) catalogUrl else "",
+            // Exo 固定走编译期内置实现；动态覆盖即使存在也不再启用。
+            preferBuiltInOverDynamic = true,
+            allowDynamicKernels = allowDynamic,
+            bundledAssetsDir = if (allowDynamic && BuildConfig.DEBUG) DEBUG_KERNEL_ASSETS_DIR else "",
         )
-        // Exo / System 默认走编译期内置模块；debug 构建默认装入本地随包动态内核。
-        // 侧载通道：Download/HGTV/kernels/*.hgtvk 里比已安装版本新的包会在后台装入。
-        KernelHost.installLocalUpdates()
+        if (allowDynamic) {
+            // 侧载通道只在动态内核启用时生效。
+            KernelHost.installLocalUpdates()
+        }
     }
 
     fun ensureInstalled(context: Context) {
         if (!installed.get()) install(context)
     }
 
+    /**
+     * 播放器创建前的最后一道闸门。
+     *
+     * 动态内核停用时，无论调用方从设置、备份还是旧会话里拿到什么 id，都只能落到内置 Exo。
+     * 这样即使上层漏了一次 resolve，也不会把 `.hgtvk` 重新加载起来。
+     */
+    fun effectiveKernelId(context: Context, id: String): String {
+        ensureInstalled(context)
+        return if (DYNAMIC_KERNELS_ENABLED) id else EXO
+    }
+
     fun options(context: Context): List<KernelOption> {
         ensureInstalled(context)
+        if (!DYNAMIC_KERNELS_ENABLED) {
+            return listOfNotNull(KernelHost.option(EXO))
+        }
         return KernelHost.options()
     }
 
     /** 播放选择器只列本机已安装且兼容的内核；更新状态不参与。 */
     fun localOptions(context: Context): List<KernelOption> {
         ensureInstalled(context)
+        if (!DYNAMIC_KERNELS_ENABLED) {
+            return listOfNotNull(KernelHost.option(EXO))
+        }
         return KernelHost.localOptions()
     }
 
     /** 内核管理页：本地内核 + 目录里可安装 / 可更新的条目。 */
     fun manageOptions(context: Context): List<KernelOption> {
         ensureInstalled(context)
+        if (!DYNAMIC_KERNELS_ENABLED) {
+            return listOfNotNull(KernelHost.option(EXO))
+        }
         return KernelHost.manageOptions()
     }
 
     fun updateCount(context: Context): Int {
         ensureInstalled(context)
+        if (!DYNAMIC_KERNELS_ENABLED) return 0
         return KernelHost.updateCount()
     }
 
@@ -75,16 +113,19 @@ object PlayerKernels {
 
     fun catalogUrl(context: Context): String {
         ensureInstalled(context)
+        if (!DYNAMIC_KERNELS_ENABLED) return ""
         return KernelHost.catalogUrl()
     }
 
     fun hasCatalog(context: Context): Boolean {
         ensureInstalled(context)
+        if (!DYNAMIC_KERNELS_ENABLED) return false
         return KernelHost.hasCatalog()
     }
 
     fun resolve(context: Context, kernel: PlayerKernel): PlayerKernel {
         ensureInstalled(context)
+        if (!DYNAMIC_KERNELS_ENABLED) return PlayerKernel.EXO
         val option = KernelHost.option(kernel.id)
         if (option != null && option.installed && option.compatible) {
             return PlayerKernel(option.id, option.label)
@@ -101,17 +142,20 @@ object PlayerKernels {
      */
     fun supports(context: Context, kernel: PlayerKernel, capability: String): Boolean {
         ensureInstalled(context)
-        return KernelHost.descriptor(kernel.id)?.capabilities()?.supports(capability) == true
+        val effective = if (DYNAMIC_KERNELS_ENABLED) kernel else PlayerKernel.EXO
+        return KernelHost.descriptor(effective.id)?.capabilities()?.supports(capability) == true
     }
 
     fun label(context: Context, kernel: PlayerKernel): String {
         ensureInstalled(context)
+        if (!DYNAMIC_KERNELS_ENABLED) return PlayerKernel.EXO.label
         val option = KernelHost.option(kernel.id)
         return if (option != null && option.installed) option.label else PlayerKernel.EXO.label
     }
 
     fun isInstalled(context: Context, id: String): Boolean {
         ensureInstalled(context)
+        if (!DYNAMIC_KERNELS_ENABLED) return id == EXO
         if (id == EXO || id == SYSTEM) return true
         return KernelHost.isInstalled(id)
     }
@@ -119,13 +163,15 @@ object PlayerKernels {
     /** 在后台预加载用户已选动态内核 DEX / .so，减少首播首次选集冷启动耗时。 */
     fun preload(context: Context, id: String) {
         ensureInstalled(context)
+        if (!DYNAMIC_KERNELS_ENABLED) return
         KernelHost.preload(id)
     }
 
     /** 这个内核能否在同一进程里同时存在多个实例（MPV 等单实例内核由 behavior 声明）。 */
     fun supportsConcurrentInstances(context: Context, kernel: PlayerKernel): Boolean {
         ensureInstalled(context)
-        return KernelHost.descriptor(kernel.id)
+        val effective = if (DYNAMIC_KERNELS_ENABLED) kernel else PlayerKernel.EXO
+        return KernelHost.descriptor(effective.id)
             ?.behavior()
             ?.supportsConcurrentInstances()
             ?: true
@@ -133,21 +179,37 @@ object PlayerKernels {
 
     fun installFromUrl(context: Context, option: KernelOption, callback: (Result<KernelOption>) -> Unit) {
         ensureInstalled(context)
+        if (!DYNAMIC_KERNELS_ENABLED) {
+            callback(Result.failure(IllegalStateException("当前版本只支持内置 Exo")))
+            return
+        }
         KernelHost.installFromUrl(option, callback)
     }
 
     fun installFromFile(context: Context, file: File, callback: (Result<KernelOption>) -> Unit) {
         ensureInstalled(context)
+        if (!DYNAMIC_KERNELS_ENABLED) {
+            callback(Result.failure(IllegalStateException("当前版本只支持内置 Exo")))
+            return
+        }
         KernelHost.installFromFile(file, callback)
     }
 
     fun refreshCatalog(context: Context, callback: (Result<List<KernelOption>>) -> Unit) {
         ensureInstalled(context)
+        if (!DYNAMIC_KERNELS_ENABLED) {
+            callback(Result.failure(IllegalStateException("当前版本只支持内置 Exo")))
+            return
+        }
         KernelHost.refreshCatalog(callback)
     }
 
     fun uninstall(context: Context, id: String, callback: (Result<Unit>) -> Unit = {}) {
         ensureInstalled(context)
+        if (!DYNAMIC_KERNELS_ENABLED) {
+            callback(Result.failure(IllegalStateException("当前版本只支持内置 Exo")))
+            return
+        }
         KernelHost.uninstall(id, callback)
     }
 

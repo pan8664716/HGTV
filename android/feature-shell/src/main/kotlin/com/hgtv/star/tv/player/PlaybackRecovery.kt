@@ -260,7 +260,7 @@ private fun TvMainActivity.tryFallbackToBuiltInKernel(problem: Throwable): Boole
     )
     // 引擎锁不允许错误恢复自动换内核；只能停在当前内核并提示用户显式终止会话。
     showPassivePlaybackHint(
-        message="当前播放内核异常，请退出播放后在设置中更换内核",
+        message="当前播放内核异常，请退出播放后重试",
         onRetry={ clearPassivePlaybackHint() },
     )
     return true
