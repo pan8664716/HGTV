@@ -128,3 +128,16 @@ fun TvMainActivity.showRecommendToast(message: String) {
     if(touchArmed && recommendOverlay==null) flashSeekHint(message,true,centered=true)
     updateRecommendOverlay()
 }
+
+/**
+ * 当前启用体裁的通用过滤集。
+ *
+ * 体裁列表由当前内容平台通过 `recommendTabs()` 声明（`RecommendTabInfo.genre`），
+ * 壳层把用户关掉的那几个从全集里减掉后交给网关；空集表示「不过滤，全部体裁」。
+ * 壳层不再维护任何平台体裁白名单。
+ */
+fun recommendGenreFilter(off: Set<String>): List<String> {
+    if (off.isEmpty()) return emptyList()
+    val all = uiContent.recommendTabs().mapNotNull { it.genre.takeIf(String::isNotBlank) }.distinct()
+    return all.filter { it !in off }
+}

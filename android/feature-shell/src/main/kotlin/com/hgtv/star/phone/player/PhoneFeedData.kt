@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.hgtv.star.phone
 
-import com.hgtv.star.core.RecommendTab
+import com.hgtv.star.tv.recommendGenreFilter
+
 import com.hgtv.star.shared.data.DeviceRegistration
 import com.hgtv.star.shared.debug.Diagnostics
 import com.hgtv.star.shared.debug.PlaybackStartupTrace
@@ -81,7 +82,7 @@ internal fun PhoneFeedView.loadMore() {
         val oldSize = feedItems.size
         // “推荐（全部）”入口与 TV 使用同一份推荐范围；明确的体裁 tab 仍只取自己的体裁。
         val selectedGenres = feedGenre?.let { listOf(it) }
-            ?: library.recommendGenres()
+            ?: recommendGenreFilter(library.recommendGenreOff)
         val input=feedRecommendStore.input(
             // 首屏从快照恢复时按“恢复列表”处理，和 TV 一样使用首屏预算；
             // 只有用户已经滑到列表末尾后的补页才走 append。

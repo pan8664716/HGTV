@@ -5,7 +5,6 @@ import com.hgtv.star.content.api.PlatformSettingAction
 import com.hgtv.star.content.api.PlatformSettingGroup
 import com.hgtv.star.content.api.PlatformSettingResult
 import com.hgtv.star.content.api.PlatformSettingsProvider
-import com.hgtv.star.core.CategoryGenres
 import com.hgtv.star.core.Series
 import com.hgtv.star.shared.data.DeviceIdSettings
 import com.hgtv.star.shared.data.Library
@@ -354,7 +353,7 @@ internal class LibraryHostSettingsBridge(
             itemId.startsWith("recommend.genre.") && intent is SettingIntent.Switch -> {
                 val genreId = itemId.removePrefix("recommend.genre.")
                 if (!intent.checked &&
-                    library.recommendGenreOff.size + 1 >= CategoryGenres.recommendableIds.size
+                    library.recommendGenreOff.size + 1 >= uiContent.recommendTabs().mapNotNull { it.genre.takeIf(String::isNotBlank) }.distinct().size
                 ) {
                     return BridgeDispatchResult(
                         applied = false,

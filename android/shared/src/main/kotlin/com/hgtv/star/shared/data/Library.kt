@@ -4,7 +4,6 @@ import com.hgtv.star.shared.debug.Diagnostics
 import com.hgtv.star.shared.debug.StartupTrace
 
 import com.hgtv.star.core.HOME_KEYS
-import com.hgtv.star.core.CategoryGenres
 
 import android.content.Context
 import android.content.SharedPreferences
@@ -689,25 +688,19 @@ class Library(context: Context) {
             put("recommendFilterIdsOff", value)
         }
     @Volatile private var recommendFilterIdsOffCached=false
+    /** 被用户关掉的推荐体裁 ID 集合（由插件声明，壳层只存取不校验）。 */
     var recommendGenreOff: Set<String>
         get() = LibraryPreferenceCodec.decodeGenreOff(recommendGenreOffCached)
         private set(value) {
-            val clean=value.filter { it in CategoryGenres.recommendableIds }.toSet()
-            if(clean.size>=CategoryGenres.recommendableIds.size) return
-            if(clean==recommendGenreOff) return
-            val joined=LibraryPreferenceCodec.encodeGenreOff(clean)
+            if(value==recommendGenreOff) return
+            val joined=LibraryPreferenceCodec.encodeGenreOff(value)
             recommendGenreOffCached=joined
             put("recommendGenreOff", joined)
         }
     @Volatile private var recommendGenreOffCached: String=""
     fun recommendGenreEnabled(id: String): Boolean = id !in recommendGenreOff
     fun setRecommendGenre(id: String, enabled: Boolean) {
-        if(id !in CategoryGenres.recommendableIds) return
         recommendGenreOff = if(enabled) recommendGenreOff - id else recommendGenreOff + id
-    }
-    fun recommendGenres(): List<String> {
-        val off=recommendGenreOff
-        return if(off.isEmpty()) emptyList() else CategoryGenres.recommendableIds.filter { it !in off }
     }
     var recommendGender: String
         get() = recommendGenderCached

@@ -39,7 +39,7 @@ fun TvMainActivity.loadRecommendPage(
     val input=recommendStore().input(
         append = append,
         noFilter = noFilter,
-        genres = library.recommendGenres(),
+        genres = recommendGenreFilter(library.recommendGenreOff),
         minItemsPerLoad = minItemsPerLoad,
         ensureRegistered = {
             // 书库可能已完成主设备注册，但主仓库仍是空身份。
