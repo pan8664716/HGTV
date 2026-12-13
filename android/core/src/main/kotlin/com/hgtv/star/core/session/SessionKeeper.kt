@@ -372,13 +372,9 @@ class SessionKeeper(
         return builder.build()
     }
 
-    private fun beatBase(): String =
-        "https://${sessionHostResolver("security.snssdk.com","security.snssdk.com")}"+
-            "/passport/token/beat/v2/"
+    private fun beatBase(): String = SessionBridge.heartbeatUrl
 
-    private fun accountInfoBase(): String =
-        "https://${sessionHostResolver("security.snssdk.com","security.snssdk.com")}"+
-            "/passport/account/info/v2/"
+    private fun accountInfoBase(): String = SessionBridge.accountInfoUrl
 
     /** ★ 唯一判定入口：HTTP 200 + body 里的 `data.error_name`。 */
     private fun isSessionExpired(body: String): Boolean {
@@ -465,7 +461,7 @@ class SessionKeeper(
         const val ERR_SESSION_EXPIRED = "session_expired"
 
         /** TNC 不可用时的兜底；运行时优先使用 local_host_filter 中的 security 入口。 */
-        const val BEAT_BASE = "https://security.snssdk.com/passport/token/beat/v2/"
-        const val ACCOUNT_INFO_BASE = "https://security.snssdk.com/passport/account/info/v2/"
+        @Deprecated("Use SessionBridge.heartbeatUrl") val BEAT_BASE: String get() = SessionBridge.heartbeatUrl
+        @Deprecated("Use SessionBridge.accountInfoUrl") val ACCOUNT_INFO_BASE: String get() = SessionBridge.accountInfoUrl
     }
 }

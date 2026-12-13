@@ -87,6 +87,16 @@ object SessionBridge {
     @Volatile var state: SessionState? = null
 
     /**
+     * 平台声明的会话端点与 Cookie 域名表（由插件在装载时接线）。
+     *
+     * 壳层的 `SessionKeeper` / `SessionInterceptor` 不再硬编码任何平台的 passport URL
+     * 或 Cookie 域名；平台未接线时心跳与 Cookie 注入跳过（不影响内容浏览）。
+     */
+    @Volatile var heartbeatUrl: String = ""
+    @Volatile var accountInfoUrl: String = ""
+    @Volatile var sessionHosts: List<String> = emptyList()
+
+    /**
      * 主设备 Cookie（`install_id` / `ttreq` / `store-region`）。
      *
      * 业务请求默认只用这一份；登录用户的 `sessionid` 只在账号页与会话心跳里出现。

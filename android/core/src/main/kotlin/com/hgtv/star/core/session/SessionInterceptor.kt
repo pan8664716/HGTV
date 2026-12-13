@@ -128,12 +128,8 @@ class SessionInterceptor(
         /** 只在本地标记账号请求，发出去前会摘掉。 */
         const val IDENTITY_HEADER = "X-HGTV-Identity"
         const val IDENTITY_ACCOUNT = "account"
-        /** 对齐原版 `share_cookie_host_list`（`dc5/a.java`）。 */
-        val SESSION_HOSTS = listOf(
-            "snssdk.com","zijieapi.com","ulpay.com","fqnovel.com",
-            "ecombdapi.com","luckysf.net","iluckysf.net",
-            "awemeughun.com","awemeugsoul.com"
-        )
+        /** 平台声明的 Cookie 注入域名表（由插件通过 SessionBridge 接线）。 */
+        val SESSION_HOSTS: List<String> get() = SessionBridge.sessionHosts
         const val SNIFF_LIMIT = AppConfig.Network.SESSION_SNIFF_LIMIT_BYTES
         const val ERR_SESSION_EXPIRED = "session_expired"
     }
