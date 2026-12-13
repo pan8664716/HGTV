@@ -5,7 +5,6 @@ import com.hgtv.star.content.api.AccountTabDescriptor
 import com.hgtv.star.content.api.CatalogTabDescriptor
 import com.hgtv.star.content.api.RankDescriptor
 import com.hgtv.star.content.api.RecommendTabDescriptor
-import com.hgtv.star.core.RankBoard
 
 /** 榜单页顶部的一个入口；由插件声明，宿主只负责画与翻页。 */
 data class RankTab(
@@ -55,14 +54,6 @@ fun RankDescriptor.toRankTab(sourceId: String) = RankTab(
 fun RecommendTabDescriptor.toTabInfo() = RecommendTabInfo(id, label, genre, tabType)
 
 fun AccountTabDescriptor.toTabInfo() = AccountTabInfo(id, title, kind)
-
-/** 红果旧榜单项转成通用 tab；首页剧架的“更多”仍按旧枚举跳转。 */
-fun RankBoard.toRankTab(sourceId: String = ContentService.activeSourceId()) = RankTab(
-    id = storedValue,
-    label = label,
-    title = homeTitle,
-    sourceId = sourceId,
-)
 
 /** 当前来源没有声明榜单时的兜底。 */
 fun defaultRankTab(): RankTab =
