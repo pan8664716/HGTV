@@ -87,8 +87,7 @@ internal fun PhoneFeedView.loadMore() {
             // 只有用户已经滑到列表末尾后的补页才走 append。
             append=feedItems.isNotEmpty() && !feedRecommendStore.restored,
             genres=selectedGenres,
-            tab=RecommendTab.fromGenre(feedGenre),
-            tabId=feedTabId.orEmpty(),
+                        tabId=feedTabId.orEmpty(),
             // 首次无快照只要求一个可播放条目：先起播，剩余条目由首帧后的补页完成。
             minItemsPerLoad=if(
                 feedItems.isEmpty() && feedPlayingIndex<0 && !feedRecommendStore.restored

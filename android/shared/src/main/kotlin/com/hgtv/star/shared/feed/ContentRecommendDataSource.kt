@@ -6,7 +6,6 @@ import com.hgtv.star.core.RecommendCellCursor
 import com.hgtv.star.core.RecommendDataSource
 import com.hgtv.star.core.RecommendFeed
 import com.hgtv.star.core.RecommendStatData
-import com.hgtv.star.core.RecommendTab
 import com.hgtv.star.shared.content.ContentService
 
 /**
@@ -25,13 +24,12 @@ class ContentRecommendDataSource(
         limit: Int,
         genres: List<String>,
         filterIds: String,
-        tab: RecommendTab,
         tabId: String,
         horizontalOnly: Boolean,
         cell: RecommendCellCursor,
     ): RecommendFeed = ContentService.recommend(
         sourceId = platformId,
-        tabId = tabId.ifBlank { tab.name },
+        tabId = tabId,
         sessionId = sessionId,
         offset = offset,
         limit = limit,

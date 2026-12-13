@@ -23,7 +23,6 @@ import com.hgtv.star.core.PlaybackSpeed
 import com.hgtv.star.core.RemoteVideo
 import com.hgtv.star.core.StreamInfo
 import com.hgtv.star.core.Series
-import com.hgtv.star.core.RecommendTab
 import com.hgtv.star.phone.ui.PhoneColor
 import com.hgtv.star.phone.ui.PhoneSheet
 import com.hgtv.star.phone.ui.PhoneTouch

@@ -483,38 +483,13 @@ object ContentGateway {
         filterIds: String = "",
         horizontalOnly: Boolean = false,
         cell: RecommendCellCursor = RecommendCellCursor(),
-    ): RecommendFeed = recommend(
-        platformId = platformId,
-        tab = RecommendTab.entries.firstOrNull { it.name.equals(tabId, true) }
-            ?: RecommendTab.fromGenre(genres.firstOrNull()),
-        sessionId = sessionId,
-        offset = offset,
-        limit = limit,
-        genres = genres,
-        filterIds = filterIds,
-        horizontalOnly = horizontalOnly,
-        cell = cell,
-        tabName = tabId,
-    )
-
-    fun recommend(
-        platformId: String = activePlatformId(),
-        tab: RecommendTab = RecommendTab.RECOMMEND,
-        sessionId: String = "",
-        offset: Int = 0,
-        limit: Int = 20,
-        genres: List<String> = emptyList(),
-        filterIds: String = "",
-        horizontalOnly: Boolean = false,
-        cell: RecommendCellCursor = RecommendCellCursor(),
-        tabName: String = tab.name,
     ): RecommendFeed = call(platformId) { id, provider ->
         val recommend = provider as? RecommendProvider
             ?: throw IOException("平台 ${provider.descriptor().name} 不支持推荐流")
         val page = recommend.recommend(
             RecommendRequest(
                 id,
-                tabName,
+                tabId,
                 sessionId,
                 offset,
                 limit,

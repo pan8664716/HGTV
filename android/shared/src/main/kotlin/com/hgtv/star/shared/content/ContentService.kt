@@ -408,19 +408,6 @@ object ContentService {
         resolveSourceId(sourceId), author, seed, page, pageSize, publisherUid,
     )
 
-    fun recommend(
-        sourceId: String = activeSourceId(),
-        tab: RecommendTab = RecommendTab.RECOMMEND,
-        sessionId: String = "",
-        offset: Int = 0,
-        limit: Int = 20,
-        genres: List<String> = emptyList(),
-        filterIds: String = "",
-        horizontalOnly: Boolean = false,
-        cell: RecommendCellCursor = RecommendCellCursor(),
-    ): RecommendFeed = ContentGateway.recommend(
-        resolveSourceId(sourceId), tab, sessionId, offset, limit, genres, filterIds, horizontalOnly, cell,
-    )
 
     fun reportRecommend(
         sourceId: String = activeSourceId(),

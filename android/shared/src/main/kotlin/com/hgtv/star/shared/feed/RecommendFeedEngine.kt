@@ -141,7 +141,6 @@ class RecommendFeedEngine(
                         limit = limit,
                         genres = input.genres,
                         filterIds = filters,
-                        tab = input.tab,
                         tabId = input.tabId,
                         horizontalOnly = horizontalOnly,
                         cell = cell,
@@ -299,7 +298,7 @@ class RecommendFeedEngine(
             // minItemsPerLoad 约束的是当前列表的总条数，不是单页新增数。
             // 官方 bookmall 流还会回 has_more=false + bottom_unlimited=true；
             // 对官方 Tab 在已经拿到卡片时继续补页，避免首屏永远停在 3 条。
-            val officialUnlimited=input.tab.tabType!=null && input.genres.isEmpty()
+            val officialUnlimited=input.tabId.isNotBlank() && input.genres.isEmpty()
             if(input.minItemsPerLoad > 0 && items.size < input.minItemsPerLoad &&
                 processedPages < policy.maxPagesPerLoad &&
                 (feed.page.hasMore || officialUnlimited)) {
@@ -479,7 +478,6 @@ data class RecommendFeedInput(
     val restored: Boolean = false,
     val noFilter: Boolean = false,
     val genres: List<String>,
-    val tab: RecommendTab = RecommendTab.RECOMMEND,
     val tabId: String = "",
     val taste: RecommendTaste,
     val minItemsPerLoad: Int = 0,

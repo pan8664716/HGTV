@@ -40,7 +40,6 @@ interface RecommendFeedSource {
         limit: Int = 20,
         genres: List<String> = emptyList(),
         filterIds: String = "",
-        tab: RecommendTab = RecommendTab.RECOMMEND,
         tabId: String = "",
         horizontalOnly: Boolean = false,
         cell: RecommendCellCursor = RecommendCellCursor(),
