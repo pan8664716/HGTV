@@ -585,6 +585,14 @@ object AppConfig {
      */
     object Playback {
         /**
+         * 软件解码建议的最高档位。
+         *
+         * 1080 是软解的实际上限；4K 只走硬解。软解档位仍会受当前视频朝向与
+         * 解码器声明的最大宽高约束，超限时继续降档。
+         */
+        const val SOFTWARE_MAX_QUALITY = 1080
+
+        /**
          * 动态播放内核目录地址。
          *
          * 指向独立内核仓库 `HGTV-player-kernels` 的**最新 Release 资产**：

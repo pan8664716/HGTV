@@ -369,10 +369,10 @@ object PlaybackDegradation {
         available.filter { it>0 && it<current }.maxOrNull()
 
     /**
-     * 软解建议档位：**最高 720，且不高于 [cap]**。
+     * 软解建议档位：**最高 [AppConfig.Playback.SOFTWARE_MAX_QUALITY]（1080），且不高于 [cap]**。
      *
-     * 判据不做运行时掉帧探测（误报率高），只按「盒子上的 HEVC 软解能跑到哪一档」保守给：
-     * 720 在弱 CPU 上普遍能跑，1080 基本必掉帧。没有 ≤720 的档时取最低那档。
+     * 4K 只走硬解；软解上限给到 1080，现代电视 / 平板的 CPU 基本能跑。
+     * 弱盒子在 1080 上掉帧时仍会继续降档，没有 ≤1080 的档时取最低那档。
      *
      * [cap] 是调用方给的「允许的最高一档」（**含**），默认不设限（只在没有失败上下文时用）；
      * 传 0 表示「没有任何可接受档位」，返回 0，调用方据此**不显示**按钮。
@@ -385,7 +385,8 @@ object PlaybackDegradation {
     fun softwareQuality(available: List<Int>, cap: Int = Int.MAX_VALUE): Int {
         val usable=available.filter { it>0 && it<=cap }
         if(usable.isEmpty()) return 0
-        return usable.filter { it<=720 }.maxOrNull() ?: usable.min()
+        return usable.filter { it<=AppConfig.Playback.SOFTWARE_MAX_QUALITY }.maxOrNull()
+            ?: usable.min()
     }
 
     /**
