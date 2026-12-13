@@ -25,6 +25,7 @@ import com.hgtv.star.tv.FILTER_ROW_HEIGHT
 import com.hgtv.star.tv.gridColumns
 import com.hgtv.star.tv.LOAD_MORE
 import com.hgtv.star.tv.TvMainActivity
+import com.hgtv.star.tv.loadPluginHomeBanners
 import com.hgtv.star.tv.TAB_CATEGORY
 import com.hgtv.star.tv.TAB_HOME
 import com.hgtv.star.tv.TAB_PROFILE
@@ -743,6 +744,7 @@ fun TvMainActivity.showCatalog(
                     val home = uiContent.home()
                     contentHomeFailures = home.failures
                     genericHomeShelves = home.shelves
+                    loadPluginHomeBanners()
                     emptyMap<String, CatalogPage>()
                 }
                 TAB_RANK -> {

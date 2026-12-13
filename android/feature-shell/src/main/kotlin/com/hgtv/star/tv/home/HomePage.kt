@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.hgtv.star.tv
 
+import android.graphics.Typeface
+import kotlinx.coroutines.Dispatchers
+import com.hgtv.star.tv.list.openPluginPage
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
 import android.app.Activity
 import com.hgtv.star.shared.content.uiContent
 import android.view.*
@@ -34,6 +40,13 @@ fun TvMainActivity.renderHome(body: LinearLayout,focusNav: Boolean,focusType: Bo
         columns=library.homeColumns)
     home.rebindTop(top)
     cachedHomeScreen=null
+    // 清单 banner 行（协议 §4.5 + A3）：区块来自插件 loadPage，无清单时为空、零差异。
+    if(pluginHomeBanners.isNotEmpty()) {
+        body.addView(
+            pluginBannerRow(pluginHomeBanners,pluginHomeBannerSource),
+            lp(-1,-2).apply { bottomMargin=dp(TvStyle.GAP_BLOCK) },
+        )
+    }
     homeScreen=home; body.addView(home,lp(-1,0).apply { weight=1f })
     // 首页**不挂**「回到顶部」：它是剧架（横滑 + 纵向滚动），回到顶部没有意义，
     // 而按钮压在最后一栏右下角反而挡住卡片。那枚按钮只属于栅格列表页
@@ -484,3 +497,121 @@ fun TvMainActivity.refreshFavoriteLabels() {
     }
 }
 /** 窗口底色跟着主题走：启动那一帧、页面之间的空档不会闪出另一套材质。 */
+
+/**
+ * 清单 `home.shelves` 的插件 banner（协议 §4.5）：取第一个 `source.type=="plugin"` 的
+ * banner 栏目，经 [ContentService.loadPluginPage] 拉区块（work 线程内同步调用）。
+ * 无清单 / 插件未实现 / 取数失败都清空——首页零差异。
+ */
+fun TvMainActivity.loadPluginHomeBanners() {
+    val sourceId=uiContent.activeSourceId()
+    val section=com.hgtv.star.shared.shell.ShellLayoutRuntime.manifestHome(this)
+        ?.shelves?.firstOrNull { it.source?.type=="plugin" && it.type=="banner" }
+    if(section==null || sourceId.isBlank()) {
+        pluginHomeBanners=emptyList(); pluginHomeBannerSource=""; return
+    }
+    val pageId=section.source!!.pageId
+    if(pageId.isBlank()) {
+        pluginHomeBanners=emptyList(); pluginHomeBannerSource=""; return
+    }
+    val spec=uiContent.loadPluginPage(sourceId,pageId,"tv")
+    pluginHomeBanners=spec?.blocks?.filterIsInstance<com.hgtv.star.shared.content.PluginBlockSpec.Banner>().orEmpty()
+    pluginHomeBannerSource=sourceId
+}
+
+/** 首页 banner 行：最多三张封面卡（560×150dp），点击按 PageAction 语义派发。 */
+fun TvMainActivity.pluginBannerRow(
+    banners: List<com.hgtv.star.shared.content.PluginBlockSpec.Banner>,
+    sourceId: String,
+): View {
+    val row=LinearLayout(this).apply {
+        orientation=LinearLayout.HORIZONTAL
+        clipChildren=false; clipToPadding=false
+        setPadding(pageBleed(),0,pageBleed(),0)
+    }
+    banners.take(3).forEach { banner ->
+        val card=FrameLayout(this).apply {
+            clipChildren=false; clipToPadding=false
+            isFocusable=true; isFocusableInTouchMode=true
+            background=com.hgtv.star.tv.TvStyle.soft(
+                this@pluginBannerRow,com.hgtv.star.tv.TvStyle.surface,
+                com.hgtv.star.tv.TvStyle.RADIUS_CARD,com.hgtv.star.tv.TvStyle.SOFT_BAND,
+                com.hgtv.star.shared.ui.SoftStyle.RAISED,
+            )
+            setOnClickListener { dispatchPluginAction(banner.action ?: return@setOnClickListener,sourceId) }
+        }
+        val image=android.widget.ImageView(this).apply { scaleType=android.widget.ImageView.ScaleType.CENTER_CROP }
+        loadCover(image,banner.coverUrl)
+        card.addView(image,FrameLayout.LayoutParams(-1,-1))
+        val title=tvText(banner.title,15f,android.graphics.Color.WHITE,bold=true).apply {
+            setShadowLayer(4f,0f,2f,android.graphics.Color.BLACK)
+        }
+        card.addView(
+            title,
+            FrameLayout.LayoutParams(-2,-2).apply {
+                gravity=Gravity.BOTTOM or Gravity.START
+                setMargins(dp(TvStyle.GAP_INLINE),0,dp(TvStyle.GAP_INLINE),dp(TvStyle.GAP_INLINE))
+            },
+        )
+        if(banner.badge.isNotBlank()) {
+            val badge=tvText(banner.badge,12f,android.graphics.Color.WHITE).apply {
+                background=android.graphics.drawable.GradientDrawable().apply {
+                    shape=android.graphics.drawable.GradientDrawable.RECTANGLE
+                    setColor(android.graphics.Color.parseColor("#B3000000"))
+                    cornerRadius=dp(4).toFloat()
+                }
+                setPadding(dp(6),dp(2),dp(6),dp(2))
+            }
+            card.addView(
+                badge,
+                FrameLayout.LayoutParams(-2,-2).apply {
+                    gravity=Gravity.TOP or Gravity.END
+                    setMargins(0,dp(TvStyle.GAP_INLINE),dp(TvStyle.GAP_INLINE),0)
+                },
+            )
+        }
+        row.addView(
+            card,
+            LinearLayout.LayoutParams(dp(560),dp(150)).apply { marginEnd=dp(TvStyle.GAP_INLINE) },
+        )
+    }
+    return HorizontalScrollView(this).apply {
+        clipToPadding=false; clipChildren=false
+        addView(row,FrameLayout.LayoutParams(-2,-2))
+    }
+}
+
+/** banner 动作派发：语义与插件页 handleAction 一致，守卫放宽到首页。 */
+fun TvMainActivity.dispatchPluginAction(
+    action: com.hgtv.star.shared.content.PluginActionSpec,
+    sourceId: String,
+) {
+    appScope.launch {
+        val outcome=withContext(Dispatchers.IO) {
+            uiContent.dispatchPluginPageAction(sourceId,action)
+        }
+        if(isDestroyed) return@launch
+        when(outcome) {
+            is com.hgtv.star.shared.content.PluginActionOutcome.OpenDetail -> openDetail(
+                Series(id=outcome.seriesId,title=outcome.title,platformId=outcome.platformId.ifBlank { sourceId }),
+            )
+            is com.hgtv.star.shared.content.PluginActionOutcome.PlayEpisode -> openDetail(
+                Series(id=outcome.seriesId,title=outcome.title,platformId=outcome.platformId.ifBlank { sourceId }),
+                resume=true,
+            )
+            is com.hgtv.star.shared.content.PluginActionOutcome.OpenPage ->
+                openPluginPage(outcome.platformId,outcome.pageId,outcome.title,outcome.params)
+            is com.hgtv.star.shared.content.PluginActionOutcome.FilterCatalog -> switchTab(TAB_CATEGORY)
+            is com.hgtv.star.shared.content.PluginActionOutcome.OpenUrl -> {
+                val uri=runCatching { android.net.Uri.parse(outcome.url) }.getOrNull()
+                val scheme=uri?.scheme?.lowercase()
+                if(scheme=="http" || scheme=="https") {
+                    runCatching { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,uri)) }
+                }
+            }
+            is com.hgtv.star.shared.content.PluginActionOutcome.CommandCompleted ->
+                if(outcome.message.isNotBlank()) android.widget.Toast.makeText(this@dispatchPluginAction,outcome.message,android.widget.Toast.LENGTH_SHORT).show()
+            com.hgtv.star.shared.content.PluginActionOutcome.Unhandled -> Unit
+        }
+    }
+}

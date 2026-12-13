@@ -613,6 +613,9 @@ class TvMainActivity: Activity() {
     /** 非红果 / 聚合模式下的通用首页剧架；红果单源时为空。 */
     var genericHomeShelves: List<com.hgtv.star.shared.content.Sourced<com.hgtv.star.core.content.platform.HomeShelf>> = emptyList()
     var contentHomeFailures: List<com.hgtv.star.shared.content.SourceFailure> = emptyList()
+    /** 清单 home.shelves 的插件 banner 区块（A3）：随 TAB_HOME 一次后台加载，无清单为空。 */
+    var pluginHomeBanners: List<com.hgtv.star.shared.content.PluginBlockSpec.Banner> = emptyList()
+    var pluginHomeBannerSource: String = ""
     var builtSourceId: String = ""
     var builtSourceMode: com.hgtv.star.shared.content.SourceMode =
         com.hgtv.star.shared.content.SourceMode.SINGLE
