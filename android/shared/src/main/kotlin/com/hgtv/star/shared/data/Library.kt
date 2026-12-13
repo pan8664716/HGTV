@@ -84,7 +84,6 @@ class Library(context: Context) {
         failed = { Log.w("HGTV", "Account cache commit failed") })
     private val homeWrites = LatestWriteQueue<String, () -> Any?>("hgtv-home-write", write = { batch -> commit(homePrefs, batch) },
         failed = { Log.w("HGTV", "Home cache commit failed") })
-    private val homeCache = LibraryHomeCacheStore(homeWrites)
     private val accountCacheStore = LibraryAccountCacheStore(
         accountWrites,
         ::cacheIdentityKey,
@@ -182,36 +181,13 @@ class Library(context: Context) {
                 recommendHorizontalOnlyCached = values["recommendHorizontalOnly"] as? Boolean ?: false
                 deviceFormCached = (values["deviceForm"] as? String).orEmpty().ifEmpty { "auto" }
                 val now = System.currentTimeMillis()
-                val cached = mutableMapOf<RankBoard, CatalogPage>()
-                val stamps = mutableMapOf<RankBoard, Long>()
-                val migration = homePrefs.edit()
-                val oldKeys = mutableListOf<String>()
-                val homeStarted=StartupTrace.now()
-                RankBoard.entries.forEach { board ->
-                    val key = homeCache.cacheKey(board)
-                    val legacy = values[key] as? String
-                    val raw = homePrefs.getString(key, null) ?: legacy.orEmpty()
-                    CatalogSnapshot.decode(raw, now)?.let { page ->
-                        cached[board] = page
-                        stamps[board] = org.json.JSONObject(raw).getLong("savedAt")
-                        if (!homePrefs.contains(key)) migration.putString(key, raw)
-                    }
-                    if (legacy != null) oldKeys += key
-                }
-                StartupTrace.done("library.homeCache.decode",homeStarted, "boards=${cached.size}")
-                val liveKeys = RankBoard.entries.map(homeCache::cacheKey).toSet()
-                homePrefs.all.keys.filter { it.startsWith("home-") && it !in liveKeys }.forEach(migration::remove)
-                val committed = migration.commit()
-                if (committed && oldKeys.isNotEmpty()) {
-                    prefs.edit().also { edit -> oldKeys.forEach(edit::remove) }.commit()
-                }
                 val signed = sessionPrefs.getString("account-cookie", "").orEmpty().contains("sessionid=")
                 val accountStarted=StartupTrace.now()
                 val account = if(!signed) null else accountPrefs.getString("account", null)?.let { raw ->
                     AccountSnapshot.decode(raw, now)?.takeIf { it.data.usable }
                 }
                 StartupTrace.done("library.accountSnapshot",accountStarted, "signed=$signed")
-                Triple(loaded, cached, stamps) to account
+                loaded to account
             }
             val dispatchStarted=StartupTrace.now()
             main.post {
@@ -232,10 +208,8 @@ class Library(context: Context) {
                     return@post
                 }
                 val (ready,errors)=callbacks
-                result.onSuccess { (local, account) ->
-                    val (loaded, cached, stamps) = local
+                result.onSuccess { (loaded, account) ->
                     index = loaded
-                    homeCache.replace(cached, stamps)
                     accountCacheStore.replace(account)
                     ready.forEach { it() }
                     StartupTrace.done("library.load.total",traceStarted, "result=success")
@@ -404,20 +378,6 @@ class Library(context: Context) {
     fun observeFavorite(series: Series, count: Int, now: Long, acknowledge: Boolean = false) {
         if (count <= 0) return
         if (state().observeFavorite(series, count, now, acknowledge)) persist("favoriteUpdates")
-    }
-    fun cachedHome(board: RankBoard): CatalogPage? {
-        state()
-        return homeCache.cached(board)
-    }
-    fun cacheHome(
-        board: RankBoard,
-        items: List<Series>,
-        hasMore: Boolean,
-        ranking: ComicRanking? = null,
-    ) {
-        if(discarding) return
-        state()
-        homeCache.cache(board,items,hasMore,ranking)
     }
     private fun signedIn(): Boolean =
         sessionPrefs.getString("account-cookie", "").orEmpty().contains("sessionid=")

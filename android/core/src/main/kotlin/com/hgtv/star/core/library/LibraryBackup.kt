@@ -181,7 +181,7 @@ data class BackupSettings(val quality: Int=1080,val speed: Float=1f,val autoNext
     /**
      * 首页十一栏（本机三栏 + 榜单八栏）里**被隐藏**的那些，逗号分隔（key 见 [HOME_KEYS]）。
      *
-     * 旧备份没有这个字段时使用 [HomeLayout.defaultHiddenKeys]；显式空串仍表示全部显示。
+     * 旧备份没有这个字段时默认全部显示（显式空串也一样）。
      * 关掉只影响首页铺不铺那一栏，记录本身一份不删；热播栏关掉后首页不再铺那一条剧架，
      * 榜单页与推荐页照旧（那是另一个入口）。
      */
@@ -543,7 +543,7 @@ object LibraryBackup {
         val hiddenHome=if(settings.has("hiddenHome")) {
             settings.optString("hiddenHome","").takeIf { it.length<=120 && it.none(Char::isISOControl) }.orEmpty()
         } else {
-            HomeLayout.defaultHiddenKeys.joinToString(",")
+            ""
         }
         // 「减少动画」：后加字段，旧备份没有它时按关闭处理（与之前的行为一致）。
         val reduceAnim=settings.optBoolean("reduceAnim",false)

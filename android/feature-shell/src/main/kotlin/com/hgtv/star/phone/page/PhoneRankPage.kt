@@ -59,10 +59,6 @@ class PhoneRankPage(
         RankStore(
             ServiceRankBackend(
                 hiddenProvider = { runCatching { lib.hidden() }.getOrDefault(emptySet()) },
-                legacyCached = { legacy -> runCatching { lib.cachedHome(legacy) }.getOrNull() },
-                legacySaver = { legacy, page ->
-                    post { lib.cacheHome(legacy, page.items, page.hasMore, page.ranking) }
-                },
             ),
         )
     }

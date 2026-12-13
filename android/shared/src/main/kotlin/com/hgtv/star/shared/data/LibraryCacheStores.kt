@@ -4,50 +4,7 @@ package com.hgtv.star.shared.data
 import com.hgtv.star.core.AccountData
 import com.hgtv.star.core.AccountCacheEntry
 import com.hgtv.star.core.AccountSnapshot
-import com.hgtv.star.core.AppConfig
-import com.hgtv.star.core.CatalogPage
-import com.hgtv.star.core.CatalogSnapshot
-import com.hgtv.star.core.ComicRanking
 import com.hgtv.star.core.LatestWriteQueue
-import com.hgtv.star.core.RankBoard
-import com.hgtv.star.core.Series
-
-internal class LibraryHomeCacheStore(
-    private val writes: LatestWriteQueue<String, () -> Any?>,
-    private val clock: () -> Long = System::currentTimeMillis,
-) {
-    private val homes = mutableMapOf<RankBoard, CatalogPage>()
-    private val savedAt = mutableMapOf<RankBoard, Long>()
-
-    fun cacheKey(board: RankBoard): String = "home-${board.storedValue}-v3"
-
-    fun replace(cached: Map<RankBoard, CatalogPage>, stamps: Map<RankBoard, Long>) {
-        homes.putAll(cached)
-        savedAt.putAll(stamps)
-    }
-
-    fun cached(board: RankBoard): CatalogPage? {
-        val age = clock() - (savedAt[board] ?: return null)
-        return homes[board].takeIf { age in 0..AppConfig.Library.HOME_CACHE_TTL_MS }
-    }
-
-    fun cache(
-        board: RankBoard,
-        items: List<Series>,
-        hasMore: Boolean,
-        ranking: ComicRanking? = null,
-    ) {
-        if (items.isEmpty()) return
-        val now = clock()
-        val retained = items.take(AppConfig.Library.HOME_CACHE_MAX_ITEMS)
-            .map { it.copy(description = it.description.take(1500)) }
-        homes[board] = CatalogPage(retained, hasMore, ranking)
-        savedAt[board] = now
-        writes.submit(mapOf(cacheKey(board) to {
-            CatalogSnapshot.encode(retained, hasMore, now, ranking)
-        }))
-    }
-}
 
 internal class LibraryAccountCacheStore(
     private val writes: LatestWriteQueue<String, () -> Any?>,
