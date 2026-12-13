@@ -250,23 +250,23 @@ class ContentPlatformTest {
                     ),
                 ),
             )
-            com.hgtv.star.core.CategoryPanelCache.save("all", hgPanel, Series.PLATFORM_HONGGUO)
+            com.hgtv.star.core.CategoryPanelCache.save("all", hgPanel, Series.LEGACY_PLATFORM_ID)
             com.hgtv.star.core.CategoryPanelCache.save("all", huangPanel, "huangguo")
-            assertEquals("红果排序", com.hgtv.star.core.CategoryPanelCache.load("all", Series.PLATFORM_HONGGUO)?.rows?.first()?.title)
+            assertEquals("红果排序", com.hgtv.star.core.CategoryPanelCache.load("all", Series.LEGACY_PLATFORM_ID)?.rows?.first()?.title)
             assertEquals("黄果排序", com.hgtv.star.core.CategoryPanelCache.load("all", "huangguo")?.rows?.first()?.title)
 
-            val hgRank = CatalogPage(listOf(Series("12", "红果热播", platformId = Series.PLATFORM_HONGGUO)), false)
+            val hgRank = CatalogPage(listOf(Series("12", "红果热播", platformId = Series.LEGACY_PLATFORM_ID)), false)
             val huangRank = CatalogPage(listOf(Series("12", "黄果热播", platformId = "huangguo")), false)
-            com.hgtv.star.core.CatalogPageCache.saveRank("hot", hgRank, Series.PLATFORM_HONGGUO)
+            com.hgtv.star.core.CatalogPageCache.saveRank("hot", hgRank, Series.LEGACY_PLATFORM_ID)
             com.hgtv.star.core.CatalogPageCache.saveRank("hot", huangRank, "huangguo")
-            assertEquals("红果热播", com.hgtv.star.core.CatalogPageCache.loadRank("hot", Series.PLATFORM_HONGGUO)?.items?.first()?.title)
+            assertEquals("红果热播", com.hgtv.star.core.CatalogPageCache.loadRank("hot", Series.LEGACY_PLATFORM_ID)?.items?.first()?.title)
             assertEquals("黄果热播", com.hgtv.star.core.CatalogPageCache.loadRank("hot", "huangguo")?.items?.first()?.title)
 
-            val hgDetail = Detail(Series("12", "红果剧", platformId = Series.PLATFORM_HONGGUO), listOf("e1"))
+            val hgDetail = Detail(Series("12", "红果剧", platformId = Series.LEGACY_PLATFORM_ID), listOf("e1"))
             val huangDetail = Detail(Series("12", "黄果剧", platformId = "huangguo"), listOf("1"))
             com.hgtv.star.core.DetailCache.save(hgDetail)
             com.hgtv.star.core.DetailCache.save(huangDetail)
-            assertEquals("红果剧", com.hgtv.star.core.DetailCache.load("12", Series.PLATFORM_HONGGUO)?.series?.title)
+            assertEquals("红果剧", com.hgtv.star.core.DetailCache.load("12", Series.LEGACY_PLATFORM_ID)?.series?.title)
             assertEquals("黄果剧", com.hgtv.star.core.DetailCache.load("12", "huangguo")?.series?.title)
         } finally {
             com.hgtv.star.core.CategoryPanelCache.clear()

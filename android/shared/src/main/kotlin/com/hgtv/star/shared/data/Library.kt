@@ -256,9 +256,9 @@ class Library(context: Context) {
     fun favorites() = state().favorites()
     fun favorite(id: String) = state().favorite(id)
     fun favorite(series: Series) = state().favorite(series)
-    fun replaceFavorites(rows: List<Series>): Boolean {
+    fun replaceFavorites(rows: List<Series>, accountPlatformId: String = ""): Boolean {
         if (discarding) return false
-        val changed = state().replaceFavorites(rows)
+        val changed = state().replaceFavorites(rows, accountPlatformId.ifBlank { activeSourceId() })
         if (changed) persist("favorites", "favoriteUpdates")
         return changed
     }
@@ -283,9 +283,9 @@ class Library(context: Context) {
     }
     fun watched(id: String) = state().watched(id)
     fun watched(series: Series) = state().watched(series)
-    fun replaceWatched(ids: Set<String>): Boolean {
+    fun replaceWatched(ids: Set<String>, accountPlatformId: String = ""): Boolean {
         if (discarding) return false
-        val changed = state().replaceWatched(ids)
+        val changed = state().replaceWatched(ids, accountPlatformId.ifBlank { activeSourceId() })
         if (changed) persist("watched")
         return changed
     }
@@ -324,9 +324,9 @@ class Library(context: Context) {
         if (hadTombstone) persist("historyDeleted")
         RecoverySnapshotManager.schedule(app)
     }
-    fun replaceHistory(rows: List<WatchProgress>): Boolean {
+    fun replaceHistory(rows: List<WatchProgress>, accountPlatformId: String = ""): Boolean {
         if (discarding) return false
-        val changed = state().replaceHistory(rows)
+        val changed = state().replaceHistory(rows, accountPlatformId.ifBlank { activeSourceId() })
         if (!changed) return false
         val snapshot = state().history()
         com.hgtv.star.core.WorkLanes.disk.executor.execute { progressStore.replaceAll(snapshot) }
@@ -378,6 +378,9 @@ class Library(context: Context) {
         if (count <= 0) return
         if (state().observeFavorite(series, count, now, acknowledge)) persist("favoriteUpdates")
     }
+    private fun activeSourceId(): String =
+        runCatching { com.hgtv.star.shared.content.ContentService.activeSourceId() }.getOrDefault("")
+
     private fun signedIn(): Boolean =
         sessionPrefs.getString("account-cookie", "").orEmpty().contains("sessionid=")
 

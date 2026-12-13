@@ -16,7 +16,7 @@ class LibraryKeyTest {
 
     @Test
     fun sameContentIdFromDifferentSourcesDoesNotCollide() {
-        val hongguo = Series("1", "红果剧", platformId = Series.PLATFORM_HONGGUO)
+        val hongguo = Series("1", "红果剧", platformId = Series.LEGACY_PLATFORM_ID)
         val plugin = Series("1", "插件剧", platformId = "huangguo")
         val index = LibraryDisk.decode(
             mapOf("favorites" to LibraryDisk.series(listOf(hongguo, plugin))),
@@ -44,7 +44,7 @@ class LibraryKeyTest {
 
     @Test
     fun historyKeepsBothSources() {
-        val hongguo = Series("9", "红果剧", platformId = Series.PLATFORM_HONGGUO)
+        val hongguo = Series("9", "红果剧", platformId = Series.LEGACY_PLATFORM_ID)
         val plugin = Series("9", "插件剧", platformId = "huangguo")
         val first = BackupProgress(hongguo, "e1", 0, 10, 100, false, 1)
         val second = BackupProgress(plugin, "e1", 0, 20, 100, false, 2)
@@ -59,7 +59,7 @@ class LibraryKeyTest {
 
     @Test
     fun hiddenAndWatchedUseCompositeKeys() {
-        val hongguo = Series("3", "红果剧", platformId = Series.PLATFORM_HONGGUO)
+        val hongguo = Series("3", "红果剧", platformId = Series.LEGACY_PLATFORM_ID)
         val plugin = Series("3", "插件剧", platformId = "huangguo")
         val index = LibraryDisk.decode(emptyMap<String, Any>())
 

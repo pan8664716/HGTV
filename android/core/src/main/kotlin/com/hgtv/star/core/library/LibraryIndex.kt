@@ -58,14 +58,11 @@ class LibraryIndex(
      *
      * 登录后账号是唯一真源：远端没有的收藏必须从本机删掉，不能保留成本地独有条目。
      */
-    fun replaceFavorites(rows: List<Series>): Boolean {
-        // 账号侧只拥有红果收藏；插件源是本机数据，不能被一次账号刷新抹掉。
-        val accountRows = rows.filter {
-            it.platformId.ifBlank { Series.PLATFORM_HONGGUO } == Series.PLATFORM_HONGGUO
-        }
-        val localOther = favoriteRows.filter {
-            it.platformId.ifBlank { Series.PLATFORM_HONGGUO } != Series.PLATFORM_HONGGUO
-        }
+    fun replaceFavorites(rows: List<Series>, accountPlatformId: String): Boolean {
+        // 账号侧只拥有当前平台（accountPlatformId）的收藏；其他插件源是本机数据，
+        // 不能被一次账号刷新抹掉。
+        val accountRows = rows.filter { it.platformId == accountPlatformId }
+        val localOther = favoriteRows.filter { it.platformId != accountPlatformId }
         val next = (accountRows + localOther)
             .distinctBy { it.libraryKey() }
             .take(AppConfig.Library.FAVORITES_LIMIT)
@@ -106,10 +103,10 @@ class LibraryIndex(
     fun watched(id: String) = normalizeLibraryKey(id) in watchedIds
     fun watched(series: Series) = series.libraryKey() in watchedIds
     fun watched() = watchedIds
-    fun replaceWatched(ids: Set<String>): Boolean {
-        val account = ids.map(::normalizeLibraryKey)
-            .filter { it.startsWith("${Series.PLATFORM_HONGGUO}:") }
-        val other = watchedIds.filter { !it.startsWith("${Series.PLATFORM_HONGGUO}:") }
+    fun replaceWatched(ids: Set<String>, accountPlatformId: String): Boolean {
+        val prefix = "$accountPlatformId:"
+        val account = ids.map(::normalizeLibraryKey).filter { it.startsWith(prefix) }
+        val other = watchedIds.filter { !it.startsWith(prefix) }
         val next = (account + other).take(AppConfig.Library.WATCHED_LIMIT).toSet()
         if (next == watchedIds) return false
         watchedIds = next
@@ -183,23 +180,20 @@ class LibraryIndex(
      *
      * 远端不存在的历史不再留作本机记录；`watched` 与墓碑也只保留远端仍存在的条目。
      */
-    fun replaceHistory(rows: List<BackupProgress>): Boolean {
-        val accountRows = rows.filter {
-            it.series.platformId.ifBlank { Series.PLATFORM_HONGGUO } == Series.PLATFORM_HONGGUO
-        }
-        val localOther = historyRows.filter {
-            it.series.platformId.ifBlank { Series.PLATFORM_HONGGUO } != Series.PLATFORM_HONGGUO
-        }
+    fun replaceHistory(rows: List<BackupProgress>, accountPlatformId: String): Boolean {
+        val accountRows = rows.filter { it.series.platformId == accountPlatformId }
+        val localOther = historyRows.filter { it.series.platformId != accountPlatformId }
         val next = (accountRows + localOther)
             .sortedByDescending { it.updatedAt }
             .distinctBy { it.series.libraryKey() }
             .take(AppConfig.Library.HISTORY_LIMIT)
         val nextIds = next.mapTo(HashSet()) { it.series.libraryKey() }
+        val prefix = "$accountPlatformId:"
         val nextWatched = watchedIds.filterTo(HashSet()) {
-            it in nextIds || !it.startsWith("${Series.PLATFORM_HONGGUO}:")
+            it in nextIds || !it.startsWith(prefix)
         }
         val nextDeleted = deletedHistoryIds.filterTo(HashSet()) {
-            !it.startsWith("${Series.PLATFORM_HONGGUO}:")
+            !it.startsWith(prefix)
         }
         if (
             next == historyRows &&
@@ -279,8 +273,9 @@ class LibraryIndex(
         observeFavorite(series.libraryKey(), count, now, acknowledge)
     fun snapshot() = BackupData(favoriteRows, historyRows, watchedIds, searchRows, settings, laterRows, hiddenIds, deletedHistoryIds)
 
+    /** 裸 id（旧数据无 platformId 前缀）按旧默认平台补全；带前缀的键原样返回。 */
     private fun normalizeLibraryKey(key: String): String =
-        if (key.contains(':')) key else "${Series.PLATFORM_HONGGUO}:$key"
+        if (key.contains(':')) key else "${Series.LEGACY_PLATFORM_ID}:$key"
 }
 
 /** Keeps the native-library-v1 disk keys and rich local metadata compatible with older APKs. */

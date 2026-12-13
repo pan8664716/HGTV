@@ -109,7 +109,7 @@ data class Series(
      * 内置红果是 `hongguo`；动态插件使用自己的 manifest id。历史、收藏、续播都靠它
      * 找到正确的提供者，旧数据没有这个字段时按红果处理。
      */
-    val platformId: String = PLATFORM_HONGGUO,
+    val platformId: String = LEGACY_PLATFORM_ID,
 ) {
     fun toJson() = JSONObject().put("id",id).put("title",title).put("cover",cover)
         .put("description",description).put("badge",badge).put("tags",tags).put("author",author)
@@ -123,7 +123,8 @@ data class Series(
         .put("recommendRankingBg",recommendRankingBg)
         .put("platformId",platformId)
     companion object {
-        const val PLATFORM_HONGGUO = "hongguo"
+        /** 旧数据（无 platformId 字段）的默认平台；新代码不要引用，一律显式传 platformId。 */
+        const val LEGACY_PLATFORM_ID = "hongguo"
 
         fun fromJson(o: JSONObject) = Series(o.str("id"),o.str("title"),o.str("cover"),
             o.str("description"),o.str("badge"),o.str("tags"),o.str("author"),o.optInt("episodeCount"),
@@ -131,7 +132,7 @@ data class Series(
             o.optBoolean("vertical",false),o.optLong("heat",0L),o.optInt("playCount",0),
             o.str("label"),o.str("labelBg"),o.str("recommendInfo"),o.str("recommendGroupId"),
             o.optInt("contentType",0),o.str("recommendRanking"),o.str("recommendRankingBg"),
-            o.optString("platformId",PLATFORM_HONGGUO).ifBlank { PLATFORM_HONGGUO })
+            o.optString("platformId",LEGACY_PLATFORM_ID).ifBlank { LEGACY_PLATFORM_ID })
     }
 }
 
@@ -141,17 +142,17 @@ data class Series(
  * 旧数据只有内容 id，按红果处理；内容 id 约定不含冒号（见内容插件规范）。
  */
 fun Series.libraryKey(): String =
-    "${platformId.ifBlank { Series.PLATFORM_HONGGUO }}:$id"
+    "${platformId.ifBlank { Series.LEGACY_PLATFORM_ID }}:$id"
 
 /**
  * 进度文件的键：红果继续用裸 id，保持旧文件可读；插件源用复合键，避免同 id 串档。
  */
 fun Series.storageKey(): String =
-    if (platformId.ifBlank { Series.PLATFORM_HONGGUO } == Series.PLATFORM_HONGGUO) id
+    if (platformId.ifBlank { Series.LEGACY_PLATFORM_ID } == Series.LEGACY_PLATFORM_ID) id
     else libraryKey()
 
 fun libraryKeyOf(platformId: String, id: String): String =
-    "${platformId.ifBlank { Series.PLATFORM_HONGGUO }}:$id"
+    "${platformId.ifBlank { Series.LEGACY_PLATFORM_ID }}:$id"
 
 /** 复合键 → 平台原始 id；红果裸 id 原样返回。 */
 fun rawContentId(key: String): String = key.substringAfter(':', key)
