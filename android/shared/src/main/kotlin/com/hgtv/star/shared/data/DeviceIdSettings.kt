@@ -11,10 +11,10 @@ import com.hgtv.star.core.DeviceIdRules
  */
 object DeviceIdSettings {
     const val EMERGENCY_NOTICE =
-        "临时救急方案：仅在官方修改接口后无法播放时使用。自定义后会清除当前 IID、device_token 和注册 Cookie，只使用这个 device_id。"
+        "临时救急方案：仅在平台修改接口后无法播放时使用。自定义后会清除当前 IID、device_token 和注册 Cookie，只使用这个 device_id。"
 
     const val CUSTOM_GUIDE =
-        "打开红果 App → 设置 → 关于红果 → 连续点击版本号 9 次 → 复制 did"
+        "打开内容平台 App → 设置 → 关于 → 连续点击版本号 9 次 → 复制 did"
 
     enum class CustomOutcome {
         APPLIED,
