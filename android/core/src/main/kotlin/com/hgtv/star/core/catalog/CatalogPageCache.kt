@@ -47,9 +47,6 @@ object CatalogPageCache {
         return loadKey(cacheKey(selection, platformId))
     }
 
-    fun loadRank(board: RankBoard, platformId: String = ""): CatalogPage? =
-        loadKey(rankCacheKey(board.storedValue, platformId))
-
     fun loadRank(rankId: String, platformId: String): CatalogPage? =
         loadKey(rankCacheKey(rankId, platformId))
 
@@ -65,14 +62,6 @@ object CatalogPageCache {
         platformId: String = "",
     ) {
         saveKey(cacheKey(selection, platformId), page)
-    }
-
-    fun saveRank(
-        board: RankBoard,
-        page: CatalogPage,
-        platformId: String = "",
-    ) {
-        saveKey(rankCacheKey(board.storedValue, platformId), page)
     }
 
     fun saveRank(rankId: String, page: CatalogPage, platformId: String) {
