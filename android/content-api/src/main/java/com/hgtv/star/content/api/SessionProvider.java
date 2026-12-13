@@ -49,6 +49,23 @@ public interface SessionProvider {
 
     void setTvDeviceProfile(Map<String, String> profile);
 
+    /**
+     * 由平台生成一份电视端设备档案。
+     *
+     * 宿主不再自己拼平台私有的 UA / 设备字段；声明了 {@code SESSION} 能力的平台
+     * 通过这个方法提供自己的电视档案模板（种子 {@code seed} 保证同一台设备稳定）。
+     * 未实现时返回 null，宿主回落到传入的档案。
+     */
+    default Map<String, String> createTvDeviceProfile(String seed) { return null; }
+
+    /**
+     * 由平台生成 HTTP User-Agent。
+     *
+     * {@code video} 为 true 时用视频路径的 UA，false 用业务接口路径的 UA。
+     * 未实现时返回空串，宿主回落到系统默认。
+     */
+    default String userAgent(Map<String, String> device, boolean video) { return ""; }
+
     Map<String, String> registerDevice(Map<String, String> profile, boolean withIdentity);
 
     String lastRegisterError();

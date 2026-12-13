@@ -96,6 +96,14 @@ object SessionGateway {
 
     fun setTvDeviceProfile(profile: Map<String, String>) = apply { it.setTvDeviceProfile(profile) }
 
+    /** 由当前平台生成电视端设备档案；平台未实现时返回 null（宿主用自己的档案）。 */
+    fun createTvDeviceProfile(seed: String): Map<String, String>? =
+        provider()?.createTvDeviceProfile(seed)
+
+    /** 由当前平台生成 User-Agent；平台未实现时返回空串（宿主用通用值）。 */
+    fun userAgent(device: Map<String, String>, video: Boolean): String =
+        provider()?.userAgent(device, video).orEmpty()
+
     /**
      * 注册设备（阻塞，调用方放 IO 线程）。返回 null = 失败；
      * 结果键：`device_id` / `install_id` / `klink_egdi` / `device_token`。

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.hgtv.star.shared.data
 
-import com.hgtv.star.core.VendorConstants
 import com.hgtv.star.shared.compat.DeviceForm
 import com.hgtv.star.shared.session.SessionGateway
 
@@ -40,7 +39,8 @@ object IdentityBinder {
         if (!library.isLoaded) return
         val tv = library.isTvDeviceForProfile()
         val tvProfile = if(tv) {
-            VendorConstants.tvProfile(seed = library.deviceProfile()["cdid"].orEmpty())
+            SessionGateway.createTvDeviceProfile(seed = library.deviceProfile()["cdid"].orEmpty())
+                ?: emptyMap()
         } else {
             emptyMap()
         }

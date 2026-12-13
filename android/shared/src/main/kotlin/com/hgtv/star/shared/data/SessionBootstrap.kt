@@ -56,7 +56,7 @@ object SessionBootstrap {
     /** 设备档案有变化（注册成功 / 导入凭据 / 换账号）时调一次。 */
     fun updateDevice(profile: Map<String,String>) { device = profile.filterValues { it.isNotBlank() } }
 
-    private val headers: () -> Map<String,String> = { SessionHeaders.build(device) }
+    private val headers: () -> Map<String,String> = { SessionHeaders.build(device, com.hgtv.star.shared.session.SessionGateway.userAgent(device, video = false)) }
 
     fun init(
         context: Context,

@@ -2,7 +2,6 @@
 package com.hgtv.star.shared.data
 
 import android.util.Log
-import com.hgtv.star.core.VendorConstants
 import org.json.JSONObject
 
 /**
@@ -79,7 +78,7 @@ internal fun Library.commitPendingProfileImpl() {
 internal fun Library.registrationProfileImpl(): Map<String,String> {
     if(isTvDeviceForProfile()) {
         val profile=pendingProfileImpl() ?: deviceProfile()
-        return VendorConstants.tvProfile(seed = profile["cdid"].orEmpty()).apply {
+        return (com.hgtv.star.shared.session.SessionGateway.createTvDeviceProfile(seed = profile["cdid"].orEmpty()) ?: profile).toMutableMap().apply {
             listOf("cdid","openudid","clientudid").forEach { key ->
                 profile[key]?.takeIf { it.isNotBlank() }?.let { put(key,it) }
             }
