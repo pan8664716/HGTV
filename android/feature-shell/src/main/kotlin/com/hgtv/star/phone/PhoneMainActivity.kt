@@ -417,6 +417,7 @@ class PhoneMainActivity : PhoneActivity() {
         val source = uiContent.source(uiContent.activeSourceId())
         fun supports(cap: String) = source?.supports(cap) == true
         val available = mapOf(
+            "home" to (supports(PlatformCapabilities.RECOMMEND) || supports(PlatformCapabilities.HOME)),
             "recommend" to (supports(PlatformCapabilities.RECOMMEND) || supports(PlatformCapabilities.HOME)),
             "category" to supports(PlatformCapabilities.CATALOG),
             "rank" to supports(PlatformCapabilities.RANK),
