@@ -192,7 +192,7 @@ object AccountMerge {
         local: List<WatchProgress>,
         account: List<AccountHistory>,
         seriesId: String,
-        platformId: String = Series.PLATFORM_HONGGUO,
+        platformId: String = "",
     ): MergedHistory? = history(local, account).firstOrNull {
         it.series.id == seriesId && it.series.platformId == platformId
     }
@@ -218,7 +218,7 @@ object AccountMerge {
 
     private fun samePlatform(series: Series, platformId: String?): Boolean {
         if (platformId == null) return true
-        return series.platformId.ifBlank { Series.PLATFORM_HONGGUO } == platformId
+        return series.platformId == platformId
     }
 
     private fun compareProgress(a: WatchProgress, b: WatchProgress): Int =

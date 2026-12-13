@@ -63,7 +63,7 @@ sealed interface Route {
     data class Detail(
         val seriesId: String,
         val title: String = "",
-        val platformId: String = com.hgtv.star.core.Series.PLATFORM_HONGGUO,
+        val platformId: String = "",
     ) : Route {
         override val screenName = "detail"
     }
@@ -87,7 +87,7 @@ sealed interface Route {
     data class Player(
         val seriesId: String,
         val title: String = "",
-        val platformId: String = com.hgtv.star.core.Series.PLATFORM_HONGGUO,
+        val platformId: String = "",
         val episode: Int? = null,
         val positionMs: Long? = null,
         val fromRecommend: Boolean = false,

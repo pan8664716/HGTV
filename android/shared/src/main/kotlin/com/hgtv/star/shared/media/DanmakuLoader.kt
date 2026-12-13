@@ -135,7 +135,7 @@ class DanmakuLoader(
     fun load(
         episodeId: String,
         seriesId: String,
-        platformId: String = Series.PLATFORM_HONGGUO,
+        platformId: String = "",
         force: Boolean = false,
         clearOnSwitch: Boolean = false,
         pictureAlreadyUp: Boolean = false,

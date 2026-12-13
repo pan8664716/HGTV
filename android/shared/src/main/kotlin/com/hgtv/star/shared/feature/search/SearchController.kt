@@ -29,7 +29,7 @@ import kotlinx.coroutines.withContext
 class SearchController(
     private val library: Library,
     private val scope: CoroutineScope,
-    private val sourceId: String = Series.PLATFORM_HONGGUO,
+    private val sourceId: String = "",
     private val sourceProvider: () -> String = { sourceId },
 ) {
     /** 搜索来源（App 接口 / 官网）转成 SPI 的来源提示串。 */
@@ -68,7 +68,7 @@ class SearchController(
         refreshHistory()
     }
 
-    private fun resolvedSourceId(): String = sourceProvider().ifBlank { Series.PLATFORM_HONGGUO }
+    private fun resolvedSourceId(): String = sourceProvider().ifBlank { sourceId }
 
     /** 切换内容平台时失效上一平台的推荐词/联想词状态，避免跨平台复用旧词。 */
     fun syncSource() {

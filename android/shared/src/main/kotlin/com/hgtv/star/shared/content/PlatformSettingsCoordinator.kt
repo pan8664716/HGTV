@@ -275,7 +275,12 @@ internal class LibraryHostSettingsBridge(
 ) : HostSettingsBridge {
 
     override fun hydrate(sourceId: String, spec: SettingRowSpec): SettingRowSpec {
-        if (sourceId != Series.PLATFORM_HONGGUO) return spec
+        // 仅声明 SESSION 能力的平台（宿主代管设备 / 凭据）走宿主侧 Library 桥接；
+        // 其他平台的设置由插件自持，不经过这里。
+        if (!com.hgtv.star.shared.content.ContentService.supports(
+                sourceId, com.hgtv.star.content.api.PlatformCapabilities.SESSION,
+            )
+        ) return spec
         return when (spec) {
             is SettingRowSpec.Switch -> when (spec.id) {
                 "recommend.horizontal" -> spec.copy(checked = library.recommendHorizontalOnly)
@@ -314,7 +319,10 @@ internal class LibraryHostSettingsBridge(
         specId: String,
         intent: SettingIntent,
     ): BridgeDispatchResult? {
-        if (sourceId != Series.PLATFORM_HONGGUO) return null
+        if (!com.hgtv.star.shared.content.ContentService.supports(
+                sourceId, com.hgtv.star.content.api.PlatformCapabilities.SESSION,
+            )
+        ) return null
         return when {
             itemId == "recommend.horizontal" && intent is SettingIntent.Switch -> {
                 library.recommendHorizontalOnly = intent.checked

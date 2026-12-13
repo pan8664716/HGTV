@@ -22,7 +22,7 @@ import okhttp3.OkHttpClient
  */
 class PlaybackSourceCoordinator(
     private val client: OkHttpClient = PlaybackTransport.client,
-    private val sourceId: String = Series.PLATFORM_HONGGUO,
+    private val sourceId: String = "",
     private val mediaId: String = "",
 ) {
     /** 当前来源平台 ID；推荐预热用它定位详情与地址来源。 */
@@ -31,7 +31,7 @@ class PlaybackSourceCoordinator(
     /** 同一套传输层，切到某一部剧对应的来源与 mediaId。 */
     fun forSeries(series: Series?): PlaybackSourceCoordinator {
         if (series == null) return this
-        val id = series.platformId.ifBlank { Series.PLATFORM_HONGGUO }
+        val id = series.platformId
         if (id == sourceId && series.id == mediaId) return this
         return PlaybackSourceCoordinator(client, id, series.id)
     }

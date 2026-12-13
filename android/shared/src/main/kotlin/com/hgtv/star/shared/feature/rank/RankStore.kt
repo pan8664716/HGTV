@@ -49,7 +49,8 @@ class ServiceRankBackend(
 
     override fun loadCachedRank(board: RankTab): CatalogPage? {
         CatalogPageCache.loadRank(board.id, board.sourceId)?.let { return it }
-        if (board.sourceId != Series.PLATFORM_HONGGUO) return null
+        // 旧数据兼容：board.id 命中旧 RankBoard 枚举时才走 legacy 路径；
+        // 其他平台的 id 不可能匹配，自然跳过。
         val legacy = RankBoard.entries.firstOrNull { it.storedValue == board.id } ?: return null
         return legacyCached(legacy)
     }
@@ -57,10 +58,8 @@ class ServiceRankBackend(
     override fun saveCachedRank(board: RankTab, page: CatalogPage) {
         if (page.items.isEmpty()) return
         CatalogPageCache.saveRank(board.id, page, board.sourceId)
-        if (board.sourceId == Series.PLATFORM_HONGGUO) {
-            RankBoard.entries.firstOrNull { it.storedValue == board.id }?.let { legacy ->
-                legacySaver(legacy, page)
-            }
+        RankBoard.entries.firstOrNull { it.storedValue == board.id }?.let { legacy ->
+            legacySaver(legacy, page)
         }
     }
 

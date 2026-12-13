@@ -23,6 +23,8 @@ public final class PlatformCapabilities {
     public static final String AUTHOR = "author";
     public static final String RESERVATION = "reservation";
     public static final String SETTINGS = "settings";
+    /** 平台使用宿主侧设备注册与凭据存储（SessionGateway 管理），而非插件自持会话。 */
+    public static final String SESSION = "session";
     public static final String CUSTOM_PAGES = "custom_pages";
     public static final String DETAIL_EXTENSIONS = "detail_extensions";
 

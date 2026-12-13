@@ -63,7 +63,7 @@ class DetailController(
     private var authorToken = 0
     private var relatedToken = 0
     private var authorWorksToken = 0
-    private var currentSourceId = Series.PLATFORM_HONGGUO
+    private var currentSourceId = ""
 
     /** 详情落盘缓存已按 platformId 分键隔离，全平台共用。 */
     private val cacheEnabled: Boolean = true
@@ -82,7 +82,7 @@ class DetailController(
         loadDetail: (() -> Detail)? = null,
     ) {
         val token = ++loadToken
-        currentSourceId = series.platformId.ifBlank { Series.PLATFORM_HONGGUO }
+        currentSourceId = series.platformId
         loadJob?.cancel()
         authorJob?.cancel()
         relatedJob?.cancel()
@@ -157,7 +157,7 @@ class DetailController(
     fun resumeTarget(
         seriesId: String,
         episodes: List<String>,
-        platformId: String = Series.PLATFORM_HONGGUO,
+        platformId: String = "",
     ): ResumeTarget {
         if (episodes.isEmpty()) return ResumeTarget(0, 0)
         if (library.historyDeleted(libraryKeyOf(platformId, seriesId))) return ResumeTarget(0, 0)
@@ -343,7 +343,7 @@ class DetailController(
     }
 
     fun clear() {
-        currentSourceId = Series.PLATFORM_HONGGUO
+        currentSourceId = ""
         loadToken++
         authorToken++
         relatedToken++

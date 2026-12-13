@@ -36,10 +36,12 @@ class AccountController(
     private val worker: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) {
     private val sourceId: String get() = ContentService.activeSourceId()
-    private val generic: Boolean get() = sourceId != Series.PLATFORM_HONGGUO
+    /** 当前平台是否声明了 SESSION 能力（宿主代管设备注册与凭据）。 */
+    private val usesHostSession: Boolean
+        get() = ContentService.supports(sourceId, com.hgtv.star.content.api.PlatformCapabilities.SESSION)
     @Volatile private var boundSourceId: String? = null
     private val signedIn: Boolean
-        get() = if (generic) data?.profile != null else com.hgtv.star.shared.session.SessionGateway.isSignedIn()
+        get() = if (usesHostSession) com.hgtv.star.shared.session.SessionGateway.isSignedIn() else data?.profile != null
 
     private val _state = MutableStateFlow<AccountData?>(null)
     val state: StateFlow<AccountData?> = _state.asStateFlow()
@@ -75,7 +77,7 @@ class AccountController(
      */
     fun bindCredentials(): AccountData? {
         rebindIfSourceChanged()
-        if (generic) return data
+        if (!usesHostSession) return data
         val cached = library.accountCache()?.data
         val next = cached?.let { value ->
             if (library.isLoaded && signedIn) {

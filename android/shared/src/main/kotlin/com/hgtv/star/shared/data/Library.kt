@@ -387,9 +387,7 @@ class Library(context: Context) {
         state().markHistoryDeleted(ids); persist("historyDeleted")
     }
     fun clearHistory(): List<String> = state().clearHistory()
-        .mapNotNull { key ->
-            if (key.startsWith("${Series.PLATFORM_HONGGUO}:")) rawContentId(key) else null
-        }
+        .map { key -> rawContentId(key) }
         .also { ids ->
         if(ids.isNotEmpty()) {
             com.hgtv.star.core.WorkLanes.disk.executor.execute { progressStore.clear() }
