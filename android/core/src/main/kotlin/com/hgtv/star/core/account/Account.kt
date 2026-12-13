@@ -334,9 +334,15 @@ object AccountParser {
             .ifEmpty { video.str("cover_url") }
             .ifEmpty { video.str("thumb_url") }
             .ifEmpty { video.str("audio_thumb_uri") }
+            .ifEmpty { outer.str("cover") }
+            .ifEmpty { outer.str("cover_url") }
+            .ifEmpty { outer.str("thumb_url") }
+            .ifEmpty { outer.str("audio_thumb_uri") }
         val count = video.optInt("episode_cnt").let { if (it > 0) it else video.optInt("episode_count") }
             .let { if (it > 0) it else outer.optInt("episode_cnt") }
             .let { if (it > 0) it else video.str("drama_chapter_number").toIntOrNull() ?: 0 }
+            .let { if (it > 0) it else outer.str("drama_chapter_number").toIntOrNull() ?: 0 }
+            .let { if (it > 0) it else outer.str("serial_count").toIntOrNull() ?: 0 }
         // 题材：外层（书架 / 预约那一层）与 `video_data` 都可能带，两处都认；
         // 都没有时退回 `category`（旧接口给的那一个字符串）。
         fun genre(o: JSONObject) = runCatching { JSONArray(o.str("category_schema")) }.getOrNull()
@@ -409,26 +415,30 @@ object AccountParser {
      * → `data[]`，每条给 `book_id` / `book_name` / `thumb_url` / `abstract` /
      * `drama_chapter_number`（总集数）/ `category`。
      *
-     * 历史的接口（`read_progress/list`）**只给 series_id，不给片名与封面**，
-     * 所以拿到 id 之后必须再来这里补一次元数据，否则界面上是一排没有名字的卡片。
+     * 历史的接口（`read_progress/list`）通常只给 series_id；`read_history/list` 有些行
+     * 会带标题 / 封面，但完整度不稳定。拿到 id 之后仍来这里补一次元数据，
+     * 否则界面上会出现没有名字或没有封面的卡片。
      */
     fun multiDetail(raw: JSONObject): Map<String, Series> {
         val rows = raw.optJSONArray("data") ?: return emptyMap()
         return rows.objects().mapNotNull { row ->
-            val id = row.str("book_id").ifEmpty { row.str("series_id") }
-            val title = row.str("book_name").ifEmpty { row.str("title") }
+            // `multi-detail` 的封面字段并不统一：有的条目给 `thumb_url`，
+            // 有的只给 `cover` / `series_cover_url`。这里复用 `seriesOf` 的兜底链，
+            // 避免只认 `thumb_url` 时把一张有封面的卡片解析成黑块。
+            val video = row.optJSONObject("video_data") ?: row
+            val series = seriesOf(video, row)
+            val id = series.id.ifEmpty { row.str("book_id") }.ifEmpty { row.str("series_id") }
+            val title = series.title.ifEmpty { row.str("book_name") }.ifEmpty { row.str("title") }
             if (!id.matches(Regex("[0-9]{1,30}")) || title.isBlank()) return@mapNotNull null
-            val count = row.str("drama_chapter_number").toIntOrNull()
+            val count = series.episodeCount.takeIf { it > 0 }
+                ?: row.str("drama_chapter_number").toIntOrNull()
                 ?: row.str("serial_count").toIntOrNull() ?: 0
-            id to Series(id, title,
-                cleanUrl(row.str("thumb_url").ifEmpty { row.str("audio_thumb_uri") }),
-                row.str("abstract"),
-                EpisodeLabel.of(count),
-                // 类型标签：`multi-detail` 有的条目带 `category_schema`，没有就用 `category`。
-                runCatching { JSONArray(row.str("category_schema")) }.getOrNull()
-                    ?.objects()?.mapNotNull { it.str("name") }?.take(5)?.joinToString(" · ")
-                    .orEmpty().ifEmpty { row.str("category") },
-                episodeCount = count)
+            id to series.copy(
+                id = id,
+                title = title,
+                episodeCount = count,
+                badge = EpisodeLabel.of(count),
+            )
         }.toMap()
     }
 
@@ -457,6 +467,9 @@ object AccountParser {
      * `current_play_time`（集内毫秒位置）**要一起收下**：少了它，从「我的 → 历史」点进去
      * 只能从那一集的开头起，用户读到的是「明明看到了第 12 集，怎么又从第一集开始」。
      *
+     * 有些历史行会直接带 `series_title` / `series_cover_url` / `cover`；能收就收，
+     * 后面 `multi-detail` 缺字段时还能用它兜底，避免只剩一张黑卡。
+     *
      * `read_history/list` 才是可删除的历史源；`read_progress/list` 是当前播放进度，
      * 两者不能混用。
      */
@@ -466,16 +479,26 @@ object AccountParser {
             ?: raw.optJSONObject("data")?.optJSONArray("data_list")
             ?: return emptyList()
         return rows.objects().mapNotNull { row ->
-            val id = row.str("series_id")
+            // 历史行本身可能已经带了 `series_title` / `series_cover_url` / `cover`；
+            // 先收下来，后面 `multi-detail` 补不到时还能用它兜底，不会只剩一张黑卡。
+            val video = row.optJSONObject("video_data") ?: row
+            val parsed = seriesOf(video, row)
+            val id = parsed.id
+                .ifEmpty { row.str("series_id") }
                 .ifEmpty { row.str("book_id") }
                 .ifEmpty { row.str("book_id_str") }
             if (!id.matches(Regex("[0-9]{1,30}"))) return@mapNotNull null
             val index = (row.optInt("vid_index") - 1).coerceAtLeast(0)
             val position=if(row.has("current_play_position")) row.optLong("current_play_position")
                 else row.optLong("current_play_time")
-            AccountHistory(Series(id, "", "", "", "", ""), index, row.str("vid"),
+            val episodes = row.optInt("episode_cnt").takeIf { it>0 } ?: row.optInt("episode_count")
+            val series = parsed.copy(
+                id = id,
+                episodeCount = maxOf(parsed.episodeCount, episodes),
+            )
+            AccountHistory(series, index, row.str("vid"),
                 row.optLong("read_timestamp_ms").takeIf { it>0 } ?: row.optLong("last_watch_time"),
-                row.optInt("episode_cnt").takeIf { it>0 } ?: row.optInt("episode_count"),
+                episodes,
                 position.coerceAtLeast(0))
         }.distinctBy { it.series.id }.sortedByDescending { it.updatedAt }
     }
