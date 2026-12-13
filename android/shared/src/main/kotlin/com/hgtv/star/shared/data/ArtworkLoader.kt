@@ -55,6 +55,9 @@ class ArtworkLoader(context: Context) {
         private const val DEFAULT_WORKERS = AppConfig.Artwork.LOADER_WORKERS
 
         private const val HEAP_TIGHT_BYTES = AppConfig.Artwork.LOADER_HEAP_TIGHT_BYTES
+
+        private const val MAX_RETRIES = AppConfig.Artwork.LOADER_RETRY_COUNT
+        private const val RETRY_DELAY_MS = AppConfig.Artwork.LOADER_RETRY_DELAY_MS
     }
 
     private data class Key(val url: String, val tier: Int)
@@ -79,6 +82,13 @@ class ArtworkLoader(context: Context) {
         var applied: Key? = null
         var failed: Key? = null
         var blankAt = 0L
+        /** 失败后的自动重试次数；换 key / 重新挂窗口时清零。 */
+        var retryCount = 0
+        var retryPending = false
+        /** 尺寸还没量出来时排的下一帧请求；只兜一次，避免重复排队列。 */
+        var layoutRetryPending = false
+        /** 视图暂时离开窗口：保留绑定与监听，重新挂上时接着请求。 */
+        var detached = false
         lateinit var layout: View.OnLayoutChangeListener
         lateinit var attach: View.OnAttachStateChangeListener
     }
@@ -216,7 +226,11 @@ class ArtworkLoader(context: Context) {
         if (closed) return
         val previous = bindingByView[view]
         if (previous != null && previous.owner == owner && previous.url == url && previous.width == widthPx && previous.height == heightPx) {
+            // “applied”只表示上一轮回调认为已经上屏。切页 / 复用时 ImageView 可能
+            // 被清空但绑定还在；这时不能因为 key 相同就提前 return，否则首排会停在空图。
+            if (previous.applied != null && view.drawable == null) previous.applied = null
             previous.priority = priority.coerceIn(PRIORITY_FOCUSED, PRIORITY_PREFETCH)
+            if (previous.failed != null) previous.retryCount = 0
             previous.failed = null
             request(previous)
             return
@@ -227,8 +241,14 @@ class ArtworkLoader(context: Context) {
         val binding = Binding(view, owner, url, priority.coerceIn(PRIORITY_FOCUSED, PRIORITY_PREFETCH), widthPx, heightPx)
         binding.layout = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> request(binding) }
         binding.attach = object : View.OnAttachStateChangeListener {
-            override fun onViewAttachedToWindow(v: View) { request(binding) }
-            override fun onViewDetachedFromWindow(v: View) { unbind(binding) }
+            override fun onViewAttachedToWindow(v: View) {
+                binding.detached = false
+                // 离开窗口期间失败过的请求，回来时给一次重试机会。
+                binding.failed = null
+                binding.retryCount = 0
+                request(binding)
+            }
+            override fun onViewDetachedFromWindow(v: View) { detach(binding) }
         }
         bindingByView[view] = binding
         activeBindings += binding
@@ -280,18 +300,41 @@ class ArtworkLoader(context: Context) {
     private fun request(binding: Binding) {
         val view = binding.view.get() ?: return
         if (closed || binding.owner != owner || bindingByView[view] !== binding) return
+        if (!view.isAttachedToWindow) return
+        // attach 事件在个别 RecyclerView / 旧 ROM 上可能丢；窗口状态才是准绳。
+        binding.detached = false
         val width = if (binding.width > 0) binding.width else view.width - view.paddingLeft - view.paddingRight
         val height = if (binding.height > 0) binding.height else view.height - view.paddingTop - view.paddingBottom
-        if (width <= 0 || height <= 0) return
+        if (width <= 0 || height <= 0) {
+            // 外部列表传了显式尺寸时不会走到这里；自动量尺寸的控件在“只有一屏 /
+            // 只有一排”这种没有后续滚动事件的数据里，首帧可能 0 高。布局回调通常会
+            // 补一次，但旧 ROM / 特殊容器可能不触发，下一帧兜底。
+            if (!binding.layoutRetryPending) {
+                binding.layoutRetryPending = true
+                main.post {
+                    binding.layoutRetryPending = false
+                    request(binding)
+                }
+            }
+            return
+        }
         val (targetWidth, targetHeight) = normalize(width, height)
         val key = Key(ArtworkUrl.source(binding.url), tierOf(targetWidth))
-        if (binding.key != key) { detachJob(binding); binding.key = key; binding.failed = null; binding.blankAt = 0L }
+        if (binding.key != key) {
+            detachJob(binding)
+            binding.key = key
+            binding.failed = null
+            binding.retryCount = 0
+            binding.blankAt = 0L
+        }
+        if (binding.applied == key && view.drawable == null) binding.applied = null
         if (binding.applied == key || binding.failed == key) {
             synchronized(signal) { waiting.remove(binding) }
             return
         }
         cache.get(key)?.let { bitmap ->
             view.setImageBitmap(bitmap); binding.applied = key; binding.blankAt = 0L
+            binding.retryCount = 0
             synchronized(signal) { waiting.remove(binding) }
             return
         }
@@ -341,6 +384,29 @@ class ArtworkLoader(context: Context) {
 
     private fun diskKey(key: Key) = key.url
 
+    /**
+     * 首屏冷启动时，网络 / TLS / CDN 可能还没热起来，前几张封面会失败一次。
+     *
+     * 旧逻辑把 [Binding.failed] 当成永久失败，列表不会自己再试；用户必须滑走再滑回，
+     * 让 ViewHolder 重新绑定才会恢复。这里按次数做短暂退避重试，成功或换 key 后清零。
+     */
+    private fun scheduleRetry(binding: Binding, key: Key) {
+        if (closed || binding.retryPending || binding.retryCount >= MAX_RETRIES) return
+        binding.retryPending = true
+        binding.retryCount++
+        val delayMs = RETRY_DELAY_MS * binding.retryCount
+        main.postDelayed({
+            binding.retryPending = false
+            if (closed) return@postDelayed
+            val view = binding.view.get() ?: return@postDelayed
+            if (binding.owner != owner || bindingByView[view] !== binding) return@postDelayed
+            if (binding.key != key || binding.failed != key) return@postDelayed
+            if (!view.isAttachedToWindow) return@postDelayed
+            binding.failed = null
+            request(binding)
+        }, delayMs)
+    }
+
     private fun cancelLocked(job: Job) {
         job.cancelled = true
         pending.remove(job)
@@ -361,6 +427,7 @@ class ArtworkLoader(context: Context) {
     }
 
     private fun unbind(binding: Binding) {
+        binding.detached = true
         activeBindings.remove(binding)
         binding.view.get()?.let { view ->
             view.removeOnLayoutChangeListener(binding.layout)
@@ -369,6 +436,18 @@ class ArtworkLoader(context: Context) {
         }
         detachJob(binding)
         binding.view.clear()
+    }
+
+    /**
+     * 视图暂时离开窗口：只摘掉队列里的请求，保留绑定与 attach 监听。
+     *
+     * 之前这里直接 `unbind`，重新挂上时没有监听器再把请求接回去；
+     * RecyclerView 复用 / 页面切 tab 后卡片就停在空图（黑块）。
+     */
+    private fun detach(binding: Binding) {
+        binding.detached = true
+        synchronized(signal) { waiting.remove(binding) }
+        detachJob(binding)
     }
 
     fun cancelPage(clearMemory: Boolean = false, keepPrefetch: Boolean = false) {
@@ -391,6 +470,44 @@ class ArtworkLoader(context: Context) {
         cancelled.forEach { it.call?.cancel() }
         if (clearMemory) cache.evictAll()
         synchronized(signal) { downloaded.clear(); waiting.clear() }
+    }
+
+    /**
+     * 只取消已经离开窗口的那一页，不碰仍然 attached 的绑定。
+     *
+     * 手机主界面的滑切动画会先 attach 新页、动画结束再 remove 旧页。旧推荐页
+     * detach 时如果走 [cancelPage]，进程级 loader 会把新分类 / 榜单页刚发出的
+     * 首排请求一起解绑；用户看到的就是“新页第一排空图，滚动后重绑才恢复”。
+     * 旧页的 ImageView 此时已经 detached，[detach] 只会摘掉请求不会清位图；
+     * 这里负责把它们的活跃绑定清掉，同时取消只剩这些旧监听者的任务。
+     */
+    fun cancelDetachedPage(clearMemory: Boolean = false) {
+        timing.mark(if (clearMemory) "cancelDetachedPage(clearMemory)" else "cancelDetachedPage")
+        activeBindings.toList().forEach { binding ->
+            val view = binding.view.get()
+            // 动画里的新页仍 attached；旧页已经 remove，isAttachedToWindow=false。
+            // 新页也可能已经 bind 但还没走完 attach：这种 binding 的 detached=false，
+            // 不能因为 isAttachedToWindow=false 就当成旧页清掉，否则首排会永远停在空图。
+            if (view != null && (view.isAttachedToWindow || !binding.detached)) return@forEach
+            view?.setImageDrawable(null)
+            unbind(binding)
+        }
+        val cancelled = synchronized(signal) {
+            jobs.values.toList()
+                .filter { job ->
+                    // detach() 已经把旧监听者摘掉；若还有 attached 监听者，
+                    // 这个任务属于新页，必须让它跑完并回调。
+                    job.listeners.none { listener ->
+                        val view = listener.view.get()
+                        view != null && bindingByView[view] === listener &&
+                            (view.isAttachedToWindow || !listener.detached)
+                    }
+                }
+                .also { list -> list.forEach(::cancelLocked); signal.notifyAll() }
+        }
+        if(cancelled.isNotEmpty()) timing.pageCancel(cancelled.size)
+        cancelled.forEach { it.call?.cancel() }
+        if(clearMemory) cache.evictAll()
     }
 
     fun cancelAll(clearMemory: Boolean = false) = cancelPage(clearMemory)
@@ -528,9 +645,13 @@ class ArtworkLoader(context: Context) {
                             if (view != null && bindingByView[view] === binding && binding.key == job.key) {
                                 if (bitmap != null) {
                                     view.setImageBitmap(bitmap); binding.applied = job.key
+                                    binding.retryCount = 0
                                     binding.blankAt.takeIf { it > 0 }?.let { started -> timing.blank(now - started) }
                                     binding.blankAt = 0L
-                                } else binding.failed = job.key
+                                } else {
+                                    binding.failed = job.key
+                                    scheduleRetry(binding, job.key)
+                                }
                             }
                         }
                         scheduleRefill()

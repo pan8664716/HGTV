@@ -390,6 +390,12 @@ object AppConfig {
         /** 图片解码工作线程数。 */
         const val LOADER_WORKERS = 8
 
+        /** 单张封面加载失败后的自动重试次数。 */
+        const val LOADER_RETRY_COUNT = 2
+
+        /** 首次重试延迟；后续按次数线性退避。 */
+        const val LOADER_RETRY_DELAY_MS = 700L
+
         /** 低于这个堆上限时按低内存设备处理。 */
         const val LOADER_HEAP_TIGHT_BYTES = 256L * 1024 * 1024
 

@@ -240,7 +240,9 @@ open class PosterCardView(
     }
 
     fun setCover(url: String) {
-        if (url == cover && !coverSuspended) return
+        // 同一个 URL 也要检查 ImageView 是否真的还有图：页面切回 / 列表重绑时，
+        // ArtworkLoader 可能已经把位图摘掉，只比较 URL 会让这张卡永远停在空图。
+        if (url == cover && !coverSuspended && image.drawable != null) return
         coverSuspended = false
         cover = url
         image.setImageDrawable(null)
