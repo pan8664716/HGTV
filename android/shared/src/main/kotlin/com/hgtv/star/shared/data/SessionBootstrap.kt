@@ -91,10 +91,6 @@ object SessionBootstrap {
         // 心跳 client 的 TLS 参数与业务 client 同源（平台实现留在插件里）。
         com.hgtv.star.core.session.SessionClients.tlsConfigurator =
             { builder -> com.hgtv.star.core.HgtvTls.configure(builder) }
-        // 封面免签镜像入口：与心跳同一套 TNC 选主。
-        com.hgtv.star.core.ArtworkUrl.mirrorHostResolver = { group, fallback ->
-            com.hgtv.star.shared.session.SessionGateway.preferredHost(group) ?: fallback
-        }
         SessionBridge.state = store
         // 网络切换后 TNC 续期：随会话装配一次（原在 AppRuntime.repository 首次创建时挂）。
         installTncNetworkWatch(context)

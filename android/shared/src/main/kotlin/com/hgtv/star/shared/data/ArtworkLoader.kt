@@ -268,7 +268,7 @@ class ArtworkLoader(context: Context) {
         val tier = tierOf(targetWidth)
         val wanted = HashMap<Key, Int>(urls.size * 2)
         urls.forEachIndexed { index, url ->
-            if (url.isNotBlank()) wanted[Key(ArtworkUrl.source(url), tier)] = index
+            if (url.isNotBlank()) wanted[Key(CoverUrlRewrite.rewrite(url), tier)] = index
         }
         var dropped = 0
         var queuedCount = 0
@@ -319,7 +319,7 @@ class ArtworkLoader(context: Context) {
             return
         }
         val (targetWidth, targetHeight) = normalize(width, height)
-        val key = Key(ArtworkUrl.source(binding.url), tierOf(targetWidth))
+        val key = Key(CoverUrlRewrite.rewrite(binding.url), tierOf(targetWidth))
         if (binding.key != key) {
             detachJob(binding)
             binding.key = key
