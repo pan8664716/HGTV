@@ -104,12 +104,12 @@ internal fun TvMainActivity.handleDispatchKeyEvent(event: KeyEvent): Boolean? {
             // 搜索页：搜索键只把焦点交给输入框（语音入口已经去掉）。
             screen=="catalog" && tab==TAB_SEARCH &&
                 !(tvToolsReady && tvTools.showing) ->
-                main.post { focusHongguoKeyboard() }
+                main.post { focusTvKeyboard() }
             else -> {
                 switchTab(TAB_SEARCH)
                 // 搜索页带着上一次的关键词进来时，输入框不会自动取焦点（见 searchBar 的
                 // requestFocus 条件）；用户按搜索键的意图是「来打字 / 说话」，这里补一次。
-                main.post { focusHongguoKeyboard() }
+                main.post { focusTvKeyboard() }
             }
         }
         return true

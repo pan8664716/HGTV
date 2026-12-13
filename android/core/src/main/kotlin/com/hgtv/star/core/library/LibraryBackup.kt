@@ -308,7 +308,7 @@ data class BackupSettings(val quality: Int=1080,val speed: Float=1f,val autoNext
      */
     val danmakuEffects: Boolean=true,
     /** 电视搜索键盘：后加字段，旧备份默认 HG 键盘。 */
-    val searchKeyboard: SearchKeyboard=SearchKeyboard.HONGGUO,
+    val searchKeyboard: SearchKeyboard=SearchKeyboard.BUILTIN,
     /**
      * 弹幕首行避开播放页顶部的剧名 / 剧集 / 网速 / 时间。
      *

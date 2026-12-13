@@ -15,8 +15,8 @@ import com.hgtv.star.tv.TV_CARD_BAND_DP
 import com.hgtv.star.tv.gridContentWidth
 import com.hgtv.star.tv.gridColumns
 import com.hgtv.star.tv.wireSearchHeadDown
-import com.hgtv.star.tv.wireHongguoKeyboardFocus
-import com.hgtv.star.tv.hongguoKeyboardMode
+import com.hgtv.star.tv.wireTvKeyboardFocus
+import com.hgtv.star.tv.tvKeyboardMode
 import com.hgtv.star.tv.noteSearchRowFocused
 import com.hgtv.star.tv.GRID_WINDOW_MAX_ROWS
 import com.hgtv.star.tv.GRID_WINDOW_MIN_ROWS
@@ -693,7 +693,7 @@ fun TvMainActivity.wireGridFocus(prev: View?,next: View?) {
     }
     // 搜索页：输入框与「搜索 / 历史 / 手机输入」都在导航栏里，按下键一律先落进
     // 输入框下面那一行（提示词 / 热搜词），没有那一行时直接进内容第一张卡。
-    if(!hongguoKeyboardMode()) {
+    if(!tvKeyboardMode()) {
         val hintDown=suggestButtons.firstOrNull()?.id ?: first
         searchInput?.nextFocusDownId=hintDown
         searchButton?.nextFocusDownId=hintDown
@@ -704,7 +704,7 @@ fun TvMainActivity.wireGridFocus(prev: View?,next: View?) {
     suggestButtons.forEach { it.nextFocusDownId=first }
     // 列表最后一行按下键落在底部「展示更多」上，再按一次（确认或下键）就追加下一页。
     moreButton?.nextFocusUpId=rows.last().cards.firstOrNull()?.id ?: first
-    if(tab==TAB_SEARCH && hongguoKeyboardMode()) wireHongguoKeyboardFocus()
+    if(tab==TAB_SEARCH && tvKeyboardMode()) wireTvKeyboardFocus()
 }
 /**
  * 已显示进度。榜单自带总页数，所以能给「N / M 部」；

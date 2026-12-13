@@ -142,7 +142,7 @@ fun TvMainActivity.ensureSearchCollector() {
         StartupTrace.mark("main.collector.search.start")
         searchController.state.collect { state ->
             if(screen!="catalog" || tab!=TAB_SEARCH) return@collect
-            if(hongguoKeyboardMode()) {
+            if(tvKeyboardMode()) {
                 // 中间那一列：有输入是联想词，没有输入是搜索记录（见 renderHongguoSideList）。
                 renderHongguoSideList()
                 return@collect
@@ -263,8 +263,8 @@ fun TvMainActivity.releaseCatalogViews() {
     categoryFilterButtons.clear()
     cancelSearchInputMethod()
     searchInput=null; searchButton=null; voiceButton=null; searchActions.clear()
-    hongguoKeyboard=null; hongguoHistoryColumn=null
-    hongguoResultsColumn=null; hongguoSwitch=null
+    tvKeyboard=null; tvHistoryColumn=null
+    tvResultsColumn=null; tvSwitch=null
     suggestRow=null; suggestViewport=null; suggestLine=null; suggestButtons.clear()
     // 提示词那一行连同在途的请求一起作废：它属于上一页的输入框，换页后不该再往新页面里塞。
     suggestRun.getAndSet(null)?.let { main.removeCallbacks(it) }

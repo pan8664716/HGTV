@@ -174,7 +174,7 @@ const val GRID_COLUMNS_DEFAULT=com.hgtv.star.core.AppConfig.Ui.GRID_COLUMNS_DEFA
  */
 val TvMainActivity.gridColumns: Int
     get() = when {
-        tab==TAB_SEARCH && collection==null && hongguoKeyboardMode() -> 3
+        tab==TAB_SEARCH && collection==null && tvKeyboardMode() -> 3
         library.isLoaded -> library.homeColumns.coerceIn(4, 8)
         else -> GRID_COLUMNS_DEFAULT
     }

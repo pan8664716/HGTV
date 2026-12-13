@@ -258,7 +258,7 @@ class SettingsController(
         library.recommendGender = ""
         library.recommendHorizontalOnly = false
         library.searchSource = SearchSource.APP
-        library.searchKeyboard = SearchKeyboard.HONGGUO
+        library.searchKeyboard = SearchKeyboard.BUILTIN
         library.debugMode = false
         library.reduceAnim = false
         TvThemeStore.save(context, TvTheme.DEEP_SEA_BLUE)

@@ -11,16 +11,16 @@ import com.hgtv.star.tv.list.gridCards
 import com.hgtv.star.tv.list.showCatalog
 
 /** 当前搜索页是否用自绘键盘；书库未加载完成时沿用系统键盘页面。 */
-fun TvMainActivity.hongguoKeyboardMode(): Boolean =
-    libraryReady && library.isLoaded && library.searchKeyboard==SearchKeyboard.HONGGUO
+fun TvMainActivity.tvKeyboardMode(): Boolean =
+    libraryReady && library.isLoaded && library.searchKeyboard==SearchKeyboard.BUILTIN
 
 /** 设置页与键盘上的切换：写盘之后立刻重建搜索页。 */
-fun TvMainActivity.setSearchKeyboard(useHongguo: Boolean) {
-    val next=if(useHongguo) SearchKeyboard.HONGGUO else SearchKeyboard.SYSTEM
+fun TvMainActivity.setSearchKeyboard(useBuiltin: Boolean) {
+    val next=if(useBuiltin) SearchKeyboard.BUILTIN else SearchKeyboard.SYSTEM
     if(library.searchKeyboard==next) return
     library.searchKeyboard=next
     if(tab==TAB_SEARCH) {
-        hongguoDraft=if(useHongguo) query else ""
+        tvDraft=if(useBuiltin) query else ""
         showCatalog()
     } else showHint("默认输入法已切换为${next.label}")
 }
@@ -33,7 +33,7 @@ fun TvMainActivity.setSearchKeyboard(useHongguo: Boolean) {
  * 搜索框也跟着往左平移了一段。
  */
 fun TvMainActivity.keyboardSwitchButton(): View {
-    val hongguo=hongguoKeyboardMode()
+    val hongguo=tvKeyboardMode()
     val label=if(hongguo) UiText.get(com.hgtv.star.shared.R.string.ui_0345) else UiText.get(com.hgtv.star.shared.R.string.ui_0292)
     return IconButton(this,com.hgtv.star.shell.R.drawable.ic_toolbar_keyboard,"切换到$label") {
         setSearchKeyboard(!hongguo)
@@ -43,20 +43,20 @@ fun TvMainActivity.keyboardSwitchButton(): View {
 }
 
 /** 自绘键盘只输入英文字符；字符写入搜索框后触发联想提示词。 */
-fun TvMainActivity.appendHongguoDraft(value: String) {
-    val next=(hongguoDraft+value).take(80)
-    hongguoDraft=next
-    hongguoKeyboard?.draft=next
-    syncHongguoInput(next)
-    updateHongguoSuggestions(next)
+fun TvMainActivity.appendTvDraft(value: String) {
+    val next=(tvDraft+value).take(80)
+    tvDraft=next
+    tvKeyboard?.draft=next
+    syncTvInput(next)
+    updateTvSuggestions(next)
 }
 
-fun TvMainActivity.setHongguoDraft(value: String) {
+fun TvMainActivity.setTvDraft(value: String) {
     val next=value.take(80)
-    hongguoDraft=next
-    hongguoKeyboard?.draft=next
-    syncHongguoInput(next)
-    updateHongguoSuggestions(next)
+    tvDraft=next
+    tvKeyboard?.draft=next
+    syncTvInput(next)
+    updateTvSuggestions(next)
 }
 
 /**
@@ -65,7 +65,7 @@ fun TvMainActivity.setHongguoDraft(value: String) {
  * HG键盘模式下那个框**只负责显示**（不可聚焦、不弹系统输入法，见 [searchBar]），
  * 字符由左侧键盘写进来；因此这里必须跟着草稿走，否则用户看到的是一行不会变的字。
  */
-private fun TvMainActivity.syncHongguoInput(value: String) {
+private fun TvMainActivity.syncTvInput(value: String) {
     val input=searchInput as? EditText ?: return
     if(input.text.toString()==value) return
     input.setText(value)
@@ -73,7 +73,7 @@ private fun TvMainActivity.syncHongguoInput(value: String) {
 }
 
 /** 输入框只跟着字符变化；联想词由 [renderHongguoSideList] 铺在中间那一列。 */
-private fun TvMainActivity.updateHongguoSuggestions(text: String) {
+private fun TvMainActivity.updateTvSuggestions(text: String) {
     if(text.trim().isEmpty()) {
         searchController.scheduleSuggestions("",SUGGEST_COUNT,0L)
         renderHongguoSideList()
@@ -82,9 +82,9 @@ private fun TvMainActivity.updateHongguoSuggestions(text: String) {
 }
 
 fun TvMainActivity.searchHongguoDraft() {
-    val clean=hongguoDraft.trim()
-    if(clean.isEmpty()) { showSearchHistory(hongguoKeyboard?.view ?: root); return }
-    hongguoDraft=clean
+    val clean=tvDraft.trim()
+    if(clean.isEmpty()) { showSearchHistory(tvKeyboard?.view ?: root); return }
+    tvDraft=clean
     runSearch(clean)
 }
 
@@ -96,7 +96,7 @@ fun TvMainActivity.searchHongguoDraft() {
  */
 fun TvMainActivity.renderHongguoSideList() {
     val state=searchController.state.value
-    val typed=hongguoDraft.trim()
+    val typed=tvDraft.trim()
     if(typed.isEmpty()) {
         val items=state.emptyPrompts()
         // 空输入时把本机记录与系统推荐（热门标签）并列铺出来；热词还没取过就顺手取一次（loadHot 自带去重）。
@@ -126,7 +126,7 @@ fun TvMainActivity.renderHongguoSideList() {
  * 否则这一列会长时间只有一行静止的小字，看起来像「卡住了」。
  */
 private fun TvMainActivity.renderHongguoList(items: List<String>,emptyHint: String,loading: Boolean=false) {
-    val column=hongguoHistoryColumn ?: return
+    val column=tvHistoryColumn ?: return
     column.removeAllViews()
     if(items.isEmpty()) {
         if(loading) {
@@ -137,7 +137,7 @@ private fun TvMainActivity.renderHongguoList(items: List<String>,emptyHint: Stri
         } else {
             column.addView(text(emptyHint,13f,TvStyle.muted),lp(-1,-2))
         }
-        wireHongguoKeyboardFocus()
+        wireTvKeyboardFocus()
         return
     }
     items.take(30).forEachIndexed { index,word ->
@@ -162,25 +162,25 @@ private fun TvMainActivity.renderHongguoList(items: List<String>,emptyHint: Stri
         }
         column.addView(chip,lp(-1,-2).apply { if(index>0) topMargin=dp(2) })
     }
-    wireHongguoKeyboardFocus()
-    // 这一列刚重建时芯片还没挂上窗口，[HongguoKeyboard.wireSideLeft] 要靠屏幕坐标，
+    wireTvKeyboardFocus()
+    // 这一列刚重建时芯片还没挂上窗口，[TvKeyboard.wireSideLeft] 要靠屏幕坐标，
     // 那一刻量不出来；等这一帧布局跑完再按真实位置接一次「按左回到同一高度那一格」。
-    column.post { if(hongguoHistoryColumn===column) wireHongguoKeyboardFocus() }
+    column.post { if(tvHistoryColumn===column) wireTvKeyboardFocus() }
 }
 
 /** 点中间那一列的一条：草稿换成这个词并立刻搜索。 */
 private fun TvMainActivity.pickHongguoSideWord(word: String) {
-    hongguoDraft=word
-    hongguoKeyboard?.draft=word
-    syncHongguoInput(word)
+    tvDraft=word
+    tvKeyboard?.draft=word
+    syncTvInput(word)
     runSearch(word)
 }
 
 /** 结果栅格异步铺好之后，把键盘、中间那一列与结果卡片的左右焦点接起来。 */
-fun TvMainActivity.wireHongguoKeyboardFocus() {
-    if(!hongguoKeyboardMode() || screen!="catalog" || tab!=TAB_SEARCH) return
-    val keyboard=hongguoKeyboard ?: return
-    val column=hongguoHistoryColumn ?: return
+fun TvMainActivity.wireTvKeyboardFocus() {
+    if(!tvKeyboardMode() || screen!="catalog" || tab!=TAB_SEARCH) return
+    val keyboard=tvKeyboard ?: return
+    val column=tvHistoryColumn ?: return
     val side=(0 until column.childCount).map { column.getChildAt(it) }.filter { it.isFocusable }
     val firstCard=gridCards().firstOrNull()
     val sideFirst=side.firstOrNull()
@@ -197,7 +197,7 @@ fun TvMainActivity.wireHongguoKeyboardFocus() {
     // 按下去要回到键盘，而不是落到右侧结果的第一张卡上。
     val firstKey=keyboard.firstKeyId
     if(firstKey!=View.NO_ID) {
-        listOfNotNull(hongguoSwitch,searchInput).forEach { it.nextFocusDownId=firstKey }
+        listOfNotNull(tvSwitch,searchInput).forEach { it.nextFocusDownId=firstKey }
         searchActions.forEach { it.nextFocusDownId=firstKey }
     }
 }

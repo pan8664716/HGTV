@@ -52,11 +52,11 @@ private class TvSearchEditText(
 
 fun TvMainActivity.searchBar(top: LinearLayout,requestFocus: Boolean) {
     // HG键盘模式下这一行照建（顶栏与系统键盘模式完全一致），但输入框改成**只显示的镜子**：
-    // 字符由左侧键盘写进来（见 syncHongguoInput），它自己不可聚焦、也不弹系统输入法。
+    // 字符由左侧键盘写进来（见 syncTvInput），它自己不可聚焦、也不弹系统输入法。
     // 不这么做的话，同一页会有两个输入入口，焦点在两者之间来回跳、系统输入法还会盖住键盘。
     // 判据与 [showCatalog] 里那个 `hongguo` 完全一致：本机集合页（收藏 / 历史）虽然也在
     // 搜索这个标签下，但它不是搜索页，输入框要照常可用。
-    val hongguo=hongguoKeyboardMode() && collection==null
+    val hongguo=tvKeyboardMode() && collection==null
     // 搜索框与同一行的按钮共用一套尺寸令牌：48dp 底板、胶囊圆角、左右 28dp 内边距，
     // 因此输入框和「搜索 / 历史」在一条基线上；差别只在「凹槽 vs 凸起」这一层语义。
     val searchBand=dp(TvStyle.SOFT_BAND)
@@ -74,7 +74,7 @@ fun TvMainActivity.searchBar(top: LinearLayout,requestFocus: Boolean) {
                 android.text.style.AbsoluteSizeSpan(designPx(SEARCH_HINT_TEXT),false),
                 0,length,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
-        setText(if(hongguo) hongguoDraft else query)
+        setText(if(hongguo) tvDraft else query)
         designTextSize(SEARCH_INPUT_TEXT); setTypeface(typeface,Typeface.BOLD)
         setTextColor(TvStyle.text); setHintTextColor(TvStyle.muted); isSingleLine=true; maxLines=1
         ellipsize=TextUtils.TruncateAt.END
@@ -115,7 +115,7 @@ fun TvMainActivity.searchBar(top: LinearLayout,requestFocus: Boolean) {
             if(hongguo) {
                 // 外接硬件键盘有可能直接改过这一行（与草稿不一致），先同步再搜。
                 val typed=text.toString()
-                if(typed!=hongguoDraft) setHongguoDraft(typed)
+                if(typed!=tvDraft) setTvDraft(typed)
                 searchHongguoDraft()
             } else focusSearchInput()
         }
@@ -211,7 +211,7 @@ fun TvMainActivity.searchBar(top: LinearLayout,requestFocus: Boolean) {
         // 紧挨着读起来才是一组；放在输入框和「搜索」之间会把输入与它的动作拆开。
         if(collection==null) {
             val switch=keyboardSwitchButton()
-            hongguoSwitch=switch
+            tvSwitch=switch
             gapInto(top,switch,lp(-2,-2),TvStyle.GAP_BLOCK)
         }
     }
@@ -234,7 +234,7 @@ fun TvMainActivity.searchBar(top: LinearLayout,requestFocus: Boolean) {
         }
     }
     // 打字就取提示词（去抖）；页面重建后监听器跟着输入框一起换新的。
-    // HG键盘模式下不挂：那个框的字符是键盘写进来的，联想词由 `updateHongguoSuggestions`
+    // HG键盘模式下不挂：那个框的字符是键盘写进来的，联想词由 `updateTvSuggestions`
     // 直接驱动中间那一列，再挂一条监听会变成同一次输入发两遍请求。
     if(!hongguo) input.addTextChangedListener(object: android.text.TextWatcher {
         override fun beforeTextChanged(s: CharSequence?,start: Int,count: Int,after: Int) {}
@@ -256,7 +256,7 @@ fun TvMainActivity.searchBar(top: LinearLayout,requestFocus: Boolean) {
     // 点击输入框 / 按确认 / 按搜索键仍走 [focusSearchInput] 的重试链路。
     // HG键盘模式下输入框不可聚焦，焦点直接交给左侧键盘的第一格。
     if(requestFocus) input.post {
-        if(hongguo) hongguoKeyboard?.focusFirstKey()
+        if(hongguo) tvKeyboard?.focusFirstKey()
         else if(input.attachedToWindow) {
             input.requestFocus()
             focusSearchInput(120L)
@@ -273,7 +273,7 @@ fun TvMainActivity.searchBar(top: LinearLayout,requestFocus: Boolean) {
  */
 fun TvMainActivity.focusSearchInput(delayMs: Long=0L) {
     // HG键盘模式下「聚焦输入框」= 把焦点交给键盘：那个框本身不可聚焦。
-    if(hongguoKeyboardMode()) { hongguoKeyboard?.focusFirstKey(); return }
+    if(tvKeyboardMode()) { tvKeyboard?.focusFirstKey(); return }
     val input=searchInput as? EditText ?: return
     val token=++searchImeToken
     val request=Runnable { requestSearchInputMethod(input,3,token) }
@@ -341,7 +341,7 @@ fun TvMainActivity.fitSearchRow(top: LinearLayout) {
         //
         // 三栏那一行比本行多出一个内容缩进（负外边距，见 `showCatalog`），因此键盘栏宽要按
         // 「本行宽度 + 缩进」算；目标右缘换算回本行坐标要再减掉这个缩进。
-        if(hongguoKeyboardMode() && collection==null) {
+        if(tvKeyboardMode() && collection==null) {
             val inset=pageInset()-pageBleed()
             val rowWidth=view.width+inset
             val targetRight=(rowWidth*2f/7f).toInt()-inset
@@ -434,8 +434,8 @@ fun TvMainActivity.clearSearchBoxOnResults() {
     if(isDestroyed || screen!="catalog" || tab!=TAB_SEARCH) return
     // HG键盘：焦点离开键盘进到结果第二行，就把草稿清掉——
     // 中间那一列因此从「联想词」回到「搜索记录」，正是用户「不打了、开始看结果」时该看到的内容。
-    if(hongguoKeyboardMode()) {
-        if(hongguoDraft.isNotEmpty()) setHongguoDraft("")
+    if(tvKeyboardMode()) {
+        if(tvDraft.isNotEmpty()) setTvDraft("")
         return
     }
     val input=searchInput as? EditText ?: return
@@ -443,11 +443,11 @@ fun TvMainActivity.clearSearchBoxOnResults() {
     input.setText("")
 }
 /** 两套键盘共用的焦点入口：HG键盘聚焦首字母，系统键盘仍走原来的输入框。 */
-fun TvMainActivity.focusHongguoKeyboard() {
-    if(!hongguoKeyboardMode()) { focusSearchInput(); return }
+fun TvMainActivity.focusTvKeyboard() {
+    if(!tvKeyboardMode()) { focusSearchInput(); return }
     // HG键盘模式下系统输入法一律按下去：焦点交给自绘键盘，系统键盘不许冒出来。
     hideSystemKeyboard()
-    hongguoKeyboard?.focusFirstKey()
+    tvKeyboard?.focusFirstKey()
 }
 /**
  * 搜索页空输入时，输入框下面那一行铺**本机搜索记录**。
@@ -644,11 +644,11 @@ fun TvMainActivity.renderHintRow(items: List<String>) {
 }
 fun TvMainActivity.runSearch(value: String) {
     val clean=value.trim(); if(clean.isEmpty() || clean.length>80) return
-    if(hongguoKeyboardMode()) {
-        hongguoDraft=clean
+    if(tvKeyboardMode()) {
+        tvDraft=clean
         // 这一次是**用户主动搜的**：结果落地后焦点交给第一张卡（见 seriesList 的落点分支）。
         // 其余重建（追加一页、联想词刷新）不动焦点，免得把正在打字的人踢走。
-        hongguoLandFirstCard=true
+        tvLandFirstCard=true
         searchController.remember(clean); query=clean; tab=1; page=1; catalogFocus=""; showCatalog(true)
         return
     }
@@ -670,7 +670,7 @@ fun TvMainActivity.showDefaultKeyboardPicker(anchor: TextView) {
     val labels=options.map { if(it==library.searchKeyboard) "${it.label}（当前）" else it.label }
     tvTools.choose(UiText.get(com.hgtv.star.shared.R.string.ui_0352),labels,anchor,{ index ->
         val selected=options[index]
-        setSearchKeyboard(selected==SearchKeyboard.HONGGUO)
+        setSearchKeyboard(selected==SearchKeyboard.BUILTIN)
         anchor.text=UiText.get(com.hgtv.star.shared.R.string.ui_0277, selected.label)
         anchor.contentDescription=UiText.get(com.hgtv.star.shared.R.string.ui_0278, selected.label)
     },subtitle=UiText.get(com.hgtv.star.shared.R.string.ui_0293))

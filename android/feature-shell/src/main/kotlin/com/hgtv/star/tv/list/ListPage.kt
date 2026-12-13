@@ -84,12 +84,12 @@ import com.hgtv.star.tv.restoreChipFocus
 import com.hgtv.star.tv.row
 import com.hgtv.star.tv.scheduleSuggestions
 import com.hgtv.star.tv.searchBar
-import com.hgtv.star.tv.HongguoKeyboard
-import com.hgtv.star.tv.hongguoKeyboardMode
+import com.hgtv.star.tv.TvKeyboard
+import com.hgtv.star.tv.tvKeyboardMode
 import com.hgtv.star.tv.renderHongguoSideList
-import com.hgtv.star.tv.wireHongguoKeyboardFocus
-import com.hgtv.star.tv.appendHongguoDraft
-import com.hgtv.star.tv.setHongguoDraft
+import com.hgtv.star.tv.wireTvKeyboardFocus
+import com.hgtv.star.tv.appendTvDraft
+import com.hgtv.star.tv.setTvDraft
 import com.hgtv.star.tv.searchHongguoDraft
 import com.hgtv.star.tv.setSearchKeyboard
 import com.hgtv.star.tv.hideSystemKeyboard
@@ -141,7 +141,7 @@ fun TvMainActivity.showCatalog(
     if(screen=="recommend") return
     if(!load && !keepChip) { focusFirstCardOnLanding=false; chipFocusKey=null }
     initialCatalogPending=false; restoreStoppedPage=false; pendingDetail=null
-    val hongguo=tab==TAB_SEARCH && collection==null && hongguoKeyboardMode()
+    val hongguo=tab==TAB_SEARCH && collection==null && tvKeyboardMode()
     if(hongguo) { topArea.clear(); topAreaHidden=false; keepTopAreaState=false }
     val appending=load && appendCatalog() && page>1 && catalog.isNotEmpty()
     val home=tab==TAB_HOME && collection==null && page==1
@@ -165,7 +165,7 @@ fun TvMainActivity.showCatalog(
         setPadding(pageBleed(),0,pageBleed()-dp(TvStyle.SOFT_BAND),0)
     }
     val searchPage=tab==TAB_SEARCH && collection==null
-    hongguoSwitch=null
+    tvSwitch=null
     if(!searchPage || !hongguo) top.addView(text(pageTitle(),30f,TvStyle.textStrong).apply {
         setTypeface(typeface,Typeface.BOLD)
         setPadding(0, 0, dp(AppConfig.Ui.Tv.PAD_XS), 0)
@@ -622,20 +622,20 @@ fun TvMainActivity.showCatalog(
             setPadding(dp(TvStyle.GAP_TIGHT),0,dp(TvStyle.GAP_TIGHT),dp(TvStyle.GAP_INLINE))
         }
         val resultsColumn=column()
-        val keyboard=HongguoKeyboard(this,
-            onLetter={ letter -> appendHongguoDraft(letter) },
-            onDelete={ setHongguoDraft(hongguoDraft.dropLast(1)) },
-            onClear={ setHongguoDraft("") },
+        val keyboard=TvKeyboard(this,
+            onLetter={ letter -> appendTvDraft(letter) },
+            onDelete={ setTvDraft(tvDraft.dropLast(1)) },
+            onClear={ setTvDraft("") },
             onSearch={ searchHongguoDraft() },
             onPhoneInput={
-                tvTools.phoneInput(hongguoKeyboard?.view) { word ->
+                tvTools.phoneInput(tvKeyboard?.view) { word ->
                     showHint("已从手机收到「$word」")
-                    setHongguoDraft(word)
+                    setTvDraft(word)
                     searchHongguoDraft()
                 }
             },
             onSwitchKeyboard={ setSearchKeyboard(false) })
-        keyboard.draft=hongguoDraft
+        keyboard.draft=tvDraft
         keyboardColumn.addView(keyboard.view,LinearLayout.LayoutParams(-1,-1))
         val sideScroll=ScrollView(this).apply {
             isVerticalScrollBarEnabled=false
@@ -655,15 +655,15 @@ fun TvMainActivity.showCatalog(
             weight=1f
             leftMargin=-(pageInset()-pageBleed())
         })
-        hongguoKeyboard=keyboard
-        hongguoHistoryColumn=sideList
-        hongguoResultsColumn=resultsColumn
+        tvKeyboard=keyboard
+        tvHistoryColumn=sideList
+        tvResultsColumn=resultsColumn
         resultsColumn.addView(body,LinearLayout.LayoutParams(-1,0).apply { weight=1f })
         searchController.refreshHistory()
         renderHongguoSideList()
-        if(hongguoDraft.isNotBlank()) searchController.scheduleSuggestions(hongguoDraft,SUGGEST_COUNT,SUGGEST_DEBOUNCE)
-        keyboard.view.post { wireHongguoKeyboardFocus() }
-        keyboard.view.post { if(hongguoKeyboardMode() && screen=="catalog" && tab==TAB_SEARCH) hideSystemKeyboard() }
+        if(tvDraft.isNotBlank()) searchController.scheduleSuggestions(tvDraft,SUGGEST_COUNT,SUGGEST_DEBOUNCE)
+        keyboard.view.post { wireTvKeyboardFocus() }
+        keyboard.view.post { if(tvKeyboardMode() && screen=="catalog" && tab==TAB_SEARCH) hideSystemKeyboard() }
     } else container.addView(body,lp(-1,0).apply { weight=1f })
     if(localCatalog()) {
         catalog=localItems(); ranking=null; page=1; hasMore=false

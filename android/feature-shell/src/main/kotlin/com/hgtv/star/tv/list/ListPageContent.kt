@@ -90,7 +90,7 @@ fun TvMainActivity.seriesList(body: LinearLayout,focusNav: Boolean,focusType: Bo
             return
         }
         if(loading) loading(list) else message(list,when {
-            tab==TAB_SEARCH -> if(hongguoKeyboardMode()) "用左侧键盘输入字符，按「搜索」查看结果" else if(query.isBlank()) "输入关键词后按「搜索」；遥控器用方向键选字，也可外接键盘" else "没有找到相关剧集，换个关键词试试"
+            tab==TAB_SEARCH -> if(tvKeyboardMode()) "用左侧键盘输入字符，按「搜索」查看结果" else if(query.isBlank()) "输入关键词后按「搜索」；遥控器用方向键选字，也可外接键盘" else "没有找到相关剧集，换个关键词试试"
             tab==TAB_CATEGORY -> "${categoryDescription()}暂时没有内容"
             collection=="favorites" -> "在剧集详情中选择收藏，喜欢的剧就会出现在这里"
             collection=="history" -> when(accountHistoryFilter) {
@@ -109,16 +109,16 @@ fun TvMainActivity.seriesList(body: LinearLayout,focusNav: Boolean,focusType: Bo
         if(appendCatalog() && hasMore && !autoAppendCatalog()) addButton(list,moreLabel()) { loadMore() }
         if(autoAppendCatalog() && hasMore) message(list,UiText.get(com.hgtv.star.shared.R.string.ui_0054))
         focusFirstCardOnLanding=false
-        ensureFocusView { hongguoKeyboard?.view?.takeIf { it.childCount>0 }?.let { keyboard ->
-            hongguoKeyboard?.focusFirstKey(); keyboard
+        ensureFocusView { tvKeyboard?.view?.takeIf { it.childCount>0 }?.let { keyboard ->
+            tvKeyboard?.focusFirstKey(); keyboard
         } ?: chipControl(chipFocusKey) ?: firstHeadControl() ?: navEntry() }
         return
     }
     val columns=gridColumns
     val cardSpec=ShellConfigStore.get(this).cardSpec()
     val gap=dp(CardContainers.grid(columns,8,cardSpec.spacing).gapDp)
-    val gridWidth=if(hongguoKeyboardMode() && tab==TAB_SEARCH && collection==null) {
-        (hongguoResultsColumn?.width ?: 0).takeIf { it>0 }?.let {
+    val gridWidth=if(tvKeyboardMode() && tab==TAB_SEARCH && collection==null) {
+        (tvResultsColumn?.width ?: 0).takeIf { it>0 }?.let {
             (it - 2 * dp(TvStyle.FOCUS_BLEED) - dp(AppConfig.Ui.Tv.PAD_XS)).coerceAtLeast(dp(AppConfig.Ui.Tv.HOME_MIN_CONTENT_WIDTH))
         } ?: run {
             val room=(resources.displayMetrics.widthPixels-2*(pageInset()-pageBleed())-4*gap).coerceAtLeast(dp(AppConfig.Ui.Tv.HOME_MIN_CONTENT_WIDTH))
@@ -175,15 +175,15 @@ fun TvMainActivity.seriesList(body: LinearLayout,focusNav: Boolean,focusType: Bo
     }
     list.postDelayed({ if(catalogScroll===scroll) gridRestoring=false },400)
     when {
-        hongguoKeyboardMode() && tab==TAB_SEARCH && collection==null -> {
-            val landFirst=hongguoLandFirstCard
-            hongguoLandFirstCard=false
+        tvKeyboardMode() && tab==TAB_SEARCH && collection==null -> {
+            val landFirst=tvLandFirstCard
+            tvLandFirstCard=false
             scroll.post {
                 if(catalogScroll!==scroll) return@post
                 if(landFirst) {
                     ensureFocus { focusGridIndex(0,false) }
-                    if(!focusHeld()) hongguoKeyboard?.focusFirstKey()
-                } else hongguoKeyboard?.focusFirstKey()
+                    if(!focusHeld()) tvKeyboard?.focusFirstKey()
+                } else tvKeyboard?.focusFirstKey()
             }
         }
         focusType -> firstHeadControl()?.let { focusHead(it) }

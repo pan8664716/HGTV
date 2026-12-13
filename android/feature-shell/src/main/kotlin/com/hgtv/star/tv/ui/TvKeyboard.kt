@@ -51,7 +51,7 @@ private const val CAPTION_OFFSET=16
  * 只负责「把字符排好、把按键交给调用方」：字符怎么写进输入框、联想词怎么铺，
  * 全在 `detail/HongguoSearchPage.kt` 里。
  */
-class HongguoKeyboard(
+class TvKeyboard(
     private val activity: TvMainActivity,
     private val onLetter: (String)->Unit,
     private val onDelete: ()->Unit,
@@ -253,7 +253,7 @@ class HongguoKeyboard(
      * 焦点会「斜着跳一大截」到最左下角去。这里按屏幕坐标比较纵向中心，
      * 取纵向最接近的那一行，横向落在它的最后一格——方向上是连续的一步。
      *
-     * 只在两边都已经布局过之后调用（[TvMainActivity.wireHongguoKeyboardFocus] 是在 post 里跑的）。
+     * 只在两边都已经布局过之后调用（[TvMainActivity.wireTvKeyboardFocus] 是在 post 里跑的）。
      */
     fun wireSideLeft(side: List<View>) {
         if(side.isEmpty() || keyRows.isEmpty()) return
