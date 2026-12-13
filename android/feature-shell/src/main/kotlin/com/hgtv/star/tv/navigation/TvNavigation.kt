@@ -116,7 +116,7 @@ fun TvMainActivity.switchTab(next: Int) {
 }
 /**
  * 切换排行榜页看的榜单。榜单入口来自当前插件（[com.hgtv.star.shared.content.ContentService.rankTabs]），
- * 不再写死红果的八个枚举；首页剧架仍按旧 [RankBoard] 走 [switchRankBoard] 包装。
+ * 体裁数量与标题由当前内容平台声明；壳层不写死任何平台的枚举。
  */
 fun TvMainActivity.switchRankTab(tab: RankTab,fromHome: Boolean=false) {
     if(rankTab.id==tab.id && !fromHome && this.tab==TAB_RANK) return

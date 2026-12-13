@@ -51,7 +51,7 @@ import kotlinx.coroutines.withContext
  * 分类页：**完全按 TV 端的两层筛选结构**。
  *
  * ```
- * ① 体裁（常驻）：推荐 / 漫剧 / AI剧 / 真人      ← CategoryGenres.options，顺序固定
+ * ① 体裁（常驻）：由当前内容平台的 catalogTabs() 声明
  * ② 细分筛选行：主题 / 设定 / 背景 / 推荐 / 受众 / 时间 / 状态
  *                                               ← 接口 selector_rows（need_selector_panel=true）
  * ③ 三列海报
@@ -59,7 +59,7 @@ import kotlinx.coroutines.withContext
  *
  * 与 TV 一致的三条规则：
  *
- * * 体裁的**四枚固定顺序**是写死的（`CategoryGenres.options`），不跟接口返回顺序走；
+ * * 体裁顺序来自插件声明，壳层不写死；
  * * 细分行**随体裁变化**：换体裁时清掉 theme / role / epoch / creationStatus，
  *   并读取对应面板（首次请求接口，之后直接使用分类缓存）；
  * * 每行开头都有「全部」，语义是「不传这个维度」。

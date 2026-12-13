@@ -6,7 +6,6 @@ import com.hgtv.star.core.CatalogPage
 import com.hgtv.star.core.CatalogPageCache
 import com.hgtv.star.core.ComicRanking
 import com.hgtv.star.core.RANK_PAGE_SIZE
-import com.hgtv.star.core.RankBoard
 import com.hgtv.star.core.Series
 import com.hgtv.star.core.content.platform.rankingToJson
 import com.hgtv.star.shared.content.ContentService
@@ -28,8 +27,6 @@ interface RankBackend {
 
 class ServiceRankBackend(
     private val hiddenProvider: () -> Set<String> = { emptySet() },
-    private val legacyCached: (RankBoard) -> CatalogPage? = { null },
-    private val legacySaver: (RankBoard, CatalogPage) -> Unit = { _, _ -> },
 ) : RankBackend {
     override fun rankTabs(sourceId: String): List<RankTab> = ContentService.rankTabs(sourceId)
 
@@ -47,20 +44,12 @@ class ServiceRankBackend(
         extras = extras,
     )
 
-    override fun loadCachedRank(board: RankTab): CatalogPage? {
-        CatalogPageCache.loadRank(board.id, board.sourceId)?.let { return it }
-        // 旧数据兼容：board.id 命中旧 RankBoard 枚举时才走 legacy 路径；
-        // 其他平台的 id 不可能匹配，自然跳过。
-        val legacy = RankBoard.entries.firstOrNull { it.storedValue == board.id } ?: return null
-        return legacyCached(legacy)
-    }
+    override fun loadCachedRank(board: RankTab): CatalogPage? =
+        CatalogPageCache.loadRank(board.id, board.sourceId)
 
     override fun saveCachedRank(board: RankTab, page: CatalogPage) {
         if (page.items.isEmpty()) return
         CatalogPageCache.saveRank(board.id, page, board.sourceId)
-        RankBoard.entries.firstOrNull { it.storedValue == board.id }?.let { legacy ->
-            legacySaver(legacy, page)
-        }
     }
 
     override fun filterVisible(page: CatalogPage): CatalogPage =
