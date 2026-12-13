@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.hgtv.star.shared.data
 
-import com.hgtv.star.core.DeviceIdRules
 
 /**
  * 设置页的设备 ID 操作。
@@ -26,7 +25,7 @@ object DeviceIdSettings {
         library.deviceIdentity()["device_id"].orEmpty()
 
     fun normalize(raw: String): String? =
-        DeviceIdRules.normalizeManualDeviceId(raw)
+        com.hgtv.star.shared.session.SessionGateway.normalizeManualDeviceId(raw)
 
     fun applyCustom(
         library: Library,

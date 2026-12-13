@@ -30,6 +30,13 @@ object SessionGateway {
         }.getOrNull() as? SessionProvider
     }
 
+    /**
+     * 平台侧手动录入 device_id 的协议校验（SessionProvider.normalizeManualDeviceId）。
+     * 插件未就绪或未实现时返回 null（视为非法）——设备身份设置本身依赖平台会话能力。
+     */
+    fun normalizeManualDeviceId(raw: String): String? =
+        runCatching { provider()?.normalizeManualDeviceId(raw) }.getOrNull()
+
     /** provider 就绪时执行；没就绪就排队，注册表变化后补执行。 */
     fun apply(block: (SessionProvider) -> Unit) {
         val current = provider()

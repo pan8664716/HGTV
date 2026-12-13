@@ -50,6 +50,16 @@ public interface SessionProvider {
     void setTvDeviceProfile(Map<String, String> profile);
 
     /**
+     * 平台对手动录入的 device_id 做协议校验与归一（如红果：6~32 位十进制、非全零）。
+     *
+     * <p>返回归一后的 id；null 表示平台判定该 id 非法。宿主设置页用它做前端校验，
+     * 协议规则由平台自持（宿主不再内置任何平台的 id 格式）。</p>
+     */
+    default String normalizeManualDeviceId(String raw) {
+        return raw == null ? null : raw.trim();
+    }
+
+    /**
      * 由平台生成一份电视端设备档案。
      *
      * 宿主不再自己拼平台私有的 UA / 设备字段；声明了 {@code SESSION} 能力的平台

@@ -193,7 +193,7 @@ internal fun Library.customDeviceIdImpl(): String {
  */
 internal fun Library.saveCustomDeviceIdImpl(deviceId: String) {
     if(identityDiscarding) return
-    val clean=com.hgtv.star.core.DeviceIdRules.normalizeManualDeviceId(deviceId) ?: return
+    val clean=com.hgtv.star.shared.session.SessionGateway.normalizeManualDeviceId(deviceId) ?: return
     identitySessionPrefs.edit()
         .putString("custom-device-id",clean)
         .remove("registered-device-id")
