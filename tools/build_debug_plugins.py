@@ -14,6 +14,7 @@ local development while preserving the production `DexClassLoader` boundary.
 from __future__ import annotations
 
 import argparse
+import base64
 import glob
 import json
 import os
@@ -115,17 +116,79 @@ def write_zip_package(
     manifest_obj: dict,
     dex_file: pathlib.Path,
     native_root: pathlib.Path | None = None,
+    extra_files: dict[str, bytes] | None = None,
 ) -> None:
     dest.parent.mkdir(parents=True, exist_ok=True)
     tmp = dest.with_suffix(dest.suffix + ".tmp")
     with zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         zf.writestr(manifest_name, json.dumps(manifest_obj, ensure_ascii=False, indent=2) + "\n")
         zf.write(dex_file, "classes.dex")
+        for name, data in (extra_files or {}).items():
+            zf.writestr(name, data)
         if native_root is not None and native_root.is_dir():
             for path in sorted(native_root.rglob("*.so")):
                 rel = path.relative_to(native_root).as_posix()
                 zf.write(path, rel)
     tmp.replace(dest)
+
+
+def content_plugin_private_key(repo_root: pathlib.Path) -> str:
+    key = os.environ.get("HGTV_CONTENT_PLUGIN_PRIVATE_KEY", "").strip()
+    if key:
+        return key
+    props = repo_root / "tools/content-plugins/plugin-signing.properties"
+    if not props.is_file():
+        return ""
+    for line in props.read_text(encoding="utf-8").splitlines():
+        if line.startswith("privateKey="):
+            return line.split("=", 1)[1].strip()
+    return ""
+
+
+def sign_content_dex(
+    repo_root: pathlib.Path,
+    dex_file: pathlib.Path,
+    work: pathlib.Path,
+) -> str | None:
+    """按宿主 PluginTrust 的格式签名：SHA256withRSA + Base64 文本。"""
+    key_b64 = content_plugin_private_key(repo_root)
+    if not key_b64:
+        print(
+            "WARNING: content plugin signing key missing; hongguo debug plugin will be untrusted",
+            file=sys.stderr,
+        )
+        return None
+    key_der = base64.b64decode(key_b64)
+    pem = work / "content-plugin-signing.pem"
+    sig_der = work / "content-plugin.sig.der"
+    pub_pem = work / "content-plugin-pub.pem"
+    try:
+        pem.write_bytes(
+            b"-----BEGIN PRIVATE KEY-----\n"
+            + base64.encodebytes(key_der).replace(b"\n", b"")
+            + b"\n-----END PRIVATE KEY-----\n"
+        )
+        subprocess.run(
+            ["openssl", "dgst", "-sha256", "-sign", str(pem), "-out", str(sig_der), str(dex_file)],
+            check=True,
+        )
+        subprocess.run(
+            ["openssl", "pkey", "-in", str(pem), "-pubout", "-out", str(pub_pem)],
+            check=True,
+        )
+        subprocess.run(
+            ["openssl", "dgst", "-sha256", "-verify", str(pub_pem), "-signature", str(sig_der), str(dex_file)],
+            check=True,
+        )
+        return base64.b64encode(sig_der.read_bytes()).decode("ascii")
+    except (OSError, subprocess.CalledProcessError) as error:
+        # debug 包不应因为本机缺 openssl 或密钥损坏而整体构建失败；
+        # 发布包的严格验签在 tools/content-plugins/build.sh 里。
+        print(f"WARNING: content plugin signing failed: {error}", file=sys.stderr)
+        return None
+    finally:
+        for path in (pem, sig_der, pub_pem):
+            path.unlink(missing_ok=True)
 
 
 def audit_hongguo_overlap(classes_dir: pathlib.Path, core_jar: pathlib.Path) -> None:
@@ -194,7 +257,14 @@ def build_hongguo(args: argparse.Namespace, work: pathlib.Path, out_dir: pathlib
         "description": "红果短剧内容源；首页、分类、详情、搜索、播放、弹幕与账号能力由插件实现。",
         "homepage": "https://github.com/pan8664716/HGTV-content-plugins",
     }
-    write_zip_package(out_dir / "hongguo.hgtvc", "plugin.json", manifest, dex_file)
+    signature = sign_content_dex(args.repo_root, dex_file, work / "hongguo")
+    write_zip_package(
+        out_dir / "hongguo.hgtvc",
+        "plugin.json",
+        manifest,
+        dex_file,
+        extra_files={"plugin.sig": signature.encode("ascii")} if signature else None,
+    )
 
 
 def build_huangguo(args: argparse.Namespace, work: pathlib.Path, out_dir: pathlib.Path, d8: pathlib.Path) -> None:

@@ -460,12 +460,12 @@ object ContentPlatforms {
             val result = runCatching {
                 val status = PluginRepository.install(app, entry).getOrThrow()
                 if (!status.loaded) {
-                    // 装上了但加载失败（如线上包与本宿主不匹配）：立刻卸掉，
+                    // 装上了但加载失败（如签名 / 依赖 / ABI 不匹配）：立刻卸掉，
                     // 不让平台卡死在「已装未加载」的坏死状态。
                     uninstallPlugin(app, entry.id)
                     throw IllegalStateException(
-                        "${status.name} ${status.version} 与当前应用不兼容" +
-                            "（${status.error.ifBlank { "加载失败" }}）",
+                        "${status.name} ${status.version} 加载失败" +
+                            "（${status.error.ifBlank { "未知错误" }}）",
                     )
                 }
                 select(entry.id)

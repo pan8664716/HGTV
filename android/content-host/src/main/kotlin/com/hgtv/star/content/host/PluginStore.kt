@@ -42,11 +42,15 @@ object PluginStore {
             }
             val parsedManifest = PluginManifest.parse(manifestFile.readText(Charsets.UTF_8))
             // plugin.json 是攻击者可控输入；trusted 只有通过内置公钥验签后才能生效。
-            val manifest = parsedManifest.copy(
-                trusted = ZipFile(packageFile).use { artifact ->
-                    PluginTrust.resolveTrusted(artifact, parsedManifest.trusted)
-                },
-            )
+            val trusted = ZipFile(packageFile).use { artifact ->
+                PluginTrust.resolveTrusted(artifact, parsedManifest.trusted)
+            }
+            // 官方插件声明 trusted=true 就必须带有效签名；否则会被当成
+            // untrusted 加载，随后在 core 类上失败，错误信息反而更难懂。
+            require(!parsedManifest.trusted || trusted) {
+                "插件声明 trusted=true，但缺少有效的 plugin.sig（官方插件必须签名）"
+            }
+            val manifest = parsedManifest.copy(trusted = trusted)
             require(File(temp, "classes.dex").isFile) { "插件包缺少 classes.dex" }
             require(SAFE_VERSION.matches(manifest.version)) { "插件 version 非法" }
             val target = File(File(root, manifest.id), manifest.version)

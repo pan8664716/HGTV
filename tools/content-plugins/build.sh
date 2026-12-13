@@ -120,8 +120,15 @@ path.write_bytes(
 )
 PY
   openssl dgst -sha256 -sign "$SIGNING_KEY_PEM" \
-    -out "$PKG/plugin.sig" "$PKG/classes.dex"
-  rm -f "$SIGNING_KEY_PEM"
+    -out "$PKG/plugin.sig.der" "$PKG/classes.dex"
+  # 宿主 PluginTrust 读取的是 Base64 文本；直接写 DER 会被 Base64.decode
+  # 解成几个字节，签名必然验不过。这里必须编码后再入包。
+  openssl base64 -A -in "$PKG/plugin.sig.der" -out "$PKG/plugin.sig"
+  # 构建期自检：用私钥导出的公钥先验一遍，避免把坏包发到线上。
+  openssl pkey -in "$SIGNING_KEY_PEM" -pubout -out "$WORK/content-plugin-pub.pem"
+  openssl dgst -sha256 -verify "$WORK/content-plugin-pub.pem" \
+    -signature "$PKG/plugin.sig.der" "$PKG/classes.dex"
+  rm -f "$PKG/plugin.sig.der" "$WORK/content-plugin-pub.pem" "$SIGNING_KEY_PEM"
 else
   echo "WARNING: HGTV_CONTENT_PLUGIN_PRIVATE_KEY / plugin-signing.properties 未配置，插件将按 untrusted 加载" >&2
 fi
