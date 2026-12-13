@@ -147,6 +147,7 @@ fun TvMainActivity.loadAccount(
     if(!force && cache!=null && now-cache.savedAt in 0..ACCOUNT_FRESH_MS) {
         val first=accountData==null
         accountData=cache.data; accountError=null
+        if ("预约" in columns) mirrorAccountReserves()
         // 缓存是**这一页刚打开时**拿到的（原先这一页要等一次请求才敢铺内容）：现在要补一次重建。
         // 必须 post 到下一轮：调用方此刻多半正在 [showCatalog] 里铺这一页，
         // 在渲染过程中再调一次 showCatalog 会边建边拆。
@@ -195,6 +196,7 @@ fun TvMainActivity.loadAccount(
         if(failure==null) {
             accountError=null
             accountRetry=0
+            if ("预约" in columns) mirrorAccountReserves()
             if(result.changed.isNotEmpty()) refreshAccountViews(result.changed)
             else refreshCurrentAccountTabIfEmpty()
             if(result.localWrites>0) refreshLocalHistoryViews()

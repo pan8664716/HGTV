@@ -110,6 +110,59 @@ fun TvMainActivity.applyAccountReserve(series: Series, reserved: Boolean) {
     storeAccount(data.copy(reserves=next))
     refreshAccountListIfVisible()
 }
+
+/**
+ * 账号侧预约列表是详情页「已预约」的权威来源之一。
+ *
+ * 平台详情的 `online_subscribed` 在刚预约后会短暂回 0；把账号列表里确实存在的条目
+ * 写进本机「最后已知」状态，详情页与卡片就不会再显示成「预约」。
+ */
+fun TvMainActivity.mirrorAccountReserves() {
+    val data = accountData ?: return
+    data.reserves.forEach { row -> library.setReserved(row.series.id, true) }
+}
+
+/**
+ * 「我的 → 预约」卡片菜单里的取消预约。
+ *
+ * 与详情页按钮走同一套状态：先落本机与账号缓存，再按官方 `item_id` / `is_online`
+ * 发删除请求；失败时把两边都翻回去。
+ */
+fun TvMainActivity.cancelReservation(series: Series, anchor: android.view.View? = null) {
+    val row = accountData?.reserves?.firstOrNull { it.series.id == series.id }
+    library.setReserved(series.id, false)
+    applyAccountReserve(series, false)
+    if (!com.hgtv.star.shared.session.SessionGateway.isSignedIn()) {
+        tvTools.toast(UiText.get(com.hgtv.star.shared.R.string.ui_0076))
+        return
+    }
+    io.submit {
+        val ok = uiContent.reserve(
+            series.platformId,
+            series.id,
+            false,
+            buildMap {
+                put("online", (row?.online ?: !series.upcoming).toString())
+                row?.itemId?.takeIf { it.isNotBlank() }?.let { put("itemId", it) }
+            },
+        )
+        main.post {
+            if (isDestroyed) return@post
+            if (ok) {
+                showHint("已取消预约")
+                refreshAccountListIfVisible()
+            } else {
+                library.setReserved(series.id, true)
+                applyAccountReserve(series, true)
+                tvTools.info(
+                    "取消预约失败",
+                    "平台没有受理这次取消，请稍后再试。",
+                    anchor,
+                )
+            }
+        }
+    }
+}
 /** 本机改动就地写回账号侧缓存：观看进度新增 / 更新（同一部剧只留最新一条，排在最前）。 */
 fun TvMainActivity.applyAccountHistory(progress: WatchProgress,episodeCount: Int) {
     val data=accountData ?: return

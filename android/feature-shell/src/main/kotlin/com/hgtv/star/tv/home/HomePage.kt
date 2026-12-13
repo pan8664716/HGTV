@@ -351,6 +351,10 @@ fun TvMainActivity.isFavorite(series: Series): Boolean =
         it.series.id == series.id && it.series.platformId == series.platformId
     } == true
 
+/** 这部剧是不是「已预约」——本机与账号预约列表任一说有就算。 */
+fun TvMainActivity.isReserved(id: String): Boolean =
+    library.reserved(id) || accountData?.reserves?.any { it.series.id == id } == true
+
 fun TvMainActivity.quickActions(series: Series,anchor: View,shelf: String?=null) {
     // 三个地方都是「观看记录」这个上下文，菜单里都该有「删除记录」：
     // 首页的历史剧架（`shelf=="history"`）、历史集合页（`collection=="history"`）、
@@ -367,6 +371,7 @@ fun TvMainActivity.quickActions(series: Series,anchor: View,shelf: String?=null)
         favorite=isFavorite(series),
         queued=library.queued(series),
         inHistory=inHistory,
+        reserved=isReserved(series.id),
         // 「不在热播榜中显示」只对**热播榜**有意义：首页榜单剧架与排行榜页保留，
         // 本机记录页（收藏 / 历史 / 稍后观看）与详情页的相关剧集都不出现这一项。
         hotList=screen=="catalog" && collection==null && (tab==TAB_RANK || (tab==TAB_HOME && shelf?.startsWith("rank-")==true)))
@@ -378,12 +383,16 @@ fun TvMainActivity.quickActions(series: Series,anchor: View,shelf: String?=null)
             CardAction.FAVORITE -> R.drawable.ic_menu_star
             CardAction.LATER -> R.drawable.ic_menu_clock
             CardAction.DETAIL -> R.drawable.ic_menu_info
+            CardAction.CANCEL_RESERVE -> R.drawable.ic_action_reserve
             CardAction.DELETE_HISTORY -> R.drawable.ic_menu_trash
             CardAction.HIDE_FROM_HOT -> R.drawable.ic_menu_hide
         }
     }
     val danger = items.mapIndexedNotNull { index, item ->
-        if (item.action == CardAction.DELETE_HISTORY || item.action == CardAction.HIDE_FROM_HOT) index else null
+        if (item.action == CardAction.CANCEL_RESERVE ||
+            item.action == CardAction.DELETE_HISTORY ||
+            item.action == CardAction.HIDE_FROM_HOT
+        ) index else null
     }.toSet()
     // 顶部信息区：封面 + 剧名 + 「第N季 · 共N集」（没有的项自动省掉）。
     // 季号走 [SeriesSeasons.badge]：与卡片右上角同一处口径，不在这里另算一遍。
@@ -415,6 +424,7 @@ fun TvMainActivity.quickActions(series: Series,anchor: View,shelf: String?=null)
                 refreshLibraryCards(series.id,!added && collection=="later")
             }
             CardAction.DETAIL -> openDetail(series)
+            CardAction.CANCEL_RESERVE -> cancelReservation(series,anchor)
             CardAction.DELETE_HISTORY -> deleteHistoryRecord(series,anchor)
             CardAction.HIDE_FROM_HOT -> {
                 library.hide(series.id)

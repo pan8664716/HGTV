@@ -5,7 +5,7 @@ package com.hgtv.star.core
 data class CardMenuItem(val label: String, val action: CardAction)
 
 /** 剧卡菜单的动作。文案随状态变（收藏 / 取消收藏），动作不变，因此派发按动作走。 */
-enum class CardAction { RESUME, FAVORITE, LATER, DETAIL, DELETE_HISTORY, HIDE_FROM_HOT }
+enum class CardAction { RESUME, FAVORITE, LATER, DETAIL, CANCEL_RESERVE, DELETE_HISTORY, HIDE_FROM_HOT }
 
 /**
  * 剧卡菜单（长按确认 / 遥控器菜单键）的选项顺序。
@@ -27,7 +27,8 @@ object CardMenu {
         favorite: Boolean,
         queued: Boolean,
         inHistory: Boolean,
-        hotList: Boolean
+        hotList: Boolean,
+        reserved: Boolean = false,
     ): List<CardMenuItem> {
         val rows = mutableListOf(
             CardMenuItem(if (hasProgress) "继续观看" else "直接播放", CardAction.RESUME),
@@ -35,6 +36,7 @@ object CardMenu {
             CardMenuItem(if (queued) "移出稍后观看" else "加入稍后观看", CardAction.LATER),
             CardMenuItem("查看剧集详情", CardAction.DETAIL)
         )
+        if (reserved) rows += CardMenuItem("取消预约", CardAction.CANCEL_RESERVE)
         if (inHistory) rows += CardMenuItem("删除记录", CardAction.DELETE_HISTORY)
         if (hotList) rows += CardMenuItem("不在热播榜中显示", CardAction.HIDE_FROM_HOT)
         return rows

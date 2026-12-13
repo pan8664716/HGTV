@@ -60,7 +60,13 @@ data class AccountHistory(
 data class AccountLike(val series: Series, val updatedAt: Long)
 
 /** 「预约 / 追更」里的一项（`/reading/user/subscribe/list/v0/` 的 `tab_type=13`）。 */
-data class AccountReserve(val series: Series, val updatedAt: Long, val online: Boolean = false)
+data class AccountReserve(
+    val series: Series,
+    val updatedAt: Long,
+    val online: Boolean = false,
+    /** 官方删除接口使用的 `item_id`；它与 `series_id` 不一定相同（已上线预约尤其如此）。 */
+    val itemId: String = "",
+)
 
 /**
  * 账号相关的四条列表 + 资料，一次拉齐。
@@ -513,7 +519,12 @@ object AccountParser {
             // 卡片第二行直接显示它（与搜索里那张预告卡一致）。
             val notice = row.str("sub_info")
                 .ifEmpty { runCatching { JSONArray(row.str("sub_title_list")) }.getOrNull()?.objects()?.mapNotNull { it.str("content") }?.firstOrNull().orEmpty() }
-            AccountReserve(series.copy(upcoming = !online, notice = notice), time, online)
+            AccountReserve(
+                series.copy(upcoming = !online, notice = notice),
+                time,
+                online,
+                row.str("item_id").ifEmpty { series.id },
+            )
         }.distinctBy { it.series.id }.sortedByDescending { it.updatedAt }
     }
 }

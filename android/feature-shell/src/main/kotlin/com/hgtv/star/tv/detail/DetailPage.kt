@@ -409,7 +409,12 @@ fun TvMainActivity.showDetail(focusEpisode: Boolean, focusTarget: View?=null) {
     // 接口的 `online_subscribed` 只在本地没有记录时兜底——它刚写入后还会回 0，
     // 按它画就会把「已预约」显示成「预约」（用户报的就是这一条）。
     // 点击先改本地、再发请求；请求失败就把按钮翻回去并提示，用户不会看到「点了却没预约上」。
-    val reserved=library.reserved(data.series).takeIf { library.reservedKnown(data.series) } ?: data.reserved
+    val accountReserved = accountData?.reserves?.any { it.series.id == data.series.id } == true
+    val reserved = when {
+        library.reservedKnown(data.series) -> library.reserved(data.series)
+        accountReserved -> true
+        else -> data.reserved
+    }
     // 下方那一块（选集 / 相关剧集）的重铺函数：按钮行要能调到它，而它要用到下面才建好的容器，
     // 因此先用一个可空占位，等容器建好之后再填进去（见下面 [bottom] 那一段）。
     var rebuildBottom: (Boolean)->Unit={}
@@ -885,14 +890,17 @@ fun TvMainActivity.reserveSeries(series: Series, button: TvButton, current: Bool
         return
     }
     io.submit {
-        val online=accountData?.reserves?.firstOrNull { it.series.id==series.id }?.online
-            ?: !series.upcoming
+        val row=accountData?.reserves?.firstOrNull { it.series.id==series.id }
+        val online=row?.online ?: !series.upcoming
         val ok = if (genericReserve) {
             uiContent.reserve(
                 series.platformId,
                 series.id,
                 target,
-                mapOf("online" to online.toString()),
+                buildMap {
+                    put("online", online.toString())
+                    row?.itemId?.takeIf { it.isNotBlank() }?.let { put("itemId", it) }
+                },
             )
         } else {
             // 平台没有预约能力：本机已记，远端无从可写（旧行为会误写到红果仓库）。

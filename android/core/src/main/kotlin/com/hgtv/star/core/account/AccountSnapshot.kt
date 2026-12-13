@@ -78,7 +78,10 @@ object AccountSnapshot {
         .put("series", seriesJson(row.series)).put("updatedAt", row.updatedAt)
 
     private fun reserveJson(row: AccountReserve) = JSONObject()
-        .put("series", seriesJson(row.series)).put("updatedAt", row.updatedAt).put("online", row.online)
+        .put("series", seriesJson(row.series))
+        .put("updatedAt", row.updatedAt)
+        .put("online", row.online)
+        .put("itemId", row.itemId)
 
     // —— 解码 ——
 
@@ -133,7 +136,14 @@ object AccountSnapshot {
         ?.let { AccountLike(it, row.optLong("updatedAt")) }
 
     private fun reserve(row: JSONObject) = series(row.optJSONObject("series"))
-        ?.let { AccountReserve(it, row.optLong("updatedAt"), row.optBoolean("online", false)) }
+        ?.let {
+            AccountReserve(
+                it,
+                row.optLong("updatedAt"),
+                row.optBoolean("online", false),
+                row.optString("itemId"),
+            )
+        }
 
     private fun JSONObject.intOrNull(key: String): Int? = if (has(key) && !isNull(key)) optInt(key) else null
 

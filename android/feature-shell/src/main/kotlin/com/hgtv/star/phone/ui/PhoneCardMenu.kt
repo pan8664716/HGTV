@@ -252,6 +252,11 @@ object PhoneCardMenu {
                 itemOnly = true
             }
 
+            CardAction.CANCEL_RESERVE -> {
+                cancelReservation(activity, series, onChanged)
+                itemOnly = true
+            }
+
             CardAction.DELETE_HISTORY -> {
                 runCatching { lib.removeHistory(series) }
                 // 记进墓碑：否则下一次账号同步会把平台侧那条又合并回来。

@@ -308,8 +308,8 @@ class AccountController(
         // **先落本机**：预约是一份「开播提醒我」的清单，没登录也该记得住。
         // 未登录时只写本机、不发那条注定失败的写请求（`onNeedSignIn` 只用来提示一句）；
         // 登录之后刷新账号数据时以远端为准（见 [refresh] 的整栏覆盖）。
-        val online = data?.reserves?.firstOrNull { it.series.id == series.id }?.online
-            ?: !series.upcoming
+        val existing = data?.reserves?.firstOrNull { it.series.id == series.id }
+        val online = existing?.online ?: !series.upcoming
         applyReserve(series, reserved)
         if (!reserved) pendingReserveDeletes += series.id
         if (!signedIn) {
@@ -325,7 +325,10 @@ class AccountController(
                         sourceId,
                         series.id,
                         reserved,
-                        mapOf("online" to online.toString()),
+                        buildMap {
+                            put("online", online.toString())
+                            existing?.itemId?.takeIf { it.isNotBlank() }?.let { put("itemId", it) }
+                        },
                     )
                 }.getOrDefault(false)
             }
@@ -356,13 +359,17 @@ class AccountController(
             val ok = withContext(Dispatchers.IO) {
                 var allOk = true
                 ids.forEach { id ->
-                    val online = removed[id]?.online ?: false
+                    val row = removed[id]
+                    val online = row?.online ?: false
                     if (!runCatching {
                             ContentService.reserve(
                                 sourceId,
                                 id,
                                 false,
-                                mapOf("online" to online.toString()),
+                                buildMap {
+                                    put("online", online.toString())
+                                    row?.itemId?.takeIf { it.isNotBlank() }?.let { put("itemId", it) }
+                                },
                             )
                         }.getOrDefault(false)
                     ) {
