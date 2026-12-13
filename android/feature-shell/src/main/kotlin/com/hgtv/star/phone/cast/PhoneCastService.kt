@@ -2,7 +2,6 @@
 package com.hgtv.star.phone.cast
 
 import android.app.Notification
-import com.hgtv.star.shared.content.uiContent
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -20,9 +19,6 @@ import android.graphics.Shader
 import android.graphics.Typeface
 import android.net.ConnectivityManager
 import android.net.Network
-import android.net.NetworkCapabilities
-import android.net.nsd.NsdManager
-import android.net.nsd.NsdServiceInfo
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Handler
@@ -34,8 +30,6 @@ import androidx.core.app.NotificationCompat
 import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
-import com.hgtv.star.core.cast.CastClientConflict
-import com.hgtv.star.core.PlaybackProfile
 import com.hgtv.star.core.cast.CastAuthStore
 import com.hgtv.star.core.cast.CastProtocol
 import com.hgtv.star.core.cast.CastRemoteActions
@@ -49,17 +43,14 @@ import com.hgtv.star.phone.PhoneNotificationPermission
 import com.hgtv.star.phone.PhoneServices
 import com.hgtv.star.shell.R
 import com.hgtv.star.phone.device.PhoneDeviceLinkActivity
+import com.hgtv.star.phone.device.PhoneDeviceLinkRuntime
 import com.hgtv.star.phone.ui.dp
-import com.hgtv.star.shared.data.AppRuntime
+import com.hgtv.star.shared.content.uiContent
 import com.hgtv.star.shared.data.DeviceRegistration
 import com.hgtv.star.shared.data.PlaybackTransport
 import com.hgtv.star.shared.lan.lanIpv4Address
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.InetAddress
 import java.util.concurrent.Executors
 
 /**
@@ -76,32 +67,13 @@ class PhoneCastService : Service() {
     private val servicePrefs by lazy { getSharedPreferences("hgtv-cast-phone", MODE_PRIVATE) }
     @Volatile private var server: PhoneCastServer? = null
     @Volatile private var serverAddress = ""
-    private var nsd: NsdManager? = null
-    private var registrationListeners = mutableListOf<NsdManager.RegistrationListener>()
-    @Volatile private var mdnsGeneration = 0
-    @Volatile private var mdnsAddress = ""
-    @Volatile private var mdnsPort = 0
-    @Volatile private var mdnsRegistering = false
-    @Volatile private var mdnsRegistered = false
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
     private var castMediaSession: MediaSessionCompat? = null
     @Volatile private var foregroundNotificationActive = false
     private var stopObservingBackground: (() -> Unit)? = null
-    @Volatile private var lastRemoteNotificationAt = 0L
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val remoteStateWatchdog = object : Runnable {
-        override fun run() {
-            val state = server?.currentRemoteState
-            if (state == null || !state.active) {
-                PhoneCastRuntime.publishRemote(null)
-                updateNotification()
-            } else {
-                mainHandler.postDelayed(this, 5_000L)
-            }
-        }
-    }
     @Volatile private var stopping = false
     @Volatile private var idleStopping = false
     @Volatile private var userStopped = false
@@ -109,6 +81,7 @@ class PhoneCastService : Service() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
+        PhoneCastRuntime.remoteListener = { mainHandler.post { updateNotification() } }
         stopObservingBackground = PhoneBackgroundPlaybackRuntime.observeRunning {
             mainHandler.post { updateNotification() }
         }
@@ -131,6 +104,9 @@ class PhoneCastService : Service() {
             userStopped = true
             stopping = true
             cancelRestart()
+            // 这个前台服务同时承担设备互联保活；用户点「停止服务」时应一并断开，
+            // 否则手机 UI 仍显示已连接，电视也要等 5 分钟超时才释放活动手机位。
+            PhoneDeviceLinkRuntime.disconnectFromService(this)
             stopSelf()
             return START_NOT_STICKY
         }
@@ -161,7 +137,7 @@ class PhoneCastService : Service() {
             // 先用前台通知满足 startForegroundService 的系统时限，再立即停止；
             // 设置页会显示错误，不会留下一个静默运行的解密服务。
             startForegroundCompat()
-            PhoneCastRuntime.publish("", null, "请允许通知后再启动设备互联服务")
+            PhoneCastRuntime.publish("", null, "请允许通知后再启动手机解密服务")
             stopSelf()
             return START_NOT_STICKY
         }
@@ -210,9 +186,6 @@ class PhoneCastService : Service() {
             servicePrefs.edit().putString(KEY_SERVICE_ID, generated).apply()
             generated
         }
-        PhoneCastRuntime.publishSelectedClientId(
-            servicePrefs.getString("selected-client-id", "").orEmpty(),
-        )
         val name = Build.MODEL.orEmpty().trim().ifBlank { "Android" }
         val decryptEnabled = PhoneCastRuntime.phoneDecryptEnabled(this)
         val h264Enabled = decryptEnabled && PhoneCastRuntime.h264TranscodeEnabled(this)
@@ -237,14 +210,6 @@ class PhoneCastService : Service() {
             },
             rawTranscoder = null,
             transcodeDir = cacheDir,
-            preferredClientId = servicePrefs.getString(
-                PhoneCastRuntime.SELECTED_CLIENT_PREF_KEY,
-                "",
-            ).orEmpty(),
-            onClientConflict = { conflict ->
-                PhoneCastRuntime.publishConflict(conflict)
-                publishState()
-            },
             onEvent = { event ->
                 if (com.hgtv.star.shared.BuildConfig.DEBUG) {
                     android.util.Log.i("HGTV-CAST", event)
@@ -253,34 +218,25 @@ class PhoneCastService : Service() {
                     publishState()
                 }
             },
-            onRemoteState = { state ->
-                PhoneCastRuntime.publishRemote(state)
-                mainHandler.removeCallbacks(remoteStateWatchdog)
-                if (state?.active == true) mainHandler.postDelayed(remoteStateWatchdog, 5_000L)
-                val current = SystemClock.elapsedRealtime()
-                if (state == null || !state.active ||
-                    current - lastRemoteNotificationAt >= 750L
-                ) {
-                    lastRemoteNotificationAt = current
-                    updateNotification()
-                }
-            },
             onIdle = {
-                idleStopping = true
-                stopSelf()
+                // 已连接电视时保持解密媒体服务在线；只有链路断开后才允许空闲回收。
+                if (!PhoneCastRuntime.state.value.active) {
+                    idleStopping = true
+                    stopSelf()
+                }
             },
         )
         try {
             next.start()
             server = next
             serverAddress = address
-            registerMdns(address)
-            PhoneCastRuntime.publishSelectedClientId(next.selectedClientId)
+            // 不再注册 `_hgtv-cast._tcp.`：设备互联发现由电视的 `_hgtv-tv._tcp.` 负责，
+            // 手机这里只保留局域网媒体服务，地址通过电视链路下发给电视。
             PhoneCastRuntime.publish(address, next)
             updateNotification()
         } catch (problem: Throwable) {
             runCatching { next.close() }
-            PhoneCastRuntime.publish(address, null, "投屏服务启动失败：${problem.javaClass.simpleName}")
+            PhoneCastRuntime.publish(address, null, "手机解密服务启动失败：${problem.javaClass.simpleName}")
             stopSelf()
         }
     }
@@ -290,174 +246,18 @@ class PhoneCastService : Service() {
         val old = server
         server = null
         serverAddress = ""
-        unregisterMdns()
         runCatching { old?.close() }
         startServer()
     }
 
     private fun publishState() {
         val active = server ?: return
-        PhoneCastRuntime.publishSelectedClientId(active.selectedClientId)
         PhoneCastRuntime.publish(activeAddress(), active)
         updateNotification()
     }
 
     private fun activeAddress(): String =
-        PhoneCastRuntime.state.value.address.ifBlank { lanIpv4Address().orEmpty() }
-
-    private fun activeLanNetwork(): Network? {
-        val connectivity = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-            ?: return null
-        val network = connectivity.activeNetwork ?: return null
-        val capabilities = connectivity.getNetworkCapabilities(network) ?: return null
-        return network.takeIf {
-            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
-                capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
-        }
-    }
-
-    private fun registerMdns(address: String) {
-        val port = server?.port ?: return
-        if ((mdnsRegistering || mdnsRegistered) &&
-            mdnsAddress == address &&
-            mdnsPort == port
-        ) {
-            return
-        }
-        val manager = getSystemService(Context.NSD_SERVICE) as? NsdManager ?: run {
-            if (com.hgtv.star.shared.BuildConfig.DEBUG) {
-                android.util.Log.w("HGTV-CAST", "mdns_unavailable")
-            }
-            return
-        }
-        unregisterMdns()
-        nsd = manager
-        val generation = mdnsGeneration
-        mdnsAddress = address
-        mdnsPort = port
-        mdnsRegistering = true
-        val serviceName = mdnsServiceName()
-        val hostAddress = runCatching { InetAddress.getByName(address) }.getOrNull()
-        val network = activeLanNetwork()
-        val info = NsdServiceInfo().apply {
-            setServiceName(serviceName)
-            serviceType = CastProtocol.SERVICE_TYPE
-            this.port = port
-            if (Build.VERSION.SDK_INT >= 21) {
-                if (Build.VERSION.SDK_INT >= 34 && hostAddress != null) {
-                    setHostAddresses(listOf(hostAddress))
-                } else if (hostAddress != null) {
-                    host = hostAddress
-                }
-                if (Build.VERSION.SDK_INT >= 33 && network != null) {
-                    setNetwork(network)
-                }
-                setAttribute("v", CastProtocol.PROTOCOL_VERSION.toString())
-                setAttribute("id", server?.serviceId.orEmpty())
-                setAttribute("name", Build.MODEL.orEmpty().ifBlank { "手机" })
-                setAttribute(
-                    "caps",
-                    when {
-                        server?.decryptEnabled != true -> "link"
-                        PhoneCastRuntime.h264TranscodeEnabled(this@PhoneCastService) -> "h264"
-                        else -> "decrypt"
-                    },
-                )
-                setAttribute("api", CastProtocol.API_VERSION.toString())
-                setAttribute("scheme", "http")
-            }
-        }
-        registerOne(manager, info) { primaryRegistered ->
-            if (generation != mdnsGeneration || stopping) return@registerOne
-            mdnsRegistering = false
-            mdnsRegistered = primaryRegistered
-            if (primaryRegistered && Build.VERSION.SDK_INT >= 21) {
-                registerOne(
-                    manager,
-                    NsdServiceInfo().apply {
-                        setServiceName(info.serviceName)
-                        serviceType = CastProtocol.LEGACY_SERVICE_TYPE
-                        this.port = port
-                        info.attributes.orEmpty().forEach { (key, value) ->
-                            setAttribute(key, String(value, Charsets.UTF_8))
-                        }
-                    },
-                )
-            }
-            if (com.hgtv.star.shared.BuildConfig.DEBUG) {
-                android.util.Log.i(
-                    "HGTV-CAST",
-                    "mdns_primary_registered=$primaryRegistered " +
-                        "name=$serviceName address=$address port=$port",
-                )
-            }
-        }
-    }
-
-    private fun mdnsServiceName(): String {
-        val model = Build.MODEL.orEmpty()
-            .replace(Regex("[^A-Za-z0-9_-]"), "-")
-            .trim('-')
-            .take(32)
-            .ifBlank { "Android" }
-        return "HGTV-Cast-$model"
-    }
-
-    private fun registerOne(
-        manager: NsdManager,
-        info: NsdServiceInfo,
-        onRegistered: ((Boolean) -> Unit)? = null,
-    ) {
-        val listener = object : NsdManager.RegistrationListener {
-            override fun onServiceRegistered(serviceInfo: NsdServiceInfo) {
-                if (com.hgtv.star.shared.BuildConfig.DEBUG) {
-                    android.util.Log.i(
-                        "HGTV-CAST",
-                        "mdns_registered type=${serviceInfo.serviceType} " +
-                            "name=${serviceInfo.serviceName} port=${serviceInfo.port}",
-                    )
-                }
-                onRegistered?.invoke(true)
-            }
-
-            override fun onRegistrationFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {
-                if (com.hgtv.star.shared.BuildConfig.DEBUG) {
-                    android.util.Log.w(
-                        "HGTV-CAST",
-                        "mdns_registration_failed type=${serviceInfo.serviceType} " +
-                            "name=${serviceInfo.serviceName} code=$errorCode",
-                    )
-                }
-                onRegistered?.invoke(false)
-            }
-
-            override fun onServiceUnregistered(serviceInfo: NsdServiceInfo) = Unit
-            override fun onUnregistrationFailed(serviceInfo: NsdServiceInfo, errorCode: Int) = Unit
-        }
-        registrationListeners += listener
-        runCatching { manager.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener) }
-            .onFailure {
-                if (com.hgtv.star.shared.BuildConfig.DEBUG) {
-                    android.util.Log.w(
-                        "HGTV-CAST",
-                        "mdns_register_throw type=${info.serviceType} " +
-                            "name=${info.serviceName} reason=${it.javaClass.simpleName}",
-                    )
-                }
-                onRegistered?.invoke(false)
-            }
-    }
-
-    private fun unregisterMdns() {
-        mdnsGeneration += 1
-        mdnsAddress = ""
-        mdnsPort = 0
-        mdnsRegistering = false
-        mdnsRegistered = false
-        val manager = nsd ?: return
-        registrationListeners.forEach { runCatching { manager.unregisterService(it) } }
-        registrationListeners.clear()
-    }
+        PhoneCastRuntime.state.value.mediaAddress.ifBlank { lanIpv4Address().orEmpty() }
 
     private fun registerNetworkCallback() {
         if (Build.VERSION.SDK_INT < 24) return
@@ -468,10 +268,7 @@ class PhoneCastService : Service() {
                 val address = lanIpv4Address() ?: return
                 executor.execute {
                     val active = server ?: return@execute
-                    if (address == serverAddress) {
-                        if (!mdnsRegistering && !mdnsRegistered) registerMdns(address)
-                        return@execute
-                    }
+                    if (address == serverAddress) return@execute
                     if (active.activeSessionCount == 0) {
                         // 网络恢复后旧监听地址可能已经不存在；没有活动会话时整体重建，
                         // 保证 mDNS、SRV 端口和新会话 URL 指向同一张网卡。
@@ -481,7 +278,7 @@ class PhoneCastService : Service() {
                         startServer()
                     } else {
                         // 已建立会话允许继续；新地址注册失败时 TV 仍可用手动地址兜底。
-                        registerMdns(address)
+                        // 媒体服务只换监听地址，不重新注册 mDNS。
                     }
                 }
             }
@@ -546,6 +343,7 @@ class PhoneCastService : Service() {
     }
 
     private fun updateNotification() {
+        if (stopping) return
         if (PhoneBackgroundPlaybackRuntime.isRunning()) {
             hideForegroundNotification()
             return
@@ -553,19 +351,25 @@ class PhoneCastService : Service() {
         if (!foregroundNotificationActive) startForegroundCompat()
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
         val active = server
-        val remote = PhoneCastRuntime.remoteState.value ?: active?.currentRemoteState
+        val remote = PhoneCastRuntime.remoteState.value
         if (remote != null && remote.active) {
             manager?.notify(NOTIFICATION_ID, buildRemoteNotification(remote))
             return
         }
         val playing = active?.activeSessionLabel.orEmpty()
-        val clientName = active?.activeSessionClientName
+        val link = PhoneCastRuntime.state.value
+        val linked = link.active && link.connectedClientName.isNotBlank()
+        val clientName = link.connectedClientName.ifBlank {
+            active?.activeSessionClientName
             .orEmpty()
             .ifBlank { active?.connectedClientLabel.orEmpty() }
-        val address = if ((active?.port ?: 0) > 0) {
-            "${PhoneCastRuntime.state.value.address}:${active?.port}"
+        }
+        val address = if (link.port > 0) {
+            "${link.address}:${link.port}"
+        } else if ((active?.port ?: 0) > 0) {
+            "${link.mediaAddress}:${active?.port}"
         } else ""
-        val connected = (active?.connectedClientCount ?: 0) > 0
+        val connected = linked || (active?.connectedClientCount ?: 0) > 0
         val subtitle = when {
             playing.isNotBlank() -> listOf(address, clientName, playing)
                 .filter { it.isNotBlank() }
@@ -573,6 +377,7 @@ class PhoneCastService : Service() {
             connected -> listOf(address, clientName)
                 .filter { it.isNotBlank() }
                 .joinToString(" · ")
+                .ifBlank { "电视已连接" }
             else -> "等待电视连接"
         }
         val title = when {
@@ -823,7 +628,7 @@ class PhoneCastService : Service() {
                 "设备互联服务",
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
-                description = "手机作为局域网设备互联服务运行时显示"
+                description = "设备互联与手机解密媒体服务运行时显示"
                 setShowBadge(false)
             },
         )
@@ -875,8 +680,8 @@ class PhoneCastService : Service() {
     override fun onDestroy() {
         val shouldRestart = !PhoneCastRuntime.userStopped && !userStopped && !idleStopping && server != null
         stopping = true
+        PhoneCastRuntime.remoteListener = null
         unregisterNetworkCallback()
-        unregisterMdns()
         runCatching { server?.close() }
         server = null
         stopObservingBackground?.invoke()
@@ -884,12 +689,10 @@ class PhoneCastService : Service() {
         runCatching { castMediaSession?.release() }
         castMediaSession = null
         foregroundNotificationActive = false
-        mainHandler.removeCallbacks(remoteStateWatchdog)
         releaseLocks()
         if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE)
         else @Suppress("DEPRECATION") stopForeground(true)
         PhoneCastRuntime.publish("", null)
-        PhoneCastRuntime.publishConflict(null)
         executor.shutdownNow()
         if (shouldRestart) scheduleRestart() else cancelRestart()
         super.onDestroy()
@@ -913,3 +716,82 @@ class PhoneCastService : Service() {
     }
 }
 
+internal class PhoneCastAuthStore(context: Context) : CastAuthStore {
+    private val prefs = context.getSharedPreferences("hgtv-cast-auth", Context.MODE_PRIVATE)
+
+    @Synchronized
+    override fun savePairedClient(clientId: String, clientName: String, tokenHash: String) {
+        val list = JSONArray(prefs.getString(KEY_CLIENTS, "[]") ?: "[]")
+        val next = JSONArray()
+        for (index in 0 until list.length()) {
+            val item = list.optJSONObject(index) ?: continue
+            if (item.optString("clientId") != clientId &&
+                item.optString("tokenHash") != tokenHash
+            ) next.put(item)
+        }
+        next.put(
+            JSONObject()
+                .put("clientId", clientId)
+                .put("clientName", clientName)
+                .put("tokenHash", tokenHash)
+                .put("pairedAt", System.currentTimeMillis()),
+        )
+        prefs.edit().putString(KEY_CLIENTS, next.toString()).apply()
+    }
+
+    @Synchronized
+    override fun hasTokenHash(tokenHash: String): Boolean {
+        val list = JSONArray(prefs.getString(KEY_CLIENTS, "[]") ?: "[]")
+        for (index in 0 until list.length()) {
+            if (list.optJSONObject(index)?.optString("tokenHash") == tokenHash) return true
+        }
+        return false
+    }
+
+    @Synchronized
+    override fun clientForTokenHash(tokenHash: String): Pair<String, String>? {
+        val list = JSONArray(prefs.getString(KEY_CLIENTS, "[]") ?: "[]")
+        for (index in 0 until list.length()) {
+            val item = list.optJSONObject(index) ?: continue
+            if (item.optString("tokenHash") != tokenHash) continue
+            val clientId = item.optString("clientId")
+            if (clientId.isBlank()) return null
+            return clientId to item.optString("clientName").ifBlank { "电视" }
+        }
+        return null
+    }
+
+    @Synchronized
+    override fun revokeTokenHash(tokenHash: String) {
+        val list = JSONArray(prefs.getString(KEY_CLIENTS, "[]") ?: "[]")
+        val next = JSONArray()
+        for (index in 0 until list.length()) {
+            val item = list.optJSONObject(index) ?: continue
+            if (item.optString("tokenHash") != tokenHash) next.put(item)
+        }
+        prefs.edit().putString(KEY_CLIENTS, next.toString()).apply()
+    }
+
+    fun clients(): List<PhoneCastRuntime.PairedClient> {
+        val list = JSONArray(prefs.getString(KEY_CLIENTS, "[]") ?: "[]")
+        val result = ArrayList<PhoneCastRuntime.PairedClient>()
+        for (index in 0 until list.length()) {
+            val item = list.optJSONObject(index) ?: continue
+            val clientId = item.optString("clientId")
+            val clientName = item.optString("clientName")
+            val tokenHash = item.optString("tokenHash")
+            if (clientId.isNotBlank() && tokenHash.isNotBlank()) {
+                result += PhoneCastRuntime.PairedClient(
+                    clientId,
+                    clientName.ifBlank { "电视" },
+                    tokenHash,
+                )
+            }
+        }
+        return result
+    }
+
+    companion object {
+        private const val KEY_CLIENTS = "clients"
+    }
+}

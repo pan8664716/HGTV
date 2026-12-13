@@ -3,6 +3,7 @@ package com.hgtv.star.tv
 
 import kotlinx.coroutines.cancel
 import com.hgtv.star.tv.device.TvDeviceSyncBridge
+import com.hgtv.star.tv.device.TvLinkRuntime
 
 internal fun TvMainActivity.onPauseImpl(superOnPause: () -> Unit) {
     if(resetting) { superOnPause(); return }
@@ -12,7 +13,7 @@ internal fun TvMainActivity.onPauseImpl(superOnPause: () -> Unit) {
         return
     }
     foreground=false; main.removeCallbacks(initializationTick); cancelRecovery(); cancelPrefetch()
-    TvRemoteSync.stop(this)
+    TvLinkRuntime.markInactive()
     TvDeviceSyncBridge.stop(this)
     mediaSession?.deactivate()
     // 退到后台：屏幕常亮跟着松开（见 `syncKeepScreenOn`）。
@@ -51,6 +52,7 @@ internal fun TvMainActivity.onDestroyImpl(superOnDestroy: () -> Unit) {
         return
     }
     generation++; cancelWork()
+    TvLinkRuntime.uninstall(this)
     TvDeviceSyncBridge.stop(this)
     closeLanSyncSession()
     runCatching { unregisterReceiver(initializationSessionExpiredReceiver) }

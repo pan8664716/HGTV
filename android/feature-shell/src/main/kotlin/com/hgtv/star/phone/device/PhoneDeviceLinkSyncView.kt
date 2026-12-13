@@ -212,8 +212,8 @@ internal class PhoneDeviceLinkSyncView(
             "未连接设备"
         }
         deviceDetail.text = when {
-            !state.active -> "先开启设备互联服务"
-            !connected -> "等待电视连接"
+            !state.active -> "先在控制页连接电视"
+            !connected -> "电视未连接"
             state.address.isNotBlank() && state.port > 0 -> "已连接 · ${state.address}:${state.port}"
             state.address.isNotBlank() -> "IP：${state.address}"
             else -> "同一局域网在线"

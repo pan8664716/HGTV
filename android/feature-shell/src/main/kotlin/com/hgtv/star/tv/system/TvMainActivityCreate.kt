@@ -11,6 +11,10 @@ internal fun TvMainActivity.initializeMainShell(state: Bundle?) {
     // 现场「点图标没反应」时要能一眼分开三种情况：路由没跑 / 路由跑了但目标没起来 /
     // 目标起来了但画面没上屏——这一条就是中间那个分界。
     android.util.Log.w("HGTV-BOOT", "tv.TvMainActivity onCreate")
+    // 电视默认开启设备互联服务：手机打开设备互联后应能立刻发现本机。
+    // 服务不依赖书库与主题，放在首帧之前启动，避免等初始化完成后才可见。
+    com.hgtv.star.tv.device.TvLinkRuntime.install(this)
+    com.hgtv.star.tv.device.TvLinkRuntime.ensureStarted(this)
     // 进程死亡后的现场：真正的恢复要等 `library.isLoaded`（onResume 里那次），
     // 这里先存下来。`state` 只在重建时非空，正常冷启动是 null。
     resumeRestoreBundle=state

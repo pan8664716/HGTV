@@ -10,9 +10,6 @@ import android.os.Looper
 import android.provider.Settings
 import com.hgtv.star.core.StreamInfo
 import com.hgtv.star.core.cast.CastProtocol
-import com.hgtv.star.core.cast.CastRemoteCommand
-import com.hgtv.star.core.cast.CastRemoteState
-import com.hgtv.star.core.cast.CastRemoteSyncResult
 import com.hgtv.star.core.cast.CastSessionRequest
 import com.hgtv.star.core.cast.CastTokens
 import com.hgtv.star.shared.data.PlaybackTransport
@@ -297,46 +294,6 @@ class CastClient(
         }
     }
 
-    fun remoteSync(
-        state: CastRemoteState,
-        lastCommandSeq: Long,
-        endpointOverride: CastEndpoint? = null,
-    ): CastRemoteSyncResult {
-        val endpoint = endpointOverride ?: store.endpoint()
-            ?: throw IOException("没有可用的手机解密服务")
-        val token = store.token()
-        if (token.isBlank()) throw CastUnauthorizedException()
-        val body = JSONObject()
-            .put("state", state.toJson())
-            .put("lastCommandSeq", lastCommandSeq)
-            .put("clientName", castDeviceName(appContext))
-            .toString()
-        val response = execute(
-            Request.Builder()
-                .url("http://${hostForUrl(endpoint.host)}:${endpoint.port}/v1/remote/sync")
-                .header(CastProtocol.HEADER_TOKEN, token)
-                .post(body.toRequestBody(JSON_MEDIA))
-                .build(),
-        )
-        if (response.code == 401) throw CastUnauthorizedException()
-        if (response.code == 409) {
-            val json = runCatching {
-                JSONObject(response.body ?: "{}")
-            }.getOrNull()
-            val message = json?.optString("message").orEmpty()
-            throw CastDeviceBusyException(
-                message = message.ifBlank { "手机已连接其他电视" },
-                otherClientName = json?.optString("otherClientName").orEmpty(),
-            )
-        }
-        if (response.code != 200) throw IOException("遥控状态同步失败（${response.code}）")
-        val json = JSONObject(response.body ?: "{}")
-        return CastRemoteSyncResult(
-            latestSeq = json.optLong("latestSeq", lastCommandSeq),
-            commands = CastRemoteCommand.listFromJson(json.optJSONArray("commands")),
-        )
-    }
-
     fun deleteSession(sessionId: String, endpointOverride: CastEndpoint? = null) {
         if (sessionId.isBlank()) return
         val endpoint = endpointOverride ?: store.endpoint() ?: return
@@ -358,7 +315,15 @@ class CastClient(
         onPeers: (List<CastEndpoint>) -> Unit,
         onError: (String) -> Unit,
     ): CastDiscoverySession {
-        val session = CastDiscoverySession(appContext, onPeers, onError)
+        val session = CastDiscoverySession(
+            context = appContext,
+            onPeers = onPeers,
+            onError = onError,
+            serviceTypes = listOf(
+                "_hgtv-cast._tcp.",
+                "_zgj-cast._tcp.",
+            ),
+        )
         session.start(windowMs)
         return session
     }
@@ -479,6 +444,7 @@ class CastDiscoverySession(
     context: Context,
     private val onPeers: (List<CastEndpoint>) -> Unit,
     private val onError: (String) -> Unit,
+    private val serviceTypes: List<String>,
 ) : Closeable {
     private val nsd = context.applicationContext.getSystemService(Context.NSD_SERVICE) as? NsdManager
     private val main = Handler(Looper.getMainLooper())
@@ -494,8 +460,7 @@ class CastDiscoverySession(
             reportError("本机不支持 mDNS")
             return
         }
-        discover(CastProtocol.SERVICE_TYPE)
-        discover(CastProtocol.LEGACY_SERVICE_TYPE)
+        serviceTypes.forEach(::discover)
         main.postDelayed({
             if (closed) return@postDelayed
             stopPosted = true

@@ -3,16 +3,21 @@ package com.hgtv.star.tv
 
 import android.view.View
 import com.hgtv.star.tv.device.TvDeviceSyncBridge
-import com.hgtv.star.tv.player.maybePrefetchDanmaku
+import com.hgtv.star.tv.device.TvLinkRuntime
 
 /** 播放页每秒调度：定时停止、界面刷新、预取、进度采样和落盘节拍。 */
 internal fun TvMainActivity.runTvMainTick(task: Runnable) {
     if(!foreground || isDestroyed) return
-    if (library.isLoaded && TvCastRuntime.connectionEnabled(this)) {
-        TvRemoteSync.start(this)
-        TvDeviceSyncBridge.start(this)
+    if (library.isLoaded) {
+        TvLinkRuntime.ensureStarted(this)
+        TvLinkRuntime.install(this)
+        TvLinkRuntime.updateRemoteState(this)
+        if (TvLinkRuntime.state.value.activePhoneId.isNotBlank()) {
+            TvDeviceSyncBridge.start(this)
+        } else {
+            TvDeviceSyncBridge.stop(this)
+        }
     } else {
-        TvRemoteSync.stop(this)
         TvDeviceSyncBridge.stop(this)
     }
     // 推荐页在「整屏一行提示」时还没有播放层（hud 是 `playEpisode` 建的），
@@ -22,7 +27,6 @@ internal fun TvMainActivity.runTvMainTick(task: Runnable) {
         // Surface 重建、无缝换集都可能没有新的 isPlaying / 首帧回调，
         // 漏一次后滚动弹幕就停在右边缘，只有聚合弹幕还在画。
         syncDanmakuClock()
-        maybePrefetchDanmaku()
         // 播放器实例可能在监听器挂上之前已经 READY；每秒用真实播放状态收口一次，
         // 防止旧 playbackReady 让“正在缓冲”永久留在画面上。
         syncBufferingDots()

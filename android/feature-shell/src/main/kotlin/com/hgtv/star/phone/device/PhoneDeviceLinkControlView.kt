@@ -28,11 +28,13 @@ import com.hgtv.star.phone.ui.PhoneStyle
 import com.hgtv.star.phone.ui.PhoneType
 import com.hgtv.star.phone.ui.dp
 import com.hgtv.star.phone.ui.phoneSize
+import com.hgtv.star.shared.cast.CastEndpoint
 import com.hgtv.star.shared.ui.SoftStyle
 
 internal class PhoneDeviceLinkControlView(
     context: Context,
     private val onStart: () -> Unit,
+    private val onConnect: (CastEndpoint) -> Unit,
     private val onStop: () -> Unit,
     private val onToggleDecrypt: (Boolean) -> Unit,
     private val onToggleH264: (Boolean) -> Unit,
@@ -74,7 +76,7 @@ internal class PhoneDeviceLinkControlView(
     private val unconnectedActionCore = FrameLayout(context).apply {
         isClickable = true
         isFocusable = true
-        contentDescription = "开启互联服务"
+        contentDescription = "查找电视"
         applySoft(
             SoftStyle.RAISED,
             PhoneStyle.surface,
@@ -112,10 +114,15 @@ internal class PhoneDeviceLinkControlView(
         setLineSpacing(dp(AppConfig.Ui.Phone.PAD_2_DP).toFloat(), 1f)
     }
     private val startButton = context.compactLinkButton(
-        "开启互联服务",
+        "查找电视",
         landscape,
         primary = true,
     ) { onStart() }
+    private val tvList = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        clipChildren = false
+        clipToPadding = false
+    }
 
     // ---------------------------------------------------------------- 已启用态
 
@@ -404,6 +411,10 @@ internal class PhoneDeviceLinkControlView(
             context.matchLinkWidth().apply { topMargin = dp(PhoneDimen.GAP_XS) },
         )
         unconnectedCard.addView(
+            tvList,
+            context.matchLinkWidth().apply { topMargin = dp(PhoneDimen.GAP_MD) },
+        )
+        unconnectedCard.addView(
             startButton,
             context.matchLinkWidth().apply { topMargin = dp(PhoneDimen.GAP_LG) },
         )
@@ -674,16 +685,17 @@ internal class PhoneDeviceLinkControlView(
     ).apply { topMargin = topGap }
 
     private fun renderUnconnected(state: PhoneCastRuntime.State) {
+        renderTvList(state)
         when {
-            state.starting -> {
+            state.connecting || state.starting -> {
                 unconnectedIcon.kind = PhoneGlyph.Kind.DEVICE_LINK
                 unconnectedIcon.tint = PhoneStyle.textDim
-                unconnectedTitle.text = "正在开启互联服务"
-                unconnectedHint.text = "正在准备局域网发现与接收服务，请稍候"
+                unconnectedTitle.text = "正在连接电视"
+                unconnectedHint.text = state.connectedClientName.ifBlank { "正在建立设备互联" }
                 unconnectedActionCore.isEnabled = false
                 unconnectedActionCore.alpha = .6f
                 unconnectedActionCore.setOnClickListener(null)
-                startButton.text = "正在开启..."
+                startButton.text = "正在连接..."
                 startButton.isEnabled = false
                 startButton.alpha = .55f
                 startButton.setOnClickListener(null)
@@ -691,12 +703,38 @@ internal class PhoneDeviceLinkControlView(
             state.error.isNotBlank() -> {
                 unconnectedIcon.kind = PhoneGlyph.Kind.DEVICE_LINK
                 unconnectedIcon.tint = PhoneStyle.danger
-                unconnectedTitle.text = "服务未能开启"
+                unconnectedTitle.text = "连接电视失败"
                 unconnectedHint.text = state.error
                 unconnectedActionCore.isEnabled = true
                 unconnectedActionCore.alpha = 1f
                 unconnectedActionCore.setOnClickListener { onStart() }
-                startButton.text = "重新开启"
+                startButton.text = "重新查找"
+                startButton.isEnabled = true
+                startButton.alpha = 1f
+                startButton.setOnClickListener { onStart() }
+            }
+            state.discovering -> {
+                unconnectedIcon.kind = PhoneGlyph.Kind.DEVICE_LINK
+                unconnectedIcon.tint = PhoneStyle.accent
+                unconnectedTitle.text = "正在查找电视"
+                unconnectedHint.text = "请确认电视与手机连接同一 Wi-Fi，且电视端应用已打开"
+                unconnectedActionCore.isEnabled = false
+                unconnectedActionCore.alpha = .6f
+                unconnectedActionCore.setOnClickListener(null)
+                startButton.text = "正在查找..."
+                startButton.isEnabled = false
+                startButton.alpha = .55f
+                startButton.setOnClickListener(null)
+            }
+            state.tvs.isEmpty() -> {
+                unconnectedIcon.kind = PhoneGlyph.Kind.DEVICE_LINK
+                unconnectedIcon.tint = PhoneStyle.accent
+                unconnectedTitle.text = "没有发现电视"
+                unconnectedHint.text = "电视默认开启设备互联服务。请确认同一 Wi-Fi、电视应用已打开后重新查找。"
+                unconnectedActionCore.isEnabled = true
+                unconnectedActionCore.alpha = 1f
+                unconnectedActionCore.setOnClickListener { onStart() }
+                startButton.text = "重新查找"
                 startButton.isEnabled = true
                 startButton.alpha = 1f
                 startButton.setOnClickListener { onStart() }
@@ -705,16 +743,103 @@ internal class PhoneDeviceLinkControlView(
                 unconnectedIcon.kind = PhoneGlyph.Kind.DEVICE_LINK
                 unconnectedIcon.tint = PhoneStyle.accent
                 unconnectedTitle.text = "设备互联"
-                unconnectedHint.text = "同 Wi-Fi 下连接电视后，可遥控播放、推送剧集与双向同步记录"
+                unconnectedHint.text = "选择同一 Wi-Fi 下的电视，即可遥控播放、推送剧集与同步记录"
                 unconnectedActionCore.isEnabled = true
                 unconnectedActionCore.alpha = 1f
                 unconnectedActionCore.setOnClickListener { onStart() }
-                startButton.text = "开启互联服务"
+                startButton.text = "重新查找"
                 startButton.isEnabled = true
                 startButton.alpha = 1f
                 startButton.setOnClickListener { onStart() }
             }
         }
+    }
+
+    private fun renderTvList(state: PhoneCastRuntime.State) {
+        tvList.removeAllViews()
+        if (state.tvs.isEmpty()) return
+        state.tvs.forEachIndexed { index, endpoint ->
+            tvList.addView(
+                buildTvRow(endpoint),
+                context.matchLinkWidth().apply {
+                    if (index > 0) topMargin = dp(PhoneDimen.GAP_SM)
+                },
+            )
+        }
+    }
+
+    private fun buildTvRow(endpoint: CastEndpoint): View {
+        val row = context.linkCard(
+            radius = PhoneStyle.RADIUS_CARD,
+            fill = PhoneStyle.surface,
+            band = PhoneStyle.SOFT_BAND,
+            padH = PhoneDimen.GAP_MD,
+            padV = PhoneDimen.GAP_SM,
+        ).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            isClickable = true
+            isFocusable = true
+            contentDescription = "连接电视 ${endpoint.displayName}"
+            attachSoftPress()
+            setOnClickListener { onConnect(endpoint) }
+        }
+        val glyphSize = dp(if (landscape) 12 else 14)
+        val wellSize = dp(if (landscape) 26 else 30)
+        val iconWell = context.linkWell(radius = PhoneStyle.RADIUS_PILL).apply {
+            addView(
+                PhoneGlyph(context, PhoneGlyph.Kind.TV).apply { tint = PhoneStyle.accent },
+                LayoutParams(glyphSize, glyphSize, Gravity.CENTER),
+            )
+        }
+        row.addView(
+            iconWell,
+            LinearLayout.LayoutParams(wellSize, wellSize).apply {
+                rightMargin = dp(PhoneDimen.GAP_SM)
+            },
+        )
+        val info = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(
+                context.linkText(
+                    endpoint.displayName.ifBlank { "电视" },
+                    PhoneType.body(landscape),
+                    PhoneStyle.text,
+                    bold = true,
+                ).apply {
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                },
+            )
+            addView(
+                context.linkText(
+                    "${endpoint.host}:${endpoint.port}",
+                    PhoneType.micro(landscape),
+                    PhoneStyle.textDim,
+                ).apply {
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                },
+            )
+        }
+        row.addView(info, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(
+            context.linkText(
+                "连接",
+                PhoneType.caption(landscape),
+                PhoneStyle.accent,
+                bold = true,
+                gravity = Gravity.CENTER,
+            ).apply {
+                setPadding(
+                    dp(PhoneDimen.GAP_MD),
+                    dp(PhoneDimen.GAP_XS),
+                    dp(PhoneDimen.GAP_MD),
+                    dp(PhoneDimen.GAP_XS),
+                )
+            },
+        )
+        return row
     }
 
     private fun renderConnected(state: PhoneCastRuntime.State, remote: CastRemoteState?) {
@@ -731,7 +856,7 @@ internal class PhoneDeviceLinkControlView(
         deviceName.text = if (tvConnected) name else "等待电视连接"
         deviceGlyph.tint = if (tvConnected) DeviceLinkSuccess else PhoneStyle.textDim
         statusDot.restyleSoft(fill = if (tvConnected) DeviceLinkSuccess else PhoneStyle.accent)
-        deviceSubline.text = if (tvConnected) "已连接 · $endpoint" else "监听中 · $endpoint"
+        deviceSubline.text = if (tvConnected) "已连接 · $endpoint" else "连接中 · $endpoint"
         deviceSubline.setTextColor(if (tvConnected) DeviceLinkSuccess else PhoneStyle.textDim)
 
         decryptToggle.setChecked(state.decryptEnabled)
@@ -744,9 +869,9 @@ internal class PhoneDeviceLinkControlView(
             screenEyebrow.text = if (tvConnected) "电视已在线" else "等待连接"
             screenEyebrow.setTextColor(if (tvConnected) DeviceLinkSuccess else PhoneStyle.textDim)
             screenBadge.text = if (state.decryptEnabled) "手机解密已开" else "待开始播放"
-            setTvTitle(if (tvConnected) "已连接 · $name" else "请在电视端开启互联")
+            setTvTitle(if (tvConnected) "已连接 · $name" else "请选择电视")
             tvStatus.text = when {
-                !tvConnected -> "同局域网打开电视端即可自动发现并连接"
+                !tvConnected -> "同局域网选择电视后即可遥控"
                 !state.decryptEnabled -> "可从手机推送剧集或在电视端直接点播"
                 else -> "等待电视端开始播放"
             }

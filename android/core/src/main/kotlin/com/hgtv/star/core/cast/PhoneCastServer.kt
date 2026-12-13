@@ -36,13 +36,6 @@ import java.util.concurrent.atomic.AtomicLong
  * 媒体读取复用 [RemoteVideo]：官方播放模型、CDN 地址、内容密钥和 CENC 索引都只在本机，
  * TV 收到的只有临时会话 ID、短期流令牌和本机局域网 URL。
  */
-data class CastClientConflict(
-    val incomingClientId: String,
-    val incomingClientName: String,
-    val activeClientId: String,
-    val activeClientName: String,
-)
-
 class PhoneCastServer(
     private val bindAddress: String,
     private val http: OkHttpClient,
@@ -56,37 +49,9 @@ class PhoneCastServer(
     private val transcoder: CastHlsTranscoder? = null,
     private val rawTranscoder: CastRawTranscoder? = null,
     private val transcodeDir: File? = null,
-    private val preferredClientId: String = "",
-    private val onClientConflict: (CastClientConflict) -> Unit = {},
     private val onEvent: (String) -> Unit = {},
-    private val onRemoteState: (CastRemoteState?) -> Unit = {},
     private val onIdle: () -> Unit = {},
 ) : Closeable {
-    private companion object {
-        const val REMOTE_COMMAND_LIMIT = 64
-        const val REMOTE_STATE_STALE_MS = 5_000L
-        val REMOTE_ACTIONS = setOf(
-            CastRemoteActions.PREVIOUS,
-            CastRemoteActions.REWIND,
-            CastRemoteActions.PLAY_PAUSE,
-            CastRemoteActions.FORWARD,
-            CastRemoteActions.NEXT,
-            CastRemoteActions.SEEK,
-            CastRemoteActions.SELECT_EPISODE,
-            CastRemoteActions.SET_QUALITY,
-            CastRemoteActions.SET_SPEED,
-            CastRemoteActions.SET_DECODER,
-            CastRemoteActions.SET_DANMAKU_ENABLED,
-            CastRemoteActions.SET_DANMAKU_MODE,
-            CastRemoteActions.SET_DANMAKU_SPEED,
-            CastRemoteActions.SET_DANMAKU_SCALE,
-            CastRemoteActions.SET_DANMAKU_ALPHA,
-            CastRemoteActions.SET_DANMAKU_AVOID_INFO,
-            CastRemoteActions.SYNC_PULL,
-            CastRemoteActions.PLAY_SERIES,
-        )
-    }
-
     data class MediaMetadata(
         val durationMs: Long,
         val videoCodec: String,
@@ -272,11 +237,6 @@ class PhoneCastServer(
     private var listener: ServerSocket? = null
     private var acceptThread: Thread? = null
     private var cleanupThread: Thread? = null
-    private val remoteLock = Any()
-    private val remoteCommands = mutableListOf<CastRemoteCommand>()
-    private var remoteSequence = 0L
-    @Volatile private var remoteState: CastRemoteState? = null
-    @Volatile private var _selectedClientId = preferredClientId
     @Volatile private var activeClientId = ""
     @Volatile private var activeClientName = ""
 
@@ -287,8 +247,6 @@ class PhoneCastServer(
 
     val activeSessionCount: Int get() = sessions.size
     val connectedClientCount: Int get() = connectedClients.size
-    val connectedClientId: String get() = activeClientId
-    val selectedClientId: String get() = _selectedClientId
 
     val activeSessionLabel: String
         get() = sessions.values.minByOrNull { it.createdAt }?.let { session ->
@@ -304,60 +262,8 @@ class PhoneCastServer(
     val connectedClientLabel: String
         get() = activeClientName
 
-    fun setSelectedClient(clientId: String?) {
-        val target = clientId.orEmpty()
-        val retired = synchronized(clientLock) {
-            _selectedClientId = target
-            if (target == activeClientId || (target.isBlank() && activeClientId.isBlank())) {
-                emptyList()
-            } else {
-                connectedClients.clear()
-                activeClientId = ""
-                activeClientName = ""
-                synchronized(remoteLock) {
-                    remoteCommands.clear()
-                }
-                remoteState = null
-                val retire = sessions.values.toList()
-                sessions.clear()
-                retire
-            }
-        }
-        retired.forEach { session ->
-            runCatching { session.close() }
-        }
-        if (retired.isNotEmpty()) onRemoteState(null)
-        if (target.isNotBlank()) onEvent("client_selected client=${target.take(12)}")
-    }
-
     val activeSessionClientName: String
         get() = sessions.values.minByOrNull { it.createdAt }?.clientName.orEmpty()
-
-    val currentRemoteState: CastRemoteState?
-        get() = remoteState?.takeIf {
-            System.currentTimeMillis() - it.updatedAt <= REMOTE_STATE_STALE_MS
-        }
-
-    fun enqueueRemoteCommand(
-        action: String,
-        value: Double? = null,
-        index: Int? = null,
-        seriesId: String? = null,
-        title: String? = null,
-    ): Long = synchronized(remoteLock) {
-        if (action !in REMOTE_ACTIONS) throw IllegalArgumentException("不支持的遥控指令")
-        val command = CastRemoteCommand(
-            seq = ++remoteSequence,
-            action = action,
-            value = value,
-            index = index,
-            seriesId = seriesId,
-            title = title,
-        )
-        remoteCommands += command
-        while (remoteCommands.size > REMOTE_COMMAND_LIMIT) remoteCommands.removeAt(0)
-        command.seq
-    }
 
     @Synchronized
     fun start() {
@@ -368,11 +274,6 @@ class PhoneCastServer(
                 throw IOException("只允许绑定局域网地址")
             }
             listener = bindListener(local)
-            synchronized(remoteLock) {
-                remoteCommands.clear()
-                remoteSequence = 0L
-            }
-            remoteState = null
             cleanupTranscodeDirectory()
             onEvent("service_start port=$port sessions=0")
             acceptThread = Thread(::acceptLoop, "hgtv-cast-accept").apply {
@@ -454,10 +355,6 @@ class PhoneCastServer(
                 }
                 shouldRetire
             }
-            if (clientRetired) {
-                remoteState = null
-                onRemoteState(null)
-            }
             if (clientRetired) onEvent("client_idle")
             sessions.values.filter {
                 !it.hasActiveRequest &&
@@ -526,68 +423,10 @@ class PhoneCastServer(
             method == "POST" && path == "/v1/pair" -> pair(client, remote.hostAddress.orEmpty(), body)
             method == "POST" && path == "/v1/prefetch" -> prefetch(client, headers, body)
             method == "POST" && path == "/v1/sessions" -> createSession(client, remote.hostAddress.orEmpty(), headers, body)
-            method == "POST" && path == "/v1/remote/sync" -> syncRemote(client, headers, body)
             method == "POST" && path == "/v1/disconnect" -> disconnectClient(client, headers)
             path.startsWith("/v1/sessions/") -> sessionRoute(client, method, path, query, headers)
             else -> writeJson(client, 404, "not_found", "接口不存在")
         }
-    }
-
-    private fun syncRemote(client: Socket, headers: Map<String, String>, body: String) {
-        val token = headers[CastProtocol.HEADER_TOKEN.lowercase()].orEmpty()
-        if (!authorized(token)) {
-            writeJson(client, 401, "unauthorized", "请先配对")
-            return
-        }
-        val request = try {
-            parseJson(body)
-        } catch (problem: CastServerException) {
-            writeJson(client, problem.status, problem.code, problem.message.orEmpty())
-            return
-        }
-        authStore.clientForTokenHash(CastTokens.hash(token))?.let { (clientId, storedName) ->
-            val reportedName = cleanText(request.optString("clientName"), 64)
-                .ifBlank { storedName }
-            if (reportedName != storedName) {
-                authStore.savePairedClient(clientId, reportedName, CastTokens.hash(token))
-            }
-            val previousName = connectedClients[clientId]?.name
-            val conflict = rejectNewClient(clientId, reportedName)
-            if (conflict != null) {
-                onClientConflict(conflict)
-                writeBusy(client, conflict.activeClientName)
-                return
-            }
-            // rejectNewClient 会登记新连接，必须在它之前判断是否是首次上线。
-            if (previousName == null || previousName != reportedName) {
-                onEvent("client_seen client=${clientId.take(12)}")
-            }
-        }
-        val state = request.optJSONObject("state")?.let(CastRemoteState::fromJson)
-        val normalized = state?.copy(updatedAt = System.currentTimeMillis())
-        if (normalized != null) {
-            remoteState = normalized
-            onRemoteState(normalized)
-        }
-        val since = request.optLong("lastCommandSeq", 0L)
-        val snapshot = synchronized(remoteLock) {
-            val commands = remoteCommands
-                .filter { it.seq > since }
-                .takeLast(REMOTE_COMMAND_LIMIT)
-            CastRemoteSyncResult(remoteSequence, commands)
-        }
-        writeJson(
-            client,
-            200,
-            JSONObject()
-                .put("latestSeq", snapshot.latestSeq)
-                .put(
-                    "commands",
-                    JSONArray().apply {
-                        snapshot.commands.forEach { put(it.toJson()) }
-                    },
-                ),
-        )
     }
 
     private fun disconnectClient(client: Socket, headers: Map<String, String>) {
@@ -606,8 +445,6 @@ class PhoneCastServer(
                 didRemove
             }
             if (removed) {
-                remoteState = null
-                onRemoteState(null)
                 onEvent("client_disconnected client=${clientId.take(12)}")
             }
         }
@@ -656,10 +493,8 @@ class PhoneCastServer(
             return
         }
         clearFailures(remoteIp)
-        val conflict = rejectNewClient(clientId, clientName)
-        if (conflict != null) {
-            onClientConflict(conflict)
-            writeBusy(client, conflict.activeClientName)
+        if (rejectNewClient(clientId, clientName)) {
+            writeBusy(client)
             return
         }
         val token = CastTokens.token()
@@ -672,56 +507,33 @@ class PhoneCastServer(
         )
     }
 
-    private fun rejectNewClient(clientId: String, clientName: String): CastClientConflict? {
-        var retiredSessions: List<Session> = emptyList()
-        val conflict = synchronized(clientLock) {
+    private fun rejectNewClient(clientId: String, clientName: String): Boolean =
+        synchronized(clientLock) {
             val active = activeClientId
             when {
                 active == clientId -> {
-                    // 每次已连接 TV 的合法请求都续期，避免 500ms 遥控心跳仍被 30s TTL 清掉。
+                    // 已连接 TV 的每次合法请求都续期，避免 30s TTL 把正在拉流的 TV 清掉。
                     connectedClients[clientId] = ConnectedClient(clientName, now())
                     activeClientName = clientName
-                    null
+                    false
                 }
-                active.isBlank() && (selectedClientId.isBlank() || selectedClientId == clientId) -> {
+                active.isBlank() -> {
                     connectClientLocked(clientId, clientName)
-                    null
+                    false
                 }
-                selectedClientId == clientId -> {
-                    connectedClients.remove(active)
-                    retiredSessions = sessions.values.toList()
-                    sessions.clear()
-                    activeClientId = ""
-                    activeClientName = ""
-                    remoteState = null
-                    synchronized(remoteLock) { remoteCommands.clear() }
-                    connectClientLocked(clientId, clientName)
-                    null
-                }
-                else -> CastClientConflict(
-                    incomingClientId = clientId,
-                    incomingClientName = clientName,
-                    activeClientId = active,
-                    activeClientName = connectedClients[active]?.name.orEmpty()
-                        .ifBlank { activeClientName },
-                )
+                else -> true
             }
         }
-        retiredSessions.forEach { session -> runCatching { session.close() } }
-        // 冲突只拒绝新 TV，不能清空当前 TV 的遥控状态；否则另一台设备每次重试都会
-        // 让手机控制页先回到“未播放”，再被当前 TV 的下一包心跳恢复。
-        return conflict
-    }
 
     private fun connectClientLocked(clientId: String, clientName: String) {
         connectedClients.clear()
         connectedClients[clientId] = ConnectedClient(clientName, now())
         activeClientId = clientId
         activeClientName = clientName
-        _selectedClientId = clientId
     }
 
-    private fun writeBusy(client: Socket, otherName: String) {
+    private fun writeBusy(client: Socket) {
+        val otherName = activeClientName
         val suffix = otherName.takeIf { it.isNotBlank() }?.let { "：$it" }.orEmpty()
         writeJson(
             client,
@@ -764,10 +576,8 @@ class PhoneCastServer(
             writeJson(client, 401, "unauthorized", "请先配对")
             return
         }
-        val conflict = rejectNewClient(clientIdentity.first, clientIdentity.second)
-        if (conflict != null) {
-            onClientConflict(conflict)
-            writeBusy(client, conflict.activeClientName)
+        if (rejectNewClient(clientIdentity.first, clientIdentity.second)) {
+            writeBusy(client)
             return
         }
         if (!decryptEnabled) {
@@ -901,10 +711,8 @@ class PhoneCastServer(
             writeJson(client, 401, "unauthorized", "请先配对")
             return
         }
-        val conflict = rejectNewClient(clientIdentity.first, clientIdentity.second)
-        if (conflict != null) {
-            onClientConflict(conflict)
-            writeBusy(client, conflict.activeClientName)
+        if (rejectNewClient(clientIdentity.first, clientIdentity.second)) {
+            writeBusy(client)
             return
         }
         if (!decryptEnabled) {

@@ -17,12 +17,11 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
-import com.hgtv.star.core.cast.CastClientConflict
+import android.widget.Toast
 import com.hgtv.star.phone.PhoneActivity
 import com.hgtv.star.phone.PhoneNotificationPermission
 import com.hgtv.star.phone.PhoneServices
 import com.hgtv.star.phone.cast.PhoneCastRuntime
-import com.hgtv.star.phone.ui.PhoneDialog
 import com.hgtv.star.phone.ui.PhoneStyle
 import com.hgtv.star.phone.ui.PhoneTabSwipeHost
 import com.hgtv.star.phone.ui.PhoneTopBar
@@ -31,6 +30,7 @@ import com.hgtv.star.phone.ui.bindPhoneInsets
 import com.hgtv.star.phone.ui.phoneBottomInsetPx
 import com.hgtv.star.phone.ui.phoneEdgeToEdge
 import com.hgtv.star.phone.ui.phoneNavigationBarUsesLightIcons
+import com.hgtv.star.shared.cast.CastEndpoint
 import com.hgtv.star.shared.compat.setSystemBarColorsCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -50,10 +50,12 @@ class PhoneDeviceLinkActivity : PhoneActivity() {
     private lateinit var syncView: PhoneDeviceLinkSyncView
     private lateinit var playbackSheet: PhoneDeviceLinkPlaybackSheet
     private lateinit var serviceSheet: PhoneDeviceLinkServiceSheet
-    private var conflictDialog: PhoneDialog? = null
     private var selectedTab = 0
     private var startAfterPermission = false
     private var landscape = false
+    private var lastServiceState: PhoneCastRuntime.State? = null
+    private var lastLinkError = ""
+    private var pendingConnect: CastEndpoint? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -97,9 +99,10 @@ class PhoneDeviceLinkActivity : PhoneActivity() {
         }
         controlView = PhoneDeviceLinkControlView(
             context = this,
-            onStart = ::startLink,
-            onStop = { PhoneCastRuntime.stop(this) },
-            onToggleDecrypt = { enabled -> PhoneCastRuntime.setPhoneDecryptEnabled(this, enabled) },
+            onStart = { PhoneDeviceLinkRuntime.discover(this) },
+            onConnect = ::connectTv,
+            onStop = { PhoneDeviceLinkRuntime.disconnect(this) },
+            onToggleDecrypt = ::toggleDecrypt,
             onToggleH264 = ::toggleH264,
             onPlaybackSettings = { remote -> playbackSheet.show(remote) },
             onBackgroundSettings = { serviceSheet.show(ServiceSheetMode.BACKGROUND) },
@@ -158,25 +161,25 @@ class PhoneDeviceLinkActivity : PhoneActivity() {
         if (landscape) applyLandscapeImmersive()
         selectTab(selectedTab)
 
-        root.post {
-            if (isFinishing || isDestroyed) return@post
-            val state = PhoneCastRuntime.state.value
-            if (!state.active && !state.starting) startLink()
-        }
+        PhoneDeviceLinkRuntime.attach(this)
+        PhoneDeviceLinkRuntime.discover(this)
 
         stateJob = scope.launch {
             combine(PhoneCastRuntime.state, PhoneCastRuntime.remoteState) { service, remote ->
                 service to remote
             }.collect { (service, remote) ->
+                val serviceChanged = service != lastServiceState
+                lastServiceState = service
+                if (service.error != lastLinkError) {
+                    lastLinkError = service.error
+                    if (service.error.isNotBlank() && service.active) {
+                        Toast.makeText(this@PhoneDeviceLinkActivity, service.error, Toast.LENGTH_SHORT).show()
+                    }
+                }
                 controlView.update(service, remote)
                 syncView.update(service, remote)
                 playbackSheet.update(remote)
-                serviceSheet.refreshIfShowing()
-            }
-        }
-        scope.launch {
-            PhoneCastRuntime.clientConflict.collect { conflict ->
-                if (conflict != null) showConflictDialog(conflict)
+                if (serviceChanged) serviceSheet.refreshIfShowing()
             }
         }
     }
@@ -228,17 +231,30 @@ class PhoneDeviceLinkActivity : PhoneActivity() {
         if (requestCode != PhoneNotificationPermission.REQUEST_CODE) return
         val shouldStart = startAfterPermission
         startAfterPermission = false
-        if (!PhoneNotificationPermission.isGranted(this)) {
+        val pending = pendingConnect
+        pendingConnect = null
+        val granted = PhoneNotificationPermission.isGranted(this)
+        if (!granted) {
             PhoneNotificationPermission.showRequired(
                 this,
                 PhoneNotificationPermission.Feature.DEVICE_LINK,
             )
+        }
+        if (pending != null) {
+            // 通知权限被拒绝也允许连接；只是没有后台媒体通知。
+            PhoneDeviceLinkRuntime.connect(this, pending)
             return
         }
-        if (shouldStart) PhoneCastRuntime.start(this)
+        if (!granted) return
+        if (shouldStart) {
+            PhoneCastRuntime.setPhoneDecryptEnabled(this, true)
+            PhoneCastRuntime.start(this)
+            PhoneDeviceLinkRuntime.refreshMedia(this)
+        }
     }
 
     override fun onDestroy() {
+        PhoneDeviceLinkRuntime.stopDiscovery()
         stateJob?.cancel()
         syncView.dispose()
         scope.cancel()
@@ -285,39 +301,47 @@ class PhoneDeviceLinkActivity : PhoneActivity() {
         }
     }
 
-    private fun startLink() {
-        if (startAfterPermission) return
-        if (PhoneNotificationPermission.isGranted(this)) {
-            PhoneCastRuntime.start(this)
+    private fun toggleDecrypt(enabled: Boolean) {
+        if (!enabled) {
+            PhoneCastRuntime.setPhoneDecryptEnabled(this, false)
+            PhoneDeviceLinkRuntime.refreshMedia(this)
             return
         }
-        startAfterPermission = PhoneNotificationPermission.request(this)
-        if (!startAfterPermission) {
+        if (!PhoneNotificationPermission.isGranted(this)) {
+            if (startAfterPermission) return
+            startAfterPermission = PhoneNotificationPermission.request(this)
+            if (!startAfterPermission) {
+                PhoneNotificationPermission.showRequired(
+                    this,
+                    PhoneNotificationPermission.Feature.DEVICE_LINK,
+                )
+            }
+            return
+        }
+        PhoneCastRuntime.setPhoneDecryptEnabled(this, true)
+        PhoneCastRuntime.start(this)
+        PhoneDeviceLinkRuntime.refreshMedia(this)
+    }
+
+    private fun connectTv(endpoint: CastEndpoint) {
+        if (PhoneNotificationPermission.isGranted(this)) {
+            PhoneDeviceLinkRuntime.connect(this, endpoint)
+            return
+        }
+        pendingConnect = endpoint
+        if (!PhoneNotificationPermission.request(this)) {
+            pendingConnect = null
             PhoneNotificationPermission.showRequired(
                 this,
                 PhoneNotificationPermission.Feature.DEVICE_LINK,
             )
+            // 没有通知权限时仍允许建立链路，前台通知不会出现。
+            PhoneDeviceLinkRuntime.connect(this, endpoint)
         }
     }
 
     private fun toggleH264(enabled: Boolean) {
         PhoneCastRuntime.setH264TranscodeEnabled(this, enabled)
-    }
-
-    private fun showConflictDialog(conflict: CastClientConflict) {
-        conflictDialog?.dismiss()
-        val options = listOf(
-            conflict.activeClientName.ifBlank { "电视" },
-            conflict.incomingClientName.ifBlank { "电视" },
-        )
-        val dialog = PhoneDialog(this, "选择连接电视")
-            .message("同一时间只能连接一台电视。请选择要连接的电视。")
-            .choices(options) { index ->
-                val target = if (index == 0) conflict.activeClientId else conflict.incomingClientId
-                PhoneCastRuntime.resolveConflict(this, target)
-            }
-        dialog.show { conflictDialog = null }
-        conflictDialog = dialog
     }
 
     @Suppress("DEPRECATION")

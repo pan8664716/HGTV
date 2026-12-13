@@ -70,6 +70,11 @@
             android:foregroundServiceType="connectedDevice"
             android:stopWithTask="false"/>
         <service
+            android:name="com.hgtv.star.tv.TvCastService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice"
+            android:stopWithTask="false"/>
+        <service
             android:name="com.hgtv.star.phone.PhoneBackgroundPlaybackService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback"

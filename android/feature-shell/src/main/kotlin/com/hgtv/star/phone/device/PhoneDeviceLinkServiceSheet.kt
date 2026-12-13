@@ -147,9 +147,19 @@ internal class PhoneDeviceLinkServiceSheet(
             )
             addView(
                 activity.linkText(
-                    if (state.active) "服务运行中 · ${state.address}:${state.port}" else "服务未启动",
+                    if (state.mediaActive) {
+                        if (state.decryptEnabled) {
+                            "解密服务运行中 · ${state.mediaAddress}:${state.mediaPort}"
+                        } else {
+                            "设备互联服务运行中 · ${state.mediaAddress}:${state.mediaPort}"
+                        }
+                    } else if (state.mediaError.isNotBlank()) {
+                        state.mediaError
+                    } else {
+                        "解密服务未启动"
+                    },
                     PhoneType.body(landscape),
-                    if (state.active) DeviceLinkSuccess else PhoneStyle.textDim,
+                    if (state.mediaActive) DeviceLinkSuccess else PhoneStyle.textDim,
                     bold = true,
                 ),
                 activity.matchLinkWidth(),
@@ -183,9 +193,10 @@ internal class PhoneDeviceLinkServiceSheet(
             buildLinkSheetHeader(activity, "管理已配对电视", landscape, ::hide),
             activity.matchLinkWidth(),
         )
-        val clients = PhoneCastRuntime.pairedClients(activity)
-        val selectedId = PhoneCastRuntime.selectedClientId(activity)
-        val connectedId = PhoneCastRuntime.state.value.connectedClientId
+        val clients = PhoneDeviceLinkRuntime.pairedTvs(activity)
+        val linkState = PhoneCastRuntime.state.value
+        val selectedId = linkState.connectedClientId.ifBlank { linkState.selectedClientId }
+        val connectedId = if (linkState.active) linkState.connectedClientId else ""
         if (clients.isEmpty()) {
             val emptyBox = activity.linkText(
                 "还没有已配对的电视",
@@ -205,9 +216,9 @@ internal class PhoneDeviceLinkServiceSheet(
         }
         val glyphSize = dp(if (landscape) 12 else 14)
         val wellSize = dp(if (landscape) 26 else 30)
-        clients.forEachIndexed { index, client ->
-            val selected = client.clientId == selectedId
-            val isConnected = client.clientId == connectedId
+        clients.forEachIndexed { index, endpoint ->
+            val selected = endpoint.id == selectedId
+            val isConnected = endpoint.id == connectedId
             val row = activity.linkCard(
                 radius = PhoneStyle.RADIUS_CARD,
                 fill = PhoneStyle.surface,
@@ -230,7 +241,7 @@ internal class PhoneDeviceLinkServiceSheet(
                 })
                 addView(
                     activity.linkText(
-                        client.clientName,
+                        endpoint.displayName,
                         PhoneType.body(landscape),
                         PhoneStyle.text,
                         bold = isConnected || selected,
@@ -265,8 +276,7 @@ internal class PhoneDeviceLinkServiceSheet(
                             restStyle = { if (selected) SoftStyle.INSET else SoftStyle.RAISED },
                         )
                         setOnClickListener {
-                            PhoneCastRuntime.selectClient(activity, client.clientId)
-                            show(ServiceSheetMode.PAIRED_TVS)
+                            PhoneDeviceLinkRuntime.connect(activity, endpoint)
                         }
                     }
                 }
@@ -296,7 +306,7 @@ internal class PhoneDeviceLinkServiceSheet(
                         restGlow = { PhoneStyle.dangerSoft },
                     )
                     setOnClickListener {
-                        PhoneCastRuntime.revokeClient(activity, client.tokenHash)
+                        PhoneDeviceLinkRuntime.forgetTv(activity, endpoint.id)
                         show(ServiceSheetMode.PAIRED_TVS)
                     }
                 }

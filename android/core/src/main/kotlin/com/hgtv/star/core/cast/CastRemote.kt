@@ -143,8 +143,3 @@ data class CastRemoteCommand(
         }
     }
 }
-
-data class CastRemoteSyncResult(
-    val latestSeq: Long,
-    val commands: List<CastRemoteCommand>,
-)

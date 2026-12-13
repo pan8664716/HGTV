@@ -10,8 +10,6 @@ import java.security.SecureRandom
 
 /** 手机解密投屏第一阶段的协议常量。 */
 object CastProtocol {
-    const val SERVICE_TYPE = "_hgtv-cast._tcp."
-    const val LEGACY_SERVICE_TYPE = "_zgj-cast._tcp."
     const val API_VERSION = 1
     const val PROTOCOL_VERSION = 1
 
