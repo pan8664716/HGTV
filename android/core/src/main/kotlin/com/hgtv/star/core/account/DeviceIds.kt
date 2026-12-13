@@ -6,9 +6,10 @@ import java.security.SecureRandom
 import java.util.UUID
 
 /**
- * 官方 App 默认设备标识生成规则。
+ * 通用设备标识生成工具。
  *
- * 与 [StableDeviceIds] 的旧版「种子派生」方案不同，这里按官方链路分别生成：
+ * cdid / clientudid 用 UUID；openudid 优先取 Android ID（无效时随机 80-bit hex）。
+ * 生成结果由调用方持久化，不能每次请求重新生成。平台私有的格式要求由插件自行校验。
  *
  * * cdid: UUID.randomUUID()
  * * clientudid: UUID.randomUUID()
@@ -17,7 +18,7 @@ import java.util.UUID
  *
  * 生成结果必须由调用方持久化，不能每次请求重新生成。
  */
-object OfficialDeviceIds {
+object DeviceIds {
     const val ANDROID_ID_PLACEHOLDER = "9774d56d682e549c"
     private val random = SecureRandom()
 

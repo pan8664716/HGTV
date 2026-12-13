@@ -150,8 +150,7 @@ data class AccountCredentials(
  * 每个 `<string name="http://<host>/|cookieName">` 的值是一段 Java 序列化流（十六进制），
  * 里面的字符串按 `TC_STRING(0x74) + u2 长度 + UTF-8` 排列，形如 `[name, value, domain, path]`。
  *
- * **同一份登录态在文件里有十几个 host 的副本**（`snssdk.com` / `doupay.com` / `fqnovel.com` …），
- * 内容一致，取哪一个都行——这里取 `snssdk.com`（App 自己的主域）。
+ * 同一份登录态在文件里有多个 host 的副本，内容一致；解析时必须指定平台主域。
  *
  * 只做「取需要的字段」这一件事，不做任何网络校验——校验交给 [ContentRepository.accountData]。
  */
@@ -161,8 +160,8 @@ object AccountCredentialsParser {
         "sid_guard", "session_tlb_tag", "store-region", "store-region-src", "install_id", "n_mh", "odin_tt", "ttreq",
         "passport_csrf_token", "passport_csrf_token_default")
 
-    /** 默认取哪个 host 下的 cookie（文件里每个 host 都有一份同样的值）。 */
-    const val DEFAULT_HOST = "snssdk.com"
+    /** cookieStore.xml 里每个 host 都有同样的值；宿主解析时必须显式传平台主域。 */
+    const val DEFAULT_HOST = ""
 
     /** 从 `cookieStore.xml` 里取某个 host 下所有 cookie 的 `name → value`。 */
     fun parse(xml: String, host: String = DEFAULT_HOST): Map<String, String> {

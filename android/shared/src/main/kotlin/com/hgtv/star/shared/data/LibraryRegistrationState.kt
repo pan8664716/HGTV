@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.hgtv.star.shared.data
 
-import com.hgtv.star.core.OfficialDeviceIds
+import com.hgtv.star.core.DeviceIds
 
 /**
  * 这一次「换新身份」的注册失败了，下次启动 / 下次取播放地址前再试。
@@ -31,9 +31,9 @@ internal fun Library.freshDeviceProfileImpl(source: String): Map<String,String> 
     val base=deviceProfile()
     if(base.isEmpty()) return emptyMap()
     return LinkedHashMap(base).apply {
-        put("cdid",OfficialDeviceIds.cdid())
-        put("openudid",OfficialDeviceIds.openudid(null))
+        put("cdid",DeviceIds.cdid())
+        put("openudid",DeviceIds.openudid(null))
         put("openudid-source",source)
-        put("clientudid",OfficialDeviceIds.clientudid())
+        put("clientudid",DeviceIds.clientudid())
     }
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.hgtv.star.shared.data
 
-import com.hgtv.star.core.OfficialDeviceIds
+import com.hgtv.star.core.DeviceIds
 
 /**
  * 本机真机设备档案。已有官方格式档案时只读；旧格式或首次使用才生成并同步落盘。
@@ -89,14 +89,14 @@ internal fun Library.buildOfficialProfileImpl(forceRandomOpenudid: Boolean): Map
         // 官方默认链路：cdid/clientudid 各自随机，openudid 优先 Android ID。
         // 生成一次后随档案落盘，后续不能重算。
         "profile-format" to "official-v1",
-        "cdid" to OfficialDeviceIds.cdid(),
-        "openudid" to OfficialDeviceIds.openudid(if(forceRandomOpenudid) null else androidId),
+        "cdid" to DeviceIds.cdid(),
+        "openudid" to DeviceIds.openudid(if(forceRandomOpenudid) null else androidId),
         "openudid-source" to when {
             forceRandomOpenudid -> "forced_random"
             androidId!=null -> "android_id"
             else -> "fallback"
         },
-        "clientudid" to OfficialDeviceIds.clientudid(),
+        "clientudid" to DeviceIds.clientudid(),
         "device_type" to (if(known) model else "25053RT47C"),
         "device_brand" to (if(known) brand else "Redmi"),
         "channel" to "69310258a",
@@ -124,5 +124,5 @@ internal fun Library.readAndroidIdImpl(): String? = runCatching {
     android.provider.Settings.Secure.getString(
         identityApp.contentResolver,
         android.provider.Settings.Secure.ANDROID_ID,
-    )?.trim()?.takeIf(OfficialDeviceIds::validAndroidId)
+    )?.trim()?.takeIf(DeviceIds::validAndroidId)
 }.getOrNull()
