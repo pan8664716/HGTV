@@ -69,6 +69,8 @@ dependencies {
     // 触摸判定这类），因此跑在普通 JVM 上即可，不需要 Robolectric。
     // 碰框架的那部分由两端的真机回归覆盖（见 docs/多端重构-差异矩阵与迁移.md 的验证清单）。
     testImplementation(libs.junit)
+    // layout.json 解析单测：JVM 上用真实 org.json（android.jar 只有 stub）。
+    testImplementation(libs.json)
     // P2-04 假内核契约测试：SessionPlaybackPlayer 依赖 Android Context 与 Handler，
     // Robolectric 在 JVM 上提供这两者，不需要真机。
     testImplementation(libs.robolectric)
