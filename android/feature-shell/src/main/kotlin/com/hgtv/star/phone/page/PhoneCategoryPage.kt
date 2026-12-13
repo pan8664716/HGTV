@@ -90,7 +90,21 @@ class PhoneCategoryPage(
     private val feed = PhonePosterFeed(context)
     private val swipeHost = PhoneTabSwipeHost(context)
     private val sourceId = uiContent.activeSourceId()
-    private val tabs: List<CatalogTabInfo> = uiContent.catalogTabs(sourceId)
+    /** 清单 category.tabs 声明优先（协议 §3.3）；无声明回退插件 catalogTabs()。 */
+    private val tabs: List<CatalogTabInfo> = runCatching {
+        com.hgtv.star.shared.shell.ShellLayoutRuntime.manifestPage(
+            context,
+            com.hgtv.star.core.shell.ShellForm.PHONE_PORTRAIT,
+            "category",
+        )?.tabs?.takeIf { it.isNotEmpty() }?.map { tab ->
+            CatalogTabInfo(
+                id = tab.key,
+                label = tab.title,
+                catalogId = tab.source.params["catalogId"].orEmpty(),
+                sourceId = sourceId,
+            )
+        } ?: uiContent.catalogTabs(sourceId)
+    }.getOrDefault(uiContent.catalogTabs(sourceId))
     override var canSwipeToMainTab: ((Int) -> Boolean)? = null
     override var onSwipeToMainTab: ((Int) -> Unit)? = null
     private var scope = newScope()

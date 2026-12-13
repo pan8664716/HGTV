@@ -656,16 +656,39 @@ class PhoneMinePage(
             }
         }.ifEmpty { listOf("点赞", "预约") }
     }.getOrDefault(listOf("点赞", "预约"))
+    /**
+     * 清单 mine.tabs 声明优先（协议 §3.3）：key → 页内 tab 名（本地四栏 + 账号栏）。
+     * 账号栏（预约）保持登录门控——未登录时按现状隐藏。无清单回退内置顺序。
+     */
+    private val manifestMineTabs: List<String>? = runCatching {
+        com.hgtv.star.shared.shell.ShellLayoutRuntime.manifestPage(
+            context,
+            com.hgtv.star.core.shell.ShellForm.PHONE_PORTRAIT,
+            "mine",
+        )?.tabs?.takeIf { it.isNotEmpty() }?.mapNotNull { tab ->
+            when (tab.key) {
+                "history" -> "历史"
+                "favorites" -> "收藏"
+                "later" -> "稍后看"
+                "reserves" -> "预约"
+                else -> null
+            }
+        }
+    }.getOrNull()
+
     /** 老 ROM 合并 Kotlin listOf 时可能在 Arrays$ArrayList.toArray 崩溃，逐个添加。 */
     private val tabs: List<String>
         get() {
             val isSignedIn = signedIn()
-            return ArrayList<String>(
-                tabsLocal.size + if (isSignedIn) tabsAccount.size else 0,
-            ).apply {
-                for (tab in tabsLocal) add(tab)
-                if (isSignedIn) for (tab in tabsAccount) add(tab)
-            }
+            val available = ArrayList<String>(tabsLocal.size + tabsAccount.size)
+            for (tab in tabsLocal) available.add(tab)
+            if (isSignedIn) for (tab in tabsAccount) available.add(tab)
+            val declared = manifestMineTabs ?: return available
+            val result = ArrayList<String>(declared.size)
+            for (name in declared) if (name in available && name !in result) result.add(name)
+            // 清单没声明的可用栏（如点赞）按现状追加，不静默吞内容。
+            for (name in available) if (name !in result) result.add(name)
+            return result
         }
 
     private fun tabLabel(key: String): String = when (key) {

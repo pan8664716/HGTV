@@ -31,6 +31,7 @@ import com.hgtv.star.phone.ui.phoneBottomInsetPx
 import com.hgtv.star.phone.ui.phoneNavigationBarUsesLightIcons
 import com.hgtv.star.phone.ui.phoneTabBarHeightPx
 import com.hgtv.star.phone.page.PhoneCategoryPage
+import com.hgtv.star.phone.page.PhoneHomePage
 import com.hgtv.star.phone.page.PhoneMinePage
 import com.hgtv.star.phone.page.PhoneRankPage
 import com.hgtv.star.phone.page.PhoneRecommendPage
@@ -427,18 +428,35 @@ class PhoneMainActivity : PhoneActivity() {
         } else {
             com.hgtv.star.core.shell.ShellForm.PHONE_PORTRAIT
         }
-        val pages = com.hgtv.star.shell.ShellConfigStore.get(this).layout(form).pages
-        val pageToTab = mapOf("recommend" to 0, "category" to 1, "rank" to 2, "mine" to 3)
+        // 清单路径优先：ShellLayoutComposer 的页面集合（home / category / rank / mine）；
+        // 无清单时回退 ShellConfigStore（内置 recommend/category/rank/mine）——现状不变。
+        // "home" 与 "recommend" 都落在 tab 0（首页剧架 / 推荐流二选一）；同 index 去重保首个。
+        val userLayers = listOf(
+            com.hgtv.star.shell.ShellConfigStore.get(this).globalLayer(),
+            com.hgtv.star.shell.ShellConfigStore.get(this).formLayer(form),
+        )
+        val composed = com.hgtv.star.shared.shell.ShellLayoutRuntime
+            .composedShell(this, form, userLayers)
+        val manifestActive = composed.pages.any { !it.builtIn }
+        val pages: List<Pair<String, String>> = if (manifestActive) {
+            composed.pages.filter { it.visible }.map { it.key to it.title }
+        } else {
+            com.hgtv.star.shell.ShellConfigStore.get(this).layout(form).pages.map { it.key to it.title }
+        }
+        val pageToTab = mapOf("home" to 0, "recommend" to 0, "category" to 1, "rank" to 2, "mine" to 3)
         val pageToLegacy = mapOf(
+            "home" to "recommend",
             "recommend" to "recommend",
             "category" to "category",
             "rank" to "rank",
             "mine" to "profile",
         )
-        val tabs = pages.mapNotNull { page ->
-            val tab = pageToTab[page.key] ?: return@mapNotNull null
-            if (available[page.key] != true) return@mapNotNull null
-            if (page.key != "mine" && pageToLegacy[page.key] in hidden) return@mapNotNull null
+        val seen = linkedSetOf<Int>()
+        val tabs = pages.mapNotNull { (key, _) ->
+            val tab = pageToTab[key] ?: return@mapNotNull null
+            if (available[key] != true) return@mapNotNull null
+            if (key != "mine" && pageToLegacy[key] in hidden) return@mapNotNull null
+            if (!seen.add(tab)) return@mapNotNull null
             tab
         }
         return tabs.ifEmpty { listOf(3) }
@@ -450,10 +468,25 @@ class PhoneMainActivity : PhoneActivity() {
         } else {
             com.hgtv.star.core.shell.ShellForm.PHONE_PORTRAIT
         }
-        val pageToTab = mapOf("recommend" to 0, "category" to 1, "rank" to 2, "mine" to 3)
-        return com.hgtv.star.shell.ShellConfigStore.get(this).layout(form).pages
-            .mapNotNull { page -> pageToTab[page.key]?.let { it to page.title } }
-            .toMap()
+        val pageToTab = mapOf("home" to 0, "recommend" to 0, "category" to 1, "rank" to 2, "mine" to 3)
+        val userLayers = listOf(
+            com.hgtv.star.shell.ShellConfigStore.get(this).globalLayer(),
+            com.hgtv.star.shell.ShellConfigStore.get(this).formLayer(form),
+        )
+        val composed = com.hgtv.star.shared.shell.ShellLayoutRuntime
+            .composedShell(this, form, userLayers)
+        val manifestActive = composed.pages.any { !it.builtIn }
+        val pages: List<Pair<String, String>> = if (manifestActive) {
+            composed.pages.filter { it.visible }.map { it.key to it.title }
+        } else {
+            com.hgtv.star.shell.ShellConfigStore.get(this).layout(form).pages.map { it.key to it.title }
+        }
+        val labels = linkedMapOf<Int, String>()
+        pages.forEach { (key, title) ->
+            val tab = pageToTab[key] ?: return@forEach
+            if (tab !in labels) labels[tab] = title
+        }
+        return labels
     }
 
     /** 书库读完或从设置页回来时，把底栏的页、顺序、名称同步到最新配置。 */
@@ -507,6 +540,12 @@ class PhoneMainActivity : PhoneActivity() {
     }
 
 
+    /** 清单是否把 tab 0 定义成剧架首页（而不是推荐流）。 */
+    private fun phoneHomeActive(): Boolean =
+        runCatching {
+            com.hgtv.star.shared.shell.ShellLayoutRuntime.phoneHomeActive(this)
+        }.getOrDefault(false)
+
     /**
      * 按当前 tab 决定状态栏显不显示。
      *
@@ -521,8 +560,9 @@ class PhoneMainActivity : PhoneActivity() {
             applyLandscapeImmersive()
             return
         }
+        // tab 0 的内容随清单而定：推荐流是满屏视频（沉浸），清单首页是列表页（照常）。
         applySystemBars(
-            immersive = index == 0,
+            immersive = index == 0 && !phoneHomeActive(),
             hideNavigation = false,
             lightNavigationIcons = index != 0 && phoneNavigationBarUsesLightIcons(),
         )
@@ -833,7 +873,9 @@ class PhoneMainActivity : PhoneActivity() {
 
     internal fun createPage(index: Int): View {
         val page: View = when (index) {
-            0 -> {
+            0 -> if (phoneHomeActive()) {
+                PhoneHomePage(this)
+            } else {
                 val genre = pendingRecommendGenre
                 val seriesId = pendingRecommendSeriesId
                 val positionMs = pendingRecommendPositionMs
