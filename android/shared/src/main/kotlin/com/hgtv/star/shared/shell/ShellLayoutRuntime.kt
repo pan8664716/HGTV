@@ -101,6 +101,31 @@ object ShellLayoutRuntime {
             }
     }
 
+    /**
+     * 按页 key 取清单页（含 tabs / sections 原始声明）。
+     * 无清单 / 无该页返回 null；随 composedShell 缓存。
+     */
+    fun manifestPage(
+        context: Context,
+        form: ShellForm,
+        key: String,
+        platformId: String? = null,
+        userLayers: List<ShellLayoutLayer> = emptyList(),
+    ): ManifestNavPage? {
+        composedShell(context, form, userLayers, platformId)
+        return cache?.model?.navigation?.firstOrNull { it.key == key }
+    }
+
+    /** 清单是否声明了手机「首页」页（决定 tab 0 内容是剧架首页还是推荐流）。 */
+    fun phoneHomeActive(
+        context: Context,
+        platformId: String? = null,
+        userLayers: List<ShellLayoutLayer> = emptyList(),
+    ): Boolean {
+        val pages = composedShell(context, ShellForm.PHONE_PORTRAIT, userLayers, platformId).pages
+        return pages.any { it.key == "home" }
+    }
+
     /** 当前平台的清单 home 段（无清单 / 无 home 段返回 null）；随 composedShell 缓存。 */
     fun manifestHome(
         context: Context,
