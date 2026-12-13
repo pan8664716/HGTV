@@ -12,7 +12,6 @@ import kotlinx.coroutines.withContext
 internal fun PhonePlayerActivity.load(seriesId: String) {
     val activity = this
     val sourceId = playerSourceId
-    val generic = sourceId != Series.PLATFORM_HONGGUO
     scope.launch {
         val lib = PhoneServices.awaitLibrary(activity)
         library = lib

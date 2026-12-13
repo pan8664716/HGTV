@@ -114,7 +114,7 @@ internal const val RECOMMEND_MAX_RESTARTS=com.hgtv.star.shared.feed.RecommendFee
  */
 internal fun recommendCacheNamespace(): String =
     "official-v2-" + uiContent.activeSourceId()
-        .ifBlank { com.hgtv.star.core.Series.PLATFORM_HONGGUO }
+        .ifBlank { "" }
 internal val RECOMMEND_CACHE_NAMESPACE: String get() = recommendCacheNamespace()
 
 /**

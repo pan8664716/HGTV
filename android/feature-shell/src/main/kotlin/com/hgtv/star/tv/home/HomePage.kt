@@ -88,9 +88,7 @@ fun TvMainActivity.renderHome(body: LinearLayout,focusNav: Boolean,focusType: Bo
         return
     }
     val canRequestFocus=!focusNav && !loading && !homeFocusRequested
-    if (uiContent.activeSourceId() != com.hgtv.star.core.Series.PLATFORM_HONGGUO &&
-        genericHomeShelves.isEmpty() && contentHomeFailures.isNotEmpty()
-    ) {
+    if (genericHomeShelves.isEmpty() && contentHomeFailures.isNotEmpty()) {
         val errorLine=contentHomeFailures.joinToString("；") { "${it.sourceName}: ${it.message}" }
         body.addView(
             LoginForm.note(this,"内容源加载失败：$errorLine")
@@ -147,7 +145,7 @@ fun TvMainActivity.renderHome(body: LinearLayout,focusNav: Boolean,focusType: Bo
         (navEntry() ?: home.firstCard())?.requestFocus()
         homeFocusRequested=true
     }
-    if(homeFeed.values.any { it.items.isNotEmpty() } && !homeContentLogged) {
+    if(genericHomeShelves.isNotEmpty() && !homeContentLogged) {
         homeContentLogged=true
         body.post { android.util.Log.i("HGTV","Home content ready cached=$homeFromCache elapsedMs=${android.os.SystemClock.elapsedRealtime()-activityStarted}") }
     }
@@ -227,7 +225,7 @@ fun TvMainActivity.homeShelves(): List<HomeScreen.Shelf> {
         "history" to localShelf("history",historyRows()),
         "favorites" to localShelf("favorites",favoriteRows(favorites)),
         "later" to localShelf("later",later.take(10).map { HomeScreen.Entry(it,"稍后观看 · 长按管理") })
-    ) + RankBoard.entries.associate { board -> "rank-${board.storedValue}" to rankShelf(board) }
+    )
     // 设置 → 外观导航 → 导航显隐：被关掉的那一栏**不渲染**（连行末「查看全部」底板一起没有）。
     // 本机三栏关掉不动记录本身；热播四栏关掉只是首页不铺那条剧架，榜单页 / 推荐页照旧
     //（那是另一个入口，不由这一枚开关决定）。
@@ -236,14 +234,7 @@ fun TvMainActivity.homeShelves(): List<HomeScreen.Shelf> {
         .layout(com.hgtv.star.core.shell.ShellForm.TV).homeColumns
     val base = shellColumns.filterNot { library.homeHidden(it.key) }
         .mapNotNull { column -> shelves[column.key]?.copy(title = column.title) }
-    val generic = genericHomeShelves.map { sourced ->
-        HomeScreen.Shelf(
-            key = "source:${sourced.source.id}:${sourced.value.id}",
-            title = "${sourced.source.name} · ${sourced.value.title}",
-            entries = sourced.value.items.take(SHELF_SIZE).map { HomeScreen.Entry(it, "") },
-        )
-    }
-    return base + generic
+    return base + genericShelfViews()
 }
 /**
  * 首页的一栏本机记录（历史记录 / 我的收藏 / 稍后观看）。
@@ -263,26 +254,42 @@ fun TvMainActivity.localShelf(key: String,entries: List<HomeScreen.Entry>): Home
     return HomeScreen.Shelf(key,HomeLayout.title(key),entries,more)
 }
 /**
- * 首页的一个「热播…」栏目：内容是该榜单第 1 页的前十部（已过滤本机隐藏的剧集）。
+ * 首页的插件剧架（统一 generic 路径）。
  *
- * 栏目名与榜单页的芯片一致，全部取自 [RankBoard.label]。
+ * 插件的 `home()` 已经把首页各栏（榜单、推荐、分类剧架等）作为 `HomeShelf` 返回。
+ * 壳层统一渲染：
+ * * 过滤本机隐藏的剧集；
+ * * 从 `extras["hgtv.ranking"]` 解析热度（带排位数据的栏目显示在左下角）；
+ * * 有排位数据且满一屏时给「查看全部」入口（进榜单页）。
  */
-fun TvMainActivity.rankShelf(board: RankBoard): HomeScreen.Shelf? {
-    val page=homeFeed[board]
-    val items=page?.items.orEmpty().filterNot { library.hidden(it) }
-    if(items.isEmpty()) return null
-    val entries=items.take(SHELF_SIZE).map { item ->
-        HomeScreen.Entry(
-            item, "", time=item.badge,
-            // 左下角热度：这一栏的数据来自榜单接口，带服务端排好的那串（`9014万`）。
-            heat=page?.ranking?.positions?.get(item.id)?.heat.orEmpty(),
+fun TvMainActivity.genericShelfViews(): List<HomeScreen.Shelf> =
+    genericHomeShelves.map { sourced ->
+        val shelf = sourced.value
+        val ranking = shelf.extras["hgtv.ranking"]?.let { raw ->
+            com.hgtv.star.core.content.platform.parseRanking(raw)
+        }
+        val items = shelf.items.filterNot { library.hidden(it) }
+        val entries = items.take(SHELF_SIZE).map { item ->
+            HomeScreen.Entry(
+                item, "", time = item.badge,
+                heat = ranking?.positions?.get(item.id)?.heat.orEmpty(),
+            )
+        }
+        val more: (() -> Unit)? = if (entries.size >= SHELF_SIZE && ranking != null) {
+            {
+                switchRankTab(
+                    com.hgtv.star.shared.content.RankTab(shelf.id, shelf.title, shelf.title, sourced.source.id),
+                    fromHome = true,
+                )
+            }
+        } else null
+        HomeScreen.Shelf(
+            key = "source:${sourced.source.id}:${shelf.id}",
+            title = shelf.title,
+            entries = entries,
+            more = more,
         )
     }
-    // 行末「查看全部」直接进这一栏对应的榜单页——榜单与它是同一份数据，不是另做一套列表；
-    // 行末右键也是同一个动作（与 [localShelf] 那三栏一致）。不足一屏时不给这个入口。
-    val more: (() -> Unit)?=if(entries.size>=SHELF_SIZE) ({ switchRankBoard(board,fromHome=true) }) else null
-    return HomeScreen.Shelf("rank-${board.storedValue}",board.homeTitle,entries,more)
-}
 fun TvMainActivity.refreshLibraryCards(changedId: String,removed: Boolean=false) {
     if(screen!="catalog") return
     val home=homeScreen

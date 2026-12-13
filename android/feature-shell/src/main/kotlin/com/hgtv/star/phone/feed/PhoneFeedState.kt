@@ -22,7 +22,7 @@ internal data class FeedItemState(
 )
 
 private fun stateKey(series: Series): String =
-    "${series.platformId.ifBlank { Series.PLATFORM_HONGGUO }}:${series.id}"
+    "${series.platformId}:${series.id}"
 
 private fun FeedItemState.expired(now: Long = System.currentTimeMillis()): Boolean =
     updatedAt <= 0L ||
@@ -126,7 +126,7 @@ internal fun PhoneFeedView.rememberFeedPosition(
     if (series.id.isEmpty() || episodeId.isEmpty() || episodeIndex < 0) return
     val now = System.currentTimeMillis()
     val state = FeedItemState(
-        platformId = series.platformId.ifBlank { Series.PLATFORM_HONGGUO },
+        platformId = series.platformId,
         seriesId = series.id,
         episodeId = episodeId,
         episodeIndex = episodeIndex,

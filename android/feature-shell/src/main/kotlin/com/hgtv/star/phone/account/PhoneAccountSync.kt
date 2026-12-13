@@ -60,20 +60,16 @@ object PhoneAccountSync {
         onNeedSignIn: () -> Unit = {},
         onDone: (Boolean) -> Unit = {},
     ) {
-        if (series.platformId != Series.PLATFORM_HONGGUO) {
-            Thread({
-                val ok = runCatching {
-                    uiContent.reserve(
-                        series.platformId,
-                        series.id,
-                        reserved,
-                    )
-                }.getOrDefault(false)
-                android.os.Handler(android.os.Looper.getMainLooper()).post { onDone(ok) }
-            }, "hgtv-plugin-reserve").apply { isDaemon = true }.start()
-            return
-        }
-        AppRuntime.accountController(context).reserve(series, reserved, onNeedSignIn, onDone)
+        Thread({
+            val ok = runCatching {
+                uiContent.reserve(
+                    series.platformId,
+                    series.id,
+                    reserved,
+                )
+            }.getOrDefault(false)
+            android.os.Handler(android.os.Looper.getMainLooper()).post { onDone(ok) }
+        }, "hgtv-plugin-reserve").apply { isDaemon = true }.start()
     }
 
     fun reservationsDeleted(

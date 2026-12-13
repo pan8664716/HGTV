@@ -115,16 +115,6 @@ fun TvMainActivity.switchTab(next: Int) {
     }
 }
 /**
- * 切换排行榜页看的榜单。首页八个剧架的「查看全部」走的也是这里——
- * 它们与榜单页读的是同一份数据（[ContentRepository.rank]），只是入口不同。
- *
- * [fromHome] 为真表示这是从首页剧架进来的：顺手把顶部标签切到排行榜，
- * 让用户看到的就是榜单页本身（页面名、来源行、底部加载都是同一套）。
- */
-fun TvMainActivity.switchRankBoard(board: RankBoard,fromHome: Boolean=false) =
-    switchRankTab(board.toRankTab(), fromHome)
-
-/**
  * 切换排行榜页看的榜单。榜单入口来自当前插件（[com.hgtv.star.shared.content.ContentService.rankTabs]），
  * 不再写死红果的八个枚举；首页剧架仍按旧 [RankBoard] 走 [switchRankBoard] 包装。
  */
@@ -182,13 +172,6 @@ fun TvMainActivity.switchRankTab(tab: RankTab,fromHome: Boolean=false) {
 }
 /** 榜单页首屏优先复用当前平台缓存（仅红果复用首页剧架），随后再由网络刷新。 */
 private fun TvMainActivity.cachedRankPage(tab: RankTab): CatalogPage? {
-    if (tab.sourceId == Series.PLATFORM_HONGGUO) {
-        val board = RankBoard.entries.firstOrNull { it.storedValue == tab.id }
-        if (board != null) {
-            homeFeed[board]?.let { return it }
-            runCatching { library.cachedHome(board) }.getOrNull()?.let { return it }
-        }
-    }
     return CatalogPageCache.loadRank(tab.id, tab.sourceId)
 }
 /** 分类页某一行里一枚芯片的焦点 key。 */

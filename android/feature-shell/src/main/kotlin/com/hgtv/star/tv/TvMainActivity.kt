@@ -610,7 +610,6 @@ class TvMainActivity: Activity() {
     data class CatalogState(val page: Int,val items: List<Series>,val hasMore: Boolean,val ranking: ComicRanking?)
     var ranking: ComicRanking?=null
     var rankTab: RankTab = defaultRankTab()
-    var homeFeed=mutableMapOf<RankBoard,CatalogPage>()
     /** 非红果 / 聚合模式下的通用首页剧架；红果单源时为空。 */
     var genericHomeShelves: List<com.hgtv.star.shared.content.Sourced<com.hgtv.star.core.content.platform.HomeShelf>> = emptyList()
     var contentHomeFailures: List<com.hgtv.star.shared.content.SourceFailure> = emptyList()

@@ -142,9 +142,7 @@ internal fun TvMainActivity.resumeAfterSuper(resumeStarted: Long) {
 /** 切换内容平台时清空上一平台的内存页面与缓存引用，防止跨平台串缓存。 */
 internal fun TvMainActivity.isHomeLoaded(): Boolean {
     val active = uiContent.activeSourceId()
-    val singleHongguo = active == com.hgtv.star.core.Series.PLATFORM_HONGGUO &&
-        uiContent.mode() == com.hgtv.star.shared.content.SourceMode.SINGLE
-    return if (singleHongguo) homeFeed.isNotEmpty() else genericHomeShelves.isNotEmpty()
+    return genericHomeShelves.isNotEmpty()
 }
 
 internal fun TvMainActivity.resetForSourceSwitch(
@@ -153,7 +151,6 @@ internal fun TvMainActivity.resetForSourceSwitch(
 ) {
     builtSourceId = sourceId
     builtSourceMode = sourceMode
-    homeFeed.clear()
     genericHomeShelves = emptyList()
     contentHomeFailures = emptyList()
     cachedHomeScreen = null

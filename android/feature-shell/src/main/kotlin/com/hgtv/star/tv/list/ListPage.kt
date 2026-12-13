@@ -105,7 +105,6 @@ import com.hgtv.star.tv.showHint
 import com.hgtv.star.tv.selectLoginMode
 import com.hgtv.star.tv.switchAccountTab
 import com.hgtv.star.tv.selectCategoryFilter
-import com.hgtv.star.tv.switchRankBoard
 import com.hgtv.star.tv.switchRankTab
 import com.hgtv.star.shared.content.ContentService
 import com.hgtv.star.shared.content.RankTab
@@ -148,17 +147,7 @@ fun TvMainActivity.showCatalog(
     val home=tab==TAB_HOME && collection==null && page==1
     if(load) {
         if(home) {
-            val genericHome = uiContent.mode() ==
-                com.hgtv.star.shared.content.SourceMode.ALL ||
-                uiContent.activeSourceId() != Series.PLATFORM_HONGGUO
-            if (genericHome) {
-                homeFeed = LinkedHashMap()
-                homeFromCache = false
-            } else {
-                val cached=RankBoard.entries.mapNotNull { board -> library.cachedHome(board)?.let { board to it } }.toMap()
-                homeFeed=LinkedHashMap(cached)
-                homeFromCache=cached.isNotEmpty()
-            }
+            homeFromCache = false
             catalog=emptyList(); hasMore=false; ranking=null
         } else if(!appending && chipFocusKey==null && !keepCatalog) { catalog=emptyList(); hasMore=false; ranking=null }
     }
@@ -706,30 +695,10 @@ fun TvMainActivity.showCatalog(
         work({
             when(requestTab) {
                 TAB_HOME -> {
-                    val generic = uiContent.mode() ==
-                        com.hgtv.star.shared.content.SourceMode.ALL ||
-                        uiContent.activeSourceId() != Series.PLATFORM_HONGGUO
                     val home = uiContent.home()
                     contentHomeFailures = home.failures
-                    if (generic) {
-                        genericHomeShelves = home.shelves
-                        emptyMap<String, CatalogPage>()
-                    } else {
-                        genericHomeShelves = emptyList()
-                        home.shelves.mapNotNull { sourced ->
-                            val board = RankBoard.entries.firstOrNull {
-                                it.storedValue == sourced.value.id
-                            } ?: return@mapNotNull null
-                            val ranking = sourced.value.extras["hgtv.ranking"]?.let { raw ->
-                                com.hgtv.star.core.content.platform.parseRanking(raw)
-                            }
-                            board.storedValue to CatalogPage(
-                                sourced.value.items,
-                                sourced.value.hasMore,
-                                ranking,
-                            )
-                        }.toMap()
-                    }
+                    genericHomeShelves = home.shelves
+                    emptyMap<String, CatalogPage>()
                 }
                 TAB_RANK -> {
                     if (requestRankTab.id.isBlank() || requestRankTab.sourceId.isBlank()) {
@@ -804,16 +773,8 @@ fun TvMainActivity.showCatalog(
             }
         }, { result ->
             if(requestTab==TAB_HOME) {
-                val first=homeFeed.isEmpty()
                 clearDebugProblem()
-                homeFeed = LinkedHashMap<RankBoard, CatalogPage>().apply {
-                    result.forEach { (key, page) ->
-                        RankBoard.entries.firstOrNull { it.storedValue == key }?.let { put(it, page) }
-                    }
-                }
-                homeFeed.forEach { (board,page) ->
-                    library.cacheHome(board,page.items,page.hasMore,page.ranking)
-                }
+                val first = genericHomeShelves.isEmpty()
                 val keepNav=nav.any { it.hasFocus() }
                 val homeView=homeScreen
                 focusFirstCardOnLanding=false
@@ -897,7 +858,7 @@ fun TvMainActivity.showCatalog(
             }
         }, { problem ->
             if(requestTab==TAB_HOME) {
-                if(homeFeed.isNotEmpty() || genericHomeShelves.isNotEmpty()) {
+                if(genericHomeShelves.isNotEmpty()) {
                     showHint("热门暂时取不到，仍在显示上次内容"); return@work
                 }
                 body.removeAllViews(); error(body,problem,stage="content_home") { showCatalog(true) }

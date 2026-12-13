@@ -88,9 +88,7 @@ fun TvMainActivity.openRecommend() {
     // 快照是上一轮写的，用户在这之间可能刚把某一部隐藏掉。
     recommendStarted=false
     // 旧版本把位置写在默认文件，快照已经切到命名空间；只有红果平台迁移旧位置，避免串到其他平台。
-    if (uiContent.activeSourceId() == com.hgtv.star.core.Series.PLATFORM_HONGGUO) {
-        com.hgtv.star.core.RecommendCache.migratePosition(toNamespace=RECOMMEND_CACHE_NAMESPACE)
-    }
+    com.hgtv.star.core.RecommendCache.migratePosition(toNamespace=RECOMMEND_CACHE_NAMESPACE)
     val hidden=library.hidden()
     val snapshot=if(retained) emptyList() else recommendStore().restoreSnapshot(hidden)
     recommendRestored=retained
