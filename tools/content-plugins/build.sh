@@ -89,12 +89,27 @@ if ! grep -q 'HongguoSignerImpl' "$WORK/dex/strings.txt"; then
   echo "插件 dex 缺少 HongguoSignerImpl" >&2
   exit 1
 fi
+if ! grep -q 'layout.json' "$WORK/dex/strings.txt"; then
+  echo "插件 dex 缺少 layout.json 资源（LayoutManifestProvider 无法读取）" >&2
+  exit 1
+fi
 
 VERSION="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["version"])' "$PROOT/version.json")"
 VERSION_CODE="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["versionCode"])' "$PROOT/version.json")"
 PKG="$WORK/pkg"
 mkdir -p "$PKG"
 cp "$WORK/dex/classes.dex" "$PKG/classes.dex"
+# 布局清单（docs/壳布局声明协议-JSON方案.md）：随包分发；与 dex 双源一致自检。
+unzip -q -o "$PLUGIN_JAR" 'layout.json' -d "$PKG"
+python3 - "$PKG/layout.json" <<'PYLAYOUT'
+import json, pathlib, sys
+raw = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
+root = json.loads(raw)
+assert root.get("schemaVersion") == 1, f"layout.json schemaVersion 非法: {root.get('schemaVersion')}"
+assert root.get("platform") == "hongguo", f"layout.json platform 非法: {root.get('platform')}"
+assert root.get("navigation"), "layout.json navigation 不能为空"
+print(f"layout.json ok: {len(root['navigation'])} 个导航页")
+PYLAYOUT
 SIGNING_KEY_B64="${HGTV_CONTENT_PLUGIN_PRIVATE_KEY:-}"
 if [[ -z "$SIGNING_KEY_B64" && -f "$PLUGIN_SIGNING_PROPERTIES" ]]; then
   SIGNING_KEY_B64="$(python3 - "$PLUGIN_SIGNING_PROPERTIES" <<'PY'
@@ -160,9 +175,9 @@ PY
 
 PACKAGE="$OUT/hongguo-$VERSION.hgtvc"
 if [[ -f "$PKG/plugin.sig" ]]; then
-  (cd "$PKG" && zip -qr "$PACKAGE" plugin.json classes.dex plugin.sig)
+  (cd "$PKG" && zip -qr "$PACKAGE" plugin.json classes.dex plugin.sig layout.json)
 else
-  (cd "$PKG" && zip -qr "$PACKAGE" plugin.json classes.dex)
+  (cd "$PKG" && zip -qr "$PACKAGE" plugin.json classes.dex layout.json)
 fi
 
 # 构建黄果短剧线上插件包（不随包内置，仅进仓库输出目录）。
