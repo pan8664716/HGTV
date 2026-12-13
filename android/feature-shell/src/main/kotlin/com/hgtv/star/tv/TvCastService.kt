@@ -299,7 +299,12 @@ class TvCastService : Service() {
                 val address = lanIpv4Address() ?: return
                 if (address == serverAddress) return
                 executor.execute {
-                    if (server == null || stopping) return@execute
+                    if (stopping) return@execute
+                    // 首次启动时电视可能还没连上网：网络恢复后补一次启动。
+                    if (server == null) {
+                        startServer()
+                        return@execute
+                    }
                     restartServer()
                 }
             }
