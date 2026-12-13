@@ -261,9 +261,10 @@ object ContentGateway {
         platformId: String = activePlatformId(),
         mediaId: String,
         title: String = "",
+        author: String = "",
     ): RelatedWorks = call(platformId) { id, provider ->
         // 带剧名的相关作品是可选能力：平台用它做同季分组；旧插件回落单列表。
-        val page = (provider as? RelatedTitleProvider)?.related(mediaId, title)
+        val page = (provider as? RelatedTitleProvider)?.related(mediaId, title, author)
         if (page != null) {
             return@call RelatedWorks(
                 page.items.map { it.toSeries(id) },
@@ -462,11 +463,13 @@ object ContentGateway {
         seed: Series,
         page: Int = 1,
         pageSize: Int = 20,
+        publisherUid: String = "",
     ): List<Series> = call(platformId) { id, provider ->
         val authorProvider = provider as? AuthorProvider
             ?: throw IOException("平台 ${provider.descriptor().name} 不支持作者作品")
+        val extras = if (publisherUid.isBlank()) null else mapOf("publisherUid" to publisherUid)
         authorProvider.authorWorks(
-            AuthorRequest(id, author, seed.toMediaCard(), page, pageSize, null),
+            AuthorRequest(id, author, seed.toMediaCard(), page, pageSize, extras),
         ).orEmpty().map { it.toSeries(id) }
     }
 

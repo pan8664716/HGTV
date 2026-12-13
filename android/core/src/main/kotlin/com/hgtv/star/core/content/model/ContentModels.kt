@@ -189,6 +189,11 @@ data class Detail(
     val reserved: Boolean = false,
     val playback: PlaybackProfile = PlaybackProfile(),
     /**
+     * 出品方的 UGC `user_id`（`main_creator_users` 里 `creator_type=2` 那条的 uid）。
+     * 有了它就不用搜索接口找 uid：直接拿 uid 问发行方作品接口。
+     */
+    val publisherUid: String = "",
+    /**
      * 分集 ID → 接口下发的分集封面。
      *
      * `video_detail` 的 `video_list[]` 每条都有 `cover` / `episode_cover`，

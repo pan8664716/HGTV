@@ -66,6 +66,7 @@ class ContentPlatformTest {
             upcoming = false,
             reserved = true,
             playback = PlaybackProfile(2001, 9),
+            publisherUid = "778899",
             episodeCovers = mapOf("e1" to "https://example.com/e1.jpg"),
         )
 
@@ -76,6 +77,7 @@ class ContentPlatformTest {
         assertEquals(source.episodes, restored.episodes)
         assertEquals(source.reserved, restored.reserved)
         assertEquals(source.playback, restored.playback)
+        assertEquals(source.publisherUid, restored.publisherUid)
         assertEquals(source.episodeCovers, restored.episodeCovers)
     }
 

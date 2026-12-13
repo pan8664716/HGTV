@@ -12,4 +12,14 @@ import java.util.List;
  */
 public interface RelatedTitleProvider {
     RelatedPage related(String mediaId, String title) throws ContentException;
+
+    /**
+     * 带作者名的相关作品请求。
+     *
+     * 作者只用于 `tag_info` 缺失时兜底判断「同系列各季」，旧插件实现 2 参方法即可，
+     * 宿主默认回落到 {@link #related(String, String)}。
+     */
+    default RelatedPage related(String mediaId, String title, String author) throws ContentException {
+        return related(mediaId, title);
+    }
 }

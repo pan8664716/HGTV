@@ -54,9 +54,27 @@ internal fun PhoneDetailActivity.renderRelated() {
         prefetchRelated(s)
     })
     if (relatedItems.isNotEmpty()) {
-        relatedBox.addView(cardRow(relatedItems, s.id), LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ))
+        // 同系列各季排最前（`relatedImpl` 已按「seasons 在前、其余在后」拼好）。
+        // 有季时拆成两组渲染：前面"同系列各季"，后面"其他同类作品"，用户一眼能分清。
+        val seasonCount = relatedSeasons.coerceAtMost(relatedItems.size)
+        val seasons = relatedItems.take(seasonCount)
+        val others = relatedItems.drop(seasonCount)
+        if (seasonCount > 0) {
+            relatedBox.addView(subHead("同系列各季"), LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+            relatedBox.addView(cardRow(seasons, s.id), LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        if (others.isNotEmpty()) {
+            relatedBox.addView(subHead("其他同类作品"), LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+            relatedBox.addView(cardRow(others, s.id), LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
     }
 }
 
@@ -170,6 +188,14 @@ private fun PhoneDetailActivity.sectionHead(
         }
     })
     return row
+}
+
+/** 相关作品栏的分组小标题（「同系列各季」/「其他同类作品」）。 */
+private fun PhoneDetailActivity.subHead(title: String): View = TextView(this).apply {
+    text = title
+    setTextColor(PhoneStyle.textFaint)
+    phoneSize(11)
+    setPadding(dp(2), dp(8), dp(2), dp(4))
 }
 
 private fun PhoneDetailActivity.cardRow(items: List<Series>, currentId: String): View {

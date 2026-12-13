@@ -76,6 +76,7 @@ object DetailCache {
                 entry.optBoolean("upcoming",false),
                 entry.optBoolean("reserved",false),
                 PlaybackProfile.fromJson(entry.optJSONObject("playback")),
+                entry.optString("publisherUid"),
                 covers,
             )
         }.getOrNull() ?: return null
@@ -98,6 +99,7 @@ object DetailCache {
                 })
                 .put("upcoming",detail.upcoming)
                 .put("reserved",detail.reserved)
+                .put("publisherUid",detail.publisherUid)
                 .put("playback",detail.playback.toJson())
         }.getOrNull() ?: return
         val target=file ?: return

@@ -38,6 +38,7 @@ private const val EXTRA_CONTENT_TYPE = "hgtv.contentType"
 private const val EXTRA_RANKING = "hgtv.ranking"
 private const val EXTRA_PLAYBACK_CONTENT_TYPE = "hgtv.playback.contentType"
 private const val EXTRA_PLAYBACK_VIDEO_PLATFORM = "hgtv.playback.videoPlatform"
+private const val EXTRA_PUBLISHER_UID = "hgtv.publisherUid"
 
 fun Series.toMediaCard(): MediaCard = MediaCard.builder()
         .id(id)
@@ -103,6 +104,7 @@ fun Detail.toMediaDetail(): MediaDetail {
             mapOf(
                 EXTRA_PLAYBACK_CONTENT_TYPE to playback.contentType.toString(),
                 EXTRA_PLAYBACK_VIDEO_PLATFORM to playback.videoPlatform.toString(),
+                EXTRA_PUBLISHER_UID to publisherUid,
             ),
             episodeCovers,
         )
@@ -124,6 +126,7 @@ fun MediaDetail.toDetail(fallbackPlatformId: String = Series.PLATFORM_HONGGUO): 
             upcoming = isUpcoming() || ids.isEmpty(),
             reserved = isReserved(),
             playback = playback,
+            publisherUid = context(EXTRA_PUBLISHER_UID),
             episodeCovers = covers,
         )
     }

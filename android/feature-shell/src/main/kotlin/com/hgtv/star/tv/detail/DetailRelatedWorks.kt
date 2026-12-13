@@ -85,12 +85,24 @@ fun TvMainActivity.buildRelatedRow(
     val related=HomeScreen(this,top,pageInset(),::loadCover,
         { item,_ -> loadInto(item) },{ item,anchor,shelf -> quickActions(item,anchor,shelf) },{},
         columns=library.homeColumns)
-    val heading=title ?: if(works.seasons.size>1) "同系列 ${works.seasons.size} 季 · 猜你喜欢" else "猜你喜欢"
-    related.renderCompact(listOf(HomeScreen.Shelf("related",heading,
-        // 季号统一由卡片右上角画（见 `PosterCard` / `SeriesSeasons.badge`，优先用接口给的字段），
-        // 这里不再往右下角塞「第 N 季」；「正在看」也由卡片自己的状态表达（进度条 + 状态行）。
-        // 未上架的那一季第二行显示上线时间（「预计11月6日上线」），其余仍留空。
-        works.items.map { item -> HomeScreen.Entry(item,if(item.upcoming) item.notice else "") })),"",requestFocus)
+    // 有同系列季时拆成两行：上面一行「同系列各季」，下面一行「其他同类作品」。
+    // 没有季（或调用方给了自定义标题）就保持原来的单行「猜你喜欢」。
+    val seasonIds=works.seasons.map { it.id }.toSet()
+    val seasonEntries=works.items.filter { it.id in seasonIds }
+        .map { item -> HomeScreen.Entry(item,if(item.upcoming) item.notice else "") }
+    val otherEntries=works.items.filter { it.id !in seasonIds }
+        .map { item -> HomeScreen.Entry(item,if(item.upcoming) item.notice else "") }
+    val shelves=if(title==null && works.seasons.size>1 && otherEntries.isNotEmpty()) {
+        listOf(
+            HomeScreen.Shelf("related-seasons","同系列各季",seasonEntries),
+            HomeScreen.Shelf("related-others","其他同类作品",otherEntries),
+        )
+    } else {
+        val heading=title ?: if(works.seasons.size>1) "同系列 ${works.seasons.size} 季 · 猜你喜欢" else "猜你喜欢"
+        listOf(HomeScreen.Shelf("related",heading,
+            works.items.map { item -> HomeScreen.Entry(item,if(item.upcoming) item.notice else "") }))
+    }
+    related.renderCompact(shelves,"",requestFocus)
     return related
 }
 /**

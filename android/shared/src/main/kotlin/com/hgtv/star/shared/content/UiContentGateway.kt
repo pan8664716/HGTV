@@ -128,6 +128,7 @@ interface UiContentGateway {
         sourceId: String = activeSourceId(),
         mediaId: String,
         title: String = "",
+        author: String = "",
     ): com.hgtv.star.core.RelatedWorks
 
     /** 取播放地址。 */
@@ -190,6 +191,7 @@ interface UiContentGateway {
         seed: com.hgtv.star.core.Series,
         page: Int = 1,
         pageSize: Int = 20,
+        publisherUid: String = "",
     ): List<com.hgtv.star.core.Series>
 }
 
@@ -286,8 +288,13 @@ object DefaultUiContentGateway : UiContentGateway {
     ): com.hgtv.star.core.Detail =
         ContentService.detail(sourceId, mediaId, cached, includeAuthor)
 
-    override fun related(sourceId: String, mediaId: String, title: String): com.hgtv.star.core.RelatedWorks =
-        ContentService.related(sourceId, mediaId, title)
+    override fun related(
+        sourceId: String,
+        mediaId: String,
+        title: String,
+        author: String,
+    ): com.hgtv.star.core.RelatedWorks =
+        ContentService.related(sourceId, mediaId, title, author)
 
     override fun stream(
         sourceId: String,
@@ -344,8 +351,9 @@ object DefaultUiContentGateway : UiContentGateway {
         seed: com.hgtv.star.core.Series,
         page: Int,
         pageSize: Int,
+        publisherUid: String,
     ): List<com.hgtv.star.core.Series> =
-        ContentService.authorWorks(sourceId, author, seed, page, pageSize)
+        ContentService.authorWorks(sourceId, author, seed, page, pageSize, publisherUid)
 }
 
 /** UI 页统一入口；测试替换 [DefaultUiContentGateway] 即可。 */

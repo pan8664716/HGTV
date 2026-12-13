@@ -219,6 +219,7 @@ class DetailController(
     fun prefetchRelated(id: String, title: String) {
         val current = _state.value
         if (current.relatedFor == id && (current.related != null || current.relatedLoading)) return
+        val authorNow = current.detail?.series?.author.orEmpty()
         val token = ++relatedToken
         relatedJob?.cancel()
         _state.update {
@@ -229,7 +230,7 @@ class DetailController(
                 val result = withContext(Dispatchers.IO) {
                     runCatching {
                         // 带剧名：平台用它做同季分组（各季排前），旧实现回落单列表。
-                        ContentService.related(currentSourceId, id, title)
+                        ContentService.related(currentSourceId, id, title, authorNow)
                     }
                 }
                 if (token != relatedToken) return@launch
@@ -293,7 +294,12 @@ class DetailController(
                 val result = withContext(Dispatchers.IO) {
                     runCatching {
                         // 与聚合模式一致：一次拿全量作者作品；两段流式交付随红果专属链路移除。
-                        ContentService.authorWorks(currentSourceId, name, series)
+                        ContentService.authorWorks(
+                            currentSourceId,
+                            name,
+                            series,
+                            publisherUid = _state.value.detail?.publisherUid.orEmpty(),
+                        )
                     }
                 }
                 if (token != authorWorksToken) return@launch

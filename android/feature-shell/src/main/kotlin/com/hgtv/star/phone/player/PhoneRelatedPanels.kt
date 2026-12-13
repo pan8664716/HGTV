@@ -98,6 +98,7 @@ internal fun PhonePlayerActivity.showRelated(d: Detail, title: String, heading: 
                         series.platformId,
                         series.id,
                         series.title,
+                        series.author,
                     )
                 }.getOrNull()
             }

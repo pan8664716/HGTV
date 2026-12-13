@@ -330,7 +330,8 @@ object ContentService {
         sourceId: String = activeSourceId(),
         mediaId: String,
         title: String = "",
-    ) = ContentGateway.related(resolveSourceId(sourceId), mediaId, title)
+        author: String = "",
+    ) = ContentGateway.related(resolveSourceId(sourceId), mediaId, title, author)
 
     fun stream(
         sourceId: String = activeSourceId(),
@@ -402,7 +403,10 @@ object ContentService {
         seed: Series,
         page: Int = 1,
         pageSize: Int = 20,
-    ): List<Series> = ContentGateway.authorWorks(resolveSourceId(sourceId), author, seed, page, pageSize)
+        publisherUid: String = "",
+    ): List<Series> = ContentGateway.authorWorks(
+        resolveSourceId(sourceId), author, seed, page, pageSize, publisherUid,
+    )
 
     fun recommend(
         sourceId: String = activeSourceId(),
