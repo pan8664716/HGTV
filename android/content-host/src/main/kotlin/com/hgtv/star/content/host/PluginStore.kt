@@ -28,6 +28,7 @@ object PluginStore {
 
     fun root(context: Context): File = File(context.filesDir, "content-plugins")
 
+    @Synchronized
     fun install(context: Context, packageFile: File): InstalledPlugin {
         require(packageFile.isFile && packageFile.length() in 1..MAX_TOTAL_BYTES) {
             "插件包不存在或超过 64MB"
@@ -148,6 +149,7 @@ object PluginStore {
         }
     }.getOrNull()
 
+    @Synchronized
     fun installed(context: Context): List<InstalledPlugin> {
         val root = root(context)
         if (!root.isDirectory) return emptyList()
@@ -174,6 +176,7 @@ object PluginStore {
         return result.values.toList()
     }
 
+    @Synchronized
     fun uninstall(context: Context, id: String): Boolean {
         if (!Regex("[a-z0-9][a-z0-9._-]{0,63}").matches(id)) return false
         return File(root(context), id).deleteRecursively()

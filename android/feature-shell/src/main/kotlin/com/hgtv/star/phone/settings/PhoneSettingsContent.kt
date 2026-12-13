@@ -20,18 +20,8 @@ import com.hgtv.star.shared.content.ContentPlatforms
  * 线上安装 / 更新 / 卸载统一在「内容平台管理」，这里只做切换。
  */
 internal fun PhoneSettingsActivity.showLocalSourceSwitcher() {
-    if (!ContentPlatforms.hasCatalog() && ContentPlatforms.catalogUrl(this).isNotBlank()) {
-        toastImpl("正在获取在线内容平台…")
-        ContentPlatforms.refreshCatalog(this) { result ->
-            if (isDestroyed) return@refreshCatalog
-            result.onSuccess { showLocalSourceSwitcherNow() }
-                .onFailure { problem ->
-                    toastImpl("获取内容平台失败：${problem.message ?: "请稍后重试"}")
-                    showLocalSourceSwitcherNow()
-                }
-        }
-        return
-    }
+    // 内容来源选择器只读本机已安装且已加载的平台，不请求源端。
+    // 目录刷新 / 更新检查只在“内容平台管理”入口发生。
     showLocalSourceSwitcherNow()
 }
 
@@ -73,8 +63,9 @@ private fun PhoneSettingsActivity.selectContentPlatform(option: ContentPlatformO
  * 关闭）。卸载后条目回到线上状态，可随时重新安装；底部支持添加 GitHub 插件源地址。
  */
 internal fun PhoneSettingsActivity.showContentPlatformManager() {
-    if (!ContentPlatforms.hasCatalog() && ContentPlatforms.catalogUrl(this).isNotBlank()) {
-        toastImpl("正在获取在线内容平台…")
+    // 只有这里允许请求源端；打开管理页时检查一次更新。
+    if (ContentPlatforms.catalogUrl(this).isNotBlank()) {
+        toastImpl("正在检查内容平台更新…")
         ContentPlatforms.refreshCatalog(this) { result ->
             if (isDestroyed) return@refreshCatalog
             result.onFailure { problem ->
@@ -99,14 +90,15 @@ private fun PhoneSettingsActivity.showContentPlatformManagerNow() {
     val guideLine = if (options.isEmpty()) {
         "尚未加载到可用插件，请点击「添加源地址」填入 GitHub 项目地址。"
     } else {
-        "平台只在更新后替换；内容来源选择器只显示本机已安装且可用的平台。"
+        "平台更新会在后台下载，下次启动应用后生效；内容来源选择器只显示本机已安装且可用的平台。"
     }
     val dialog = PhoneDialog(this, "内容平台管理")
         .message("$sourceLine\n$guideLine")
     if (options.isNotEmpty()) {
         val labels = options.map { option ->
             val version = when {
-                option.updateAvailable -> "${option.installedVersion} → ${option.latestVersion}"
+                option.updateAvailable || option.stagedUpdate ->
+                    "${option.installedVersion} → ${option.latestVersion}"
                 option.installed -> option.installedVersion
                 else -> option.latestVersion
             }.takeIf { it.isNotBlank() }
@@ -211,6 +203,9 @@ private fun PhoneSettingsActivity.showContentPlatformActions(option: ContentPlat
             if (option.hasBuiltIn) {
                 append("\n随包内置版本始终保留，卸载后重启应用会自动恢复。")
             }
+            if (option.stagedUpdate) {
+                append("\n新版本 ${option.latestVersion} 已下载，下次启动应用后生效。")
+            }
         },
     )
     if (option.updateAvailable) {
@@ -247,7 +242,7 @@ private fun PhoneSettingsActivity.installContentPlatformFromManager(option: Cont
         result.onSuccess { installed ->
             toastImpl("已安装 ${installed.name} ${installed.installedVersion}")
             renderSettings()
-            showContentPlatformManager()
+            showContentPlatformManagerNow()
         }.onFailure { problem ->
             toastImpl("内容平台下载失败：${problem.message ?: "请稍后重试"}")
         }
@@ -272,7 +267,7 @@ private fun PhoneSettingsActivity.confirmContentPlatformUninstall(option: Conten
                 toastImpl("卸载失败：${option.name} 正在使用中")
             }
             renderSettings()
-            showContentPlatformManager()
+            showContentPlatformManagerNow()
         }
         .show()
 }

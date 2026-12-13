@@ -88,12 +88,16 @@ fun TvMainActivity.showSourcesPicker(anchor: TvButton) {
  */
 fun TvMainActivity.showContentPlatformPicker(anchor: TvButton) {
     val platforms = com.hgtv.star.shared.content.ContentPlatforms
-    if (!platforms.hasCatalog() && platforms.catalogUrl(this).isNotBlank()) {
-        showHint("正在获取在线内容平台…")
+    // 只有“内容平台管理”入口允许请求源端；内容来源选择器始终只读本地。
+    if (platforms.catalogUrl(this).isNotBlank()) {
+        showHint("正在检查内容平台更新…")
         platforms.refreshCatalog(this) { result ->
             if (isDestroyed) return@refreshCatalog
             result.onFailure { problem ->
                 showHint("获取内容平台失败：${problem.message ?: "请稍后重试"}")
+            }
+            if (result.isSuccess && anchor is TvSettingButton) {
+                anchor.setBadge(platforms.hasUpdates(this))
             }
             showContentPlatformManagerNow(anchor)
         }
@@ -121,14 +125,15 @@ internal fun TvMainActivity.showContentPlatformManagerNow(anchor: TvButton) {
     val guideLine = if (options.isEmpty()) {
         "尚未加载到可用插件，请点击「添加源地址」扫码填入 GitHub 项目地址。"
     } else {
-        "平台只在更新后替换；内容来源选择器只显示本机已安装且可用的平台。"
+        "平台更新会在后台下载，下次启动应用后生效；内容来源选择器只显示本机已安装且可用的平台。"
     }
     val dialog = TvDialog(this, "内容平台管理")
     dialog.message("$sourceLine\n$guideLine")
     if (options.isNotEmpty()) {
         val labels = options.map { option ->
             val version = when {
-                option.updateAvailable -> "${option.installedVersion} → ${option.latestVersion}"
+                option.updateAvailable || option.stagedUpdate ->
+                    "${option.installedVersion} → ${option.latestVersion}"
                 option.installed -> option.installedVersion
                 else -> option.latestVersion
             }.takeIf { it.isNotBlank() }
@@ -222,6 +227,9 @@ internal fun TvMainActivity.showContentPlatformActions(
             }
             if (option.hasBuiltIn) {
                 append("\n随包内置版本始终保留，卸载后重启应用会自动恢复。")
+            }
+            if (option.stagedUpdate) {
+                append("\n新版本 ${option.latestVersion} 已下载，下次启动应用后生效。")
             }
         },
     )

@@ -925,17 +925,6 @@ fun TvMainActivity.settings(parent: LinearLayout) {
             if (id == "recommend.edgeTurn") library.episodeEdgeTurn = on
         },
     )
-    content.findViewWithTag<TvSettingButton>("settings-schema-recommend.platform")?.postDelayed({
-        val cell = content.findViewWithTag<TvSettingButton>("settings-schema-recommend.platform")
-        if (cell != null && cell.isAttachedToWindow) {
-            com.hgtv.star.shared.content.ContentPlatforms.refreshCatalog(this) { result ->
-                if (result.isSuccess) {
-                    cell.setBadge(com.hgtv.star.shared.content.ContentPlatforms.hasUpdates(this))
-                }
-            }
-        }
-    }, 4_000L)
-
     val mountedCoordinator = PlatformSettingsCoordinator.forLibrary(library)
     val mountedBinders = mutableMapOf<String, (SettingRowSpec) -> Unit>()
     val mountedSpecs = mutableMapOf<String, SettingRowSpec>()

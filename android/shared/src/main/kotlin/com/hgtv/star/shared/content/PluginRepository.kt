@@ -99,7 +99,12 @@ object PluginRepository {
         return installed
     }
 
-    fun install(context: Context, entry: PluginEntry): Result<PluginStatus> = runCatching {
+    /**
+     * 下载并校验一个插件包，返回缓存文件；调用方负责在使用后删除。
+     *
+     * 自动更新只下载落盘、不立即加载，因此把“下载校验”和“安装加载”拆开。
+     */
+    fun download(context: Context, entry: PluginEntry): Result<File> = runCatching {
         require(entry.apiVersion == ContentApi.VERSION) {
             "插件 ${entry.id} 的 ABI ${entry.apiVersion} 与宿主 ${ContentApi.VERSION} 不匹配"
         }
@@ -114,7 +119,7 @@ object PluginRepository {
         }
         val target = File(
             context.cacheDir,
-            "plugin-${safeToken(entry.id)}-${safeToken(entry.version)}.zip",
+            "plugin-${safeToken(entry.id)}-${safeToken(entry.version)}-${System.nanoTime()}.zip",
         )
         try {
             val downloadUrl = GitHubPluginSources.accelerateAssetUrl(entry.url)
@@ -136,9 +141,19 @@ object PluginRepository {
                     "插件 ${entry.id} SHA-256 不匹配"
                 }
             }
-            ContentPlatforms.installPlugin(context, target).getOrThrow()
-        } finally {
+            target
+        } catch (problem: Throwable) {
             target.delete()
+            throw problem
+        }
+    }
+
+    fun install(context: Context, entry: PluginEntry): Result<PluginStatus> = runCatching {
+        val file = download(context, entry).getOrThrow()
+        try {
+            ContentPlatforms.installPlugin(context, file).getOrThrow()
+        } finally {
+            file.delete()
         }
     }
 

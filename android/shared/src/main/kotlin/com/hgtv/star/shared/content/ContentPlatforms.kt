@@ -17,6 +17,8 @@ import com.hgtv.star.core.content.platform.GitHubPluginSource
 import com.hgtv.star.core.content.platform.GitHubPluginSources
 import com.hgtv.star.shared.BuildConfig
 import com.hgtv.star.shared.debug.Diagnostics
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -30,6 +32,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * [managementState] 是管理行的状态文案（选择器不用它），[canInstall] /
  * [canUninstall] 决定操作弹窗里出现哪些按钮，[hasBuiltIn] 表示宿主内置平台
  * （当前没有内置内容平台，保留字段给以后随包插件）。
+ * [stagedUpdate] 表示新版本已经后台下载到插件目录，但当前进程仍在使用旧版本，
+ * 下一次启动才会装载新版本。
  */
 data class ContentPlatformOption(
     val id: String,
@@ -45,6 +49,7 @@ data class ContentPlatformOption(
     val sizeBytes: Long,
     val description: String,
     val updateAvailable: Boolean = false,
+    val stagedUpdate: Boolean = false,
     val error: String = "",
     val installedVersion: String = "",
     val latestVersion: String = "",
@@ -79,6 +84,12 @@ object ContentPlatforms {
     @Volatile private var appContext: Context? = null
     @Volatile private var pendingActiveId: String = ""
     @Volatile private var catalog: List<PluginEntry> = emptyList()
+    private val stagedLock = Any()
+    private val stagedIds = LinkedHashSet<String>()
+    private val autoUpdating = ConcurrentHashMap.newKeySet<String>()
+    private val autoUpdateExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "hgtv-content-updates").apply { isDaemon = true }
+    }
 
     fun install(context: Context) {
         if (!installed.compareAndSet(false, true)) return
@@ -151,12 +162,21 @@ object ContentPlatforms {
 
     fun pluginStatuses(): List<PluginStatus> = ContentPluginHost.statuses()
 
-    fun installPlugin(context: Context, packageFile: java.io.File): Result<PluginStatus> =
-        ContentPluginHost.installPackage(context.applicationContext, packageFile, environment(context))
+    fun installPlugin(context: Context, packageFile: java.io.File): Result<PluginStatus> {
+        val result = ContentPluginHost.installPackage(context.applicationContext, packageFile, environment(context))
+        result.onSuccess { status ->
+            if (status.loaded) {
+                // 手动安装/立即更新成功后，这个 id 不再算“等下次启动”的暂存版本。
+                synchronized(stagedLock) { stagedIds.remove(status.id) }
+            }
+        }
+        return result
+    }
 
     fun uninstallPlugin(context: Context, platformId: String): Boolean {
         val removed = ContentPluginHost.uninstall(context.applicationContext, platformId)
         if (removed) {
+            synchronized(stagedLock) { stagedIds.remove(platformId) }
             com.hgtv.star.core.HgtvTls.unregisterRootCertificates(platformId)
             val fallback = ContentPluginRegistry.global().activeId
             appContext?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -258,8 +278,10 @@ object ContentPlatforms {
             val status = statuses[descriptor.id]
             val plugin = installedPlugins[descriptor.id]
             val installedVersion = status?.version ?: plugin?.manifest?.version ?: descriptor.version
+            val staged = synchronized(stagedLock) { descriptor.id in stagedIds }
             val catalogEntry = catalog.firstOrNull { it.id == descriptor.id }
             val update = catalogEntry != null && catalogEntry.versionCode > (plugin?.manifest?.versionCode ?: 0L)
+            val stagedVersion = plugin?.manifest?.version?.takeIf { staged }
             result[descriptor.id] = ContentPlatformOption(
                 id = descriptor.id,
                 name = descriptor.name,
@@ -274,17 +296,26 @@ object ContentPlatforms {
                 sizeBytes = catalogEntry?.size ?: 0L,
                 description = descriptor.description,
                 updateAvailable = update,
+                stagedUpdate = staged,
                 error = status?.error.orEmpty(),
                 installedVersion = installedVersion,
-                latestVersion = catalogEntry?.version ?: installedVersion,
-                managementState = stateOf(
-                    installed = true,
-                    loaded = status?.loaded ?: true,
-                    compatible = true,
-                    builtIn = descriptor.isBuiltIn,
-                    update = update,
-                    canInstall = catalogEntry != null,
-                ),
+                latestVersion = if (update) {
+                    catalogEntry?.version ?: installedVersion
+                } else {
+                    stagedVersion ?: catalogEntry?.version ?: installedVersion
+                },
+                managementState = when {
+                    update -> "可更新"
+                    staged -> "已下载，下次启动生效"
+                    else -> stateOf(
+                        installed = true,
+                        loaded = status?.loaded ?: true,
+                        compatible = true,
+                        builtIn = descriptor.isBuiltIn,
+                        update = false,
+                        canInstall = catalogEntry != null,
+                    )
+                },
                 hasBuiltIn = descriptor.isBuiltIn,
                 canInstall = catalogEntry != null,
                 canUninstall = true,
@@ -294,6 +325,7 @@ object ContentPlatforms {
         statuses.values.forEach { status ->
             if (result.containsKey(status.id)) return@forEach
             val plugin = installedPlugins[status.id]
+            val staged = synchronized(stagedLock) { status.id in stagedIds }
             result[status.id] = ContentPlatformOption(
                 id = status.id,
                 name = status.name,
@@ -309,7 +341,13 @@ object ContentPlatforms {
                 description = "",
                 error = status.error,
                 installedVersion = status.version,
-                managementState = if (status.loaded) "已安装" else "加载失败",
+                latestVersion = if (staged) plugin?.manifest?.version ?: status.version else "",
+                stagedUpdate = staged,
+                managementState = when {
+                    staged -> "已下载，下次启动生效"
+                    status.loaded -> "已安装"
+                    else -> "加载失败"
+                },
                 canUninstall = true,
             )
         }
@@ -318,6 +356,7 @@ object ContentPlatforms {
         installedPlugins.values.forEach { plugin ->
             val manifest = plugin.manifest
             if (result.containsKey(manifest.id)) return@forEach
+            val staged = synchronized(stagedLock) { manifest.id in stagedIds }
             result[manifest.id] = ContentPlatformOption(
                 id = manifest.id,
                 name = manifest.name,
@@ -332,7 +371,13 @@ object ContentPlatforms {
                 sizeBytes = 0L,
                 description = manifest.description,
                 installedVersion = manifest.version,
-                managementState = if (initialLoadDone) "加载失败" else "正在加载",
+                latestVersion = if (staged) manifest.version else "",
+                stagedUpdate = staged,
+                managementState = when {
+                    staged -> "已下载，下次启动生效"
+                    initialLoadDone -> "加载失败"
+                    else -> "正在加载"
+                },
                 canUninstall = true,
             )
         }
@@ -370,7 +415,7 @@ object ContentPlatforms {
                     sha256 = entry.sha256,
                     sizeBytes = entry.size,
                     updateAvailable = update,
-                    latestVersion = entry.version,
+                    latestVersion = if (update) entry.version else current.latestVersion,
                     canInstall = true,
                     managementState = if (update) "可更新" else current.managementState,
                     description = current.description.ifBlank { entry.description },
@@ -392,11 +437,58 @@ object ContentPlatforms {
             val result = runCatching {
                 PluginRepository.fetch(url).also { catalog = it }
             }
+            result.onSuccess { scheduleAutoUpdates(app) }
             mainHandler.post {
                 result.onSuccess { callback(Result.success(options(app))) }
                     .onFailure { callback(Result.failure(it)) }
             }
         }, "hgtv-content-catalog").apply { isDaemon = true }.start()
+    }
+
+    /**
+     * 目录刷新后，把“已安装且有更新”的插件在后台下载到插件目录。
+     *
+     * 只落盘、不调用 ContentPluginHost.installPackage，也不 reload：
+     * 当前进程继续用旧版本，下一次启动扫描插件目录时自然装载新版本。
+     */
+    private fun scheduleAutoUpdates(context: Context) {
+        val app = context.applicationContext
+        val installed = runCatching { PluginStore.installed(app) }
+            .getOrElse { emptyList() }
+            .associateBy { it.manifest.id }
+        val updates = selectInstalledUpdates(
+            catalog = catalog,
+            installedVersionCodes = installed.mapValues { it.value.manifest.versionCode },
+            compatible = { compatibility(app, it).first },
+        )
+        updates.forEach { entry ->
+            if (!autoUpdating.add(entry.id)) return@forEach
+            autoUpdateExecutor.execute {
+                try {
+                    // 排队期间用户可能已经手动更新或卸载；落盘前再确认一次。
+                    val current = PluginStore.installed(app)
+                        .firstOrNull { it.manifest.id == entry.id }
+                    if (current == null || entry.versionCode <= current.manifest.versionCode) {
+                        return@execute
+                    }
+                    val file = PluginRepository.download(app, entry).getOrThrow()
+                    try {
+                        PluginStore.install(app, file)
+                        synchronized(stagedLock) { stagedIds += entry.id }
+                        Diagnostics.trace(
+                            "ContentPlatform",
+                            "已后台下载 ${entry.id}@${entry.version}，下次启动生效",
+                        )
+                    } finally {
+                        file.delete()
+                    }
+                } catch (problem: Throwable) {
+                    Diagnostics.warn("ContentPlatform", "后台更新 ${entry.id} 失败", problem)
+                } finally {
+                    autoUpdating.remove(entry.id)
+                }
+            }
+        }
     }
 
     /**
@@ -436,6 +528,7 @@ object ContentPlatforms {
                     .putString(KEY_SOURCE_REPO, source.slug)
                     .apply()
                 catalog = entries
+                scheduleAutoUpdates(app)
                 options(app)
             }
             mainHandler.post {
@@ -528,4 +621,20 @@ object ContentPlatforms {
             if (ContentPluginRegistry.global().setActiveId(pending)) pendingActiveId = ""
         }
     }
+}
+
+/**
+ * 自动更新只处理“已安装 + 目录版本更高 + 兼容”的插件。
+ *
+ * 未安装的目录条目交给用户手动安装；已是最新版本的不重复下载；
+ * 已下载但尚未到下次启动的版本，其 versionCode 已计入 installedVersionCodes，
+ * 因此同一版本不会被反复下载。
+ */
+internal fun selectInstalledUpdates(
+    catalog: List<PluginEntry>,
+    installedVersionCodes: Map<String, Long>,
+    compatible: (PluginEntry) -> Boolean,
+): List<PluginEntry> = catalog.filter { entry ->
+    val current = installedVersionCodes[entry.id] ?: return@filter false
+    entry.versionCode > current && compatible(entry)
 }
