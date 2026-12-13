@@ -114,8 +114,8 @@ fun MediaDetail.toDetail(fallbackPlatformId: String = Series.PLATFORM_HONGGUO): 
         val ids = episodes.map { it.id }
         val covers = episodes.filter { it.cover.isNotBlank() }.associate { it.id to it.cover }
         val playback = PlaybackProfile(
-            contentType = context(EXTRA_PLAYBACK_CONTENT_TYPE).toIntOrNull() ?: 1004,
-            videoPlatform = context(EXTRA_PLAYBACK_VIDEO_PLATFORM).toIntOrNull() ?: 3,
+            contentType = context(EXTRA_PLAYBACK_CONTENT_TYPE).toIntOrNull() ?: 0,
+            videoPlatform = context(EXTRA_PLAYBACK_VIDEO_PLATFORM).toIntOrNull() ?: 0,
         )
         val series = card.toSeries(fallbackPlatformId).copy(
             episodeCount = card.episodeCount.takeIf { it > 0 } ?: ids.size,

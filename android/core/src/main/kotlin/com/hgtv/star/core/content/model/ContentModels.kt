@@ -164,14 +164,14 @@ fun rawContentId(key: String): String = key.substringAfter(':', key)
  * 正常详情链路会使用接口返回值。
  */
 data class PlaybackProfile(
-    val contentType: Int = 1004,
-    val videoPlatform: Int = 3,
+    val contentType: Int,
+    val videoPlatform: Int,
 ) {
     fun toJson() = JSONObject().put("contentType",contentType).put("videoPlatform",videoPlatform)
     companion object {
         fun fromJson(o: JSONObject?) = PlaybackProfile(
-            contentType=o?.optInt("contentType",1004) ?: 1004,
-            videoPlatform=o?.optInt("videoPlatform",3) ?: 3,
+            contentType=o?.optInt("contentType") ?: 0,
+            videoPlatform=o?.optInt("videoPlatform") ?: 0,
         )
     }
 }
@@ -187,7 +187,7 @@ data class Detail(
     val episodes: List<String>,
     val upcoming: Boolean = false,
     val reserved: Boolean = false,
-    val playback: PlaybackProfile = PlaybackProfile(),
+    val playback: PlaybackProfile = PlaybackProfile(contentType = 0, videoPlatform = 0),
     /**
      * 出品方的 UGC `user_id`（`main_creator_users` 里 `creator_type=2` 那条的 uid）。
      * 有了它就不用搜索接口找 uid：直接拿 uid 问发行方作品接口。
