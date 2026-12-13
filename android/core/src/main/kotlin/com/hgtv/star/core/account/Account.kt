@@ -132,7 +132,7 @@ data class AccountCredentials(
      * 机型 / 系统版本 / 分辨率要读 `getprop` 与 `wm`。
      *
      * 签名里的 `x-medusa` 要上报这套档案，写接口（追剧 / 进度）会拿它做一致性判定，
-     * 因此导入凭据时**一并带上**，缺哪项就回落到 [VendorConstants.device] 的内置值。
+     * 因此导入凭据时**一并带上**；设备指纹由内容平台插件维护。
      */
     val device: Map<String, String> = emptyMap()
 ) {

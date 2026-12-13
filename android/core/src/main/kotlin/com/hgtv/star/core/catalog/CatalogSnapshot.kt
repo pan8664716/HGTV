@@ -8,7 +8,7 @@ import org.json.JSONObject
  * First-page metadata only; signed playback URLs and account data never go to disk.
  *
  * 首页有八个榜单剧架，因此这份快照按**榜单**分别存一份，
- * 键是 `RankBoard.storedValue`（见 `Library.cacheHome` / `cachedHome`）。
+ * 键由调用方声明（内容平台可按分类 / 榜单 / 推荐分别存）。
  */
 object CatalogSnapshot {
     internal const val MAX_AGE_MS=AppConfig.Catalog.SNAPSHOT_MAX_AGE_MS
