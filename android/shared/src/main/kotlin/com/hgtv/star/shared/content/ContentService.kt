@@ -19,7 +19,6 @@ import com.hgtv.star.core.Detail
 import com.hgtv.star.core.RecommendCellCursor
 import com.hgtv.star.core.RecommendFeed
 import com.hgtv.star.core.RecommendStatData
-import com.hgtv.star.core.RecommendTab
 import com.hgtv.star.core.Series
 import com.hgtv.star.core.StreamInfo
 import com.hgtv.star.core.content.platform.ContentGateway

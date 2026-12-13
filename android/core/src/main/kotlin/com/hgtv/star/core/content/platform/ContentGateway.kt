@@ -70,7 +70,6 @@ import com.hgtv.star.core.RelatedWorks
 import com.hgtv.star.core.RecommendCellCursor
 import com.hgtv.star.core.RecommendFeed
 import com.hgtv.star.core.RecommendStatData
-import com.hgtv.star.core.RecommendTab
 import com.hgtv.star.core.SearchSuggestion
 import com.hgtv.star.core.Series
 import com.hgtv.star.core.StreamInfo

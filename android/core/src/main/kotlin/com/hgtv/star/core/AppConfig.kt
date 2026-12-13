@@ -1128,18 +1128,6 @@ object AppConfig {
             "rank-followed",
         )
 
-        /** 榜单页顶部芯片顺序。 */
-        val RANK_NAV_ORDER = listOf(
-            "recommend",
-            "hot",
-            "subscribe",
-            "new-release",
-            "hot-search",
-            "chase",
-            "must-watch",
-            "followed",
-        )
-
         /** 「我的」账号侧栏目顺序。 */
         val ACCOUNT_TAB_KEYS = listOf("history", "favorites", "likes", "reserves")
 

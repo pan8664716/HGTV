@@ -21,9 +21,6 @@ data class CategoryFilterRow(
     fun labelOf(id: String?): String? = options.firstOrNull { it.id==id }?.label
 }
 
-/** 分类页顶部体裁的一个按钮。[id] 为空 = 「推荐」（不筛 genre，三类混排）。 */
-data class CategoryGenreOption(val id: String?, val label: String)
-
 /**
  * 顶部体裁的固定顺序（需求钉死，不跟接口的 `selector_rows` 顺序走）：
  * 推荐 / 漫剧 / AI剧 / 真人。
@@ -31,29 +28,6 @@ data class CategoryGenreOption(val id: String?, val label: String)
  * 这四枚按钮**常驻**导航栏：换体裁时只有下方的筛选行与内容重新加载，
  * 按钮本身不会因为面板刷新而消失。
  */
-object CategoryGenres {
-    const val COMIC = "comic_series"
-    const val AI = "ai_series"
-    const val REAL = "short_play"
-
-    val options: List<CategoryGenreOption> = listOf(
-        CategoryGenreOption(null,"推荐"),
-        CategoryGenreOption(COMIC,"漫剧"),
-        CategoryGenreOption(AI,"AI剧"),
-        CategoryGenreOption(REAL,"真人")
-    )
-    /**
-     * 设置页「推荐范围」里能开关的那几枚：就是上面带标识的三类（「推荐」不是一个类，不能开关）。
-     *
-     * 推荐流本来就是按 `genre` 数组取的（不传 = 全部体裁），因此这三枚开关直接对应
-     * 请求里的体裁列表，不需要另建一套名字到标识的映射。
-     */
-    val recommendable: List<CategoryGenreOption> = options.filter { it.id != null }
-    /** [recommendable] 的标识，顺序一致；用作本机设置的合法值白名单。 */
-    val recommendableIds: List<String> = recommendable.mapNotNull { it.id }
-
-}
-
 /**
  * 分类页的筛选面板。一次 `need_selector_panel=true` 的请求就把所有行一起带回来；
  * 界面统一只展示体裁 / 主题 / 设定 / 背景 / 推荐 / 受众。
@@ -192,13 +166,6 @@ data class CategorySelection(
                 sort = DEFAULT_SORT,
             )
     }
-}
-
-/** 分类接口的 `req_scene`：漫剧 / AI 剧按体裁区分，真人和其他情况用 default。 */
-fun categoryRequestScene(genre: String?): String = when(genre) {
-    CategoryGenres.AI -> "ai_series"
-    CategoryGenres.COMIC -> "comic_series"
-    else -> "default"
 }
 
 /** 分类页一次请求的落地结果：内容一页 + （可选）整份筛选面板。 */

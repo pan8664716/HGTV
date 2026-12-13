@@ -185,7 +185,7 @@ class ContentPlatformTest {
         assertTrue(com.hgtv.star.core.CategorySelection(sort = null).toCatalogFilters().isEmpty())
 
         val selected = com.hgtv.star.core.CategorySelection(
-            genre = com.hgtv.star.core.CategoryGenres.AI,
+            genre = "ai_series",
             theme = "cate_755",
             role = "cate_6174",
             epoch = "cate_200",
@@ -194,7 +194,7 @@ class ContentPlatformTest {
         )
         assertEquals(
             mapOf(
-                com.hgtv.star.core.CategorySelection.TYPE_GENRE to com.hgtv.star.core.CategoryGenres.AI,
+                com.hgtv.star.core.CategorySelection.TYPE_GENRE to "ai_series",
                 com.hgtv.star.core.CategorySelection.TYPE_THEME to "cate_755",
                 com.hgtv.star.core.CategorySelection.TYPE_ROLE to "cate_6174",
                 com.hgtv.star.core.CategorySelection.TYPE_EPOCH to "cate_200",
