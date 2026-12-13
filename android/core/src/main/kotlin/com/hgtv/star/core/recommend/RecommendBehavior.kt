@@ -122,7 +122,7 @@ private object RecommendBehaviorReporter {
     }
 
     fun enqueue(repository: RecommendReportSink, data: RecommendStatData): Boolean {
-        if(!RecommendStatConfigStore.isEnabled()) return false
+        if(!RecommendReportPolicy.enabled) return false
         synchronized(lock) {
             pending.addLast(data)
             this.repository = repository
@@ -136,7 +136,7 @@ private object RecommendBehaviorReporter {
         val batch: List<RecommendStatData>
         synchronized(lock) {
             scheduled = null
-            if(!RecommendStatConfigStore.isEnabled()) {
+            if(!RecommendReportPolicy.enabled) {
                 pending.clear()
                 repository = null
                 return
@@ -160,7 +160,7 @@ private object RecommendBehaviorReporter {
     private fun scheduleLocked() {
         scheduled=worker.schedule(
             { flush() },
-            RecommendStatConfigStore.durationMs(),
+            RecommendReportPolicy.durationMs,
             TimeUnit.MILLISECONDS,
         )
     }
@@ -169,7 +169,7 @@ private object RecommendBehaviorReporter {
         synchronized(lock) {
             scheduled?.cancel(false)
             scheduled=null
-            if(!RecommendStatConfigStore.isEnabled()) {
+            if(!RecommendReportPolicy.enabled) {
                 pending.clear()
                 repository=null
                 return
