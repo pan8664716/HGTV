@@ -52,7 +52,7 @@ fun Series.toMediaCard(): MediaCard = MediaCard.builder()
         .notice(notice)
         .ranking(recommendRanking)
         .rankingColors(recommendRankingBg)
-        .platformId(platformId.ifBlank { Series.PLATFORM_HONGGUO })
+        .platformId(platformId)
         .tags(tags.split(" · ").map { it.trim() }.filter { it.isNotEmpty() })
         .episodeCount(episodeCount)
         .seasonIndex(seasonIndex)
@@ -67,7 +67,7 @@ fun Series.toMediaCard(): MediaCard = MediaCard.builder()
         .extra(EXTRA_CONTENT_TYPE, contentType.takeIf { it > 0 }?.toString().orEmpty())
         .build()
 
-fun MediaCard.toSeries(fallbackPlatformId: String = Series.PLATFORM_HONGGUO): Series = Series(
+fun MediaCard.toSeries(fallbackPlatformId: String = ""): Series = Series(
         id = id,
         title = title,
         cover = cover,
@@ -110,7 +110,7 @@ fun Detail.toMediaDetail(): MediaDetail {
         )
     }
 
-fun MediaDetail.toDetail(fallbackPlatformId: String = Series.PLATFORM_HONGGUO): Detail {
+fun MediaDetail.toDetail(fallbackPlatformId: String = ""): Detail {
         val ids = episodes.map { it.id }
         val covers = episodes.filter { it.cover.isNotBlank() }.associate { it.id to it.cover }
         val playback = PlaybackProfile(
@@ -138,7 +138,7 @@ fun CatalogPage.toMediaPage(): MediaPage = MediaPage(
         ranking?.let { mapOf(EXTRA_RANKING to it.toJson().toString()) }.orEmpty(),
     )
 
-fun MediaPage.toCatalogPage(fallbackPlatformId: String = Series.PLATFORM_HONGGUO): CatalogPage = CatalogPage(
+fun MediaPage.toCatalogPage(fallbackPlatformId: String = ""): CatalogPage = CatalogPage(
         items.map { it.toSeries(fallbackPlatformId) },
         hasMore(),
         extra(EXTRA_RANKING).takeIf { it.isNotBlank() }?.let(::parseRanking),
@@ -204,7 +204,7 @@ fun SearchSuggestion.toSearchHint(): SearchHint = SearchHint(
         wordType,
     )
 
-fun SearchHint.toSearchSuggestion(fallbackPlatformId: String = Series.PLATFORM_HONGGUO): SearchSuggestion = SearchSuggestion(
+fun SearchHint.toSearchSuggestion(fallbackPlatformId: String = ""): SearchSuggestion = SearchSuggestion(
         name,
         card?.toSeries(fallbackPlatformId),
         wordType,

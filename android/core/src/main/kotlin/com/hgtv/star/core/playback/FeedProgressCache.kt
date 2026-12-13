@@ -156,5 +156,5 @@ object FeedProgressCache {
     }
 
     private fun keyOf(platformId: String, seriesId: String): String =
-        "${platformId.ifBlank { Series.PLATFORM_HONGGUO }}:$seriesId"
+        "${platformId}:$seriesId"
 }

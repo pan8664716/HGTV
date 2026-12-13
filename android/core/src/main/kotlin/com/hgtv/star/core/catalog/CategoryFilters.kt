@@ -185,11 +185,11 @@ data class CategorySelection(
         const val TYPE_ONLINE_TIME = "online_time"
         const val TYPE_CREATION_STATUS = "creation_status"
 
-        /** 按内容来源构造初始筛选状态：非红果平台不预设红果默认 sort。 */
+        /** 按内容来源构造初始筛选状态：来源未声明 sort 时用通用默认值。 */
         fun initialFor(sourceId: String, catalogId: String? = null): CategorySelection =
             CategorySelection(
                 genre = catalogId?.takeIf { it.isNotBlank() },
-                sort = if (sourceId.isBlank() || sourceId == Series.PLATFORM_HONGGUO) DEFAULT_SORT else null,
+                sort = DEFAULT_SORT,
             )
     }
 }

@@ -32,7 +32,7 @@ object CategoryPanelCache {
     }
 
     /** 命中且未过期时返回该平台该大类的小分类面板。 */
-    fun load(genre: String?, platformId: String = Series.PLATFORM_HONGGUO): CategoryPanel? {
+    fun load(genre: String?, platformId: String = ""): CategoryPanel? {
         val entry=synchronized(lock) { map()[keyOf(genre, platformId)] } ?: return null
         if(System.currentTimeMillis()-entry.optLong("at")>TTL_MS) return null
         return runCatching {
@@ -41,7 +41,7 @@ object CategoryPanelCache {
     }
 
     /** 保存接口返回的筛选面板；写盘在独立线程完成。 */
-    fun save(genre: String?, panel: CategoryPanel?, platformId: String = Series.PLATFORM_HONGGUO) {
+    fun save(genre: String?, panel: CategoryPanel?, platformId: String = "") {
         if(panel==null || panel.rows.isEmpty()) return
         val entry=JSONObject()
             .put("at",System.currentTimeMillis())
@@ -64,7 +64,7 @@ object CategoryPanelCache {
     }
 
     private fun keyOf(genre: String?, platformId: String): String {
-        val source = platformId.ifBlank { Series.PLATFORM_HONGGUO }
+        val source = platformId.ifBlank { "" }
         val catalog = genre?.takeIf { it.isNotBlank() } ?: "recommend"
         return "$source|$catalog"
     }

@@ -99,7 +99,7 @@ object ContentGateway {
 
     fun platforms(): List<PlatformDescriptor> = registry.all().map { it.descriptor }
 
-    fun activePlatformId(): String = registry.activeId.ifBlank { Series.PLATFORM_HONGGUO }
+    fun activePlatformId(): String = registry.activeId
 
     fun select(platformId: String): Boolean = registry.setActiveId(platformId)
 

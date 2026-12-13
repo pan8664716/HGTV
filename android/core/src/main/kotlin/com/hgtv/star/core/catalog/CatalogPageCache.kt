@@ -42,12 +42,12 @@ object CatalogPageCache {
 
     fun load(
         selection: CategorySelection,
-        platformId: String = Series.PLATFORM_HONGGUO,
+        platformId: String = "",
     ): CatalogPage? {
         return loadKey(cacheKey(selection, platformId))
     }
 
-    fun loadRank(board: RankBoard, platformId: String = Series.PLATFORM_HONGGUO): CatalogPage? =
+    fun loadRank(board: RankBoard, platformId: String = ""): CatalogPage? =
         loadKey(rankCacheKey(board.storedValue, platformId))
 
     fun loadRank(rankId: String, platformId: String): CatalogPage? =
@@ -62,7 +62,7 @@ object CatalogPageCache {
     fun save(
         selection: CategorySelection,
         page: CatalogPage,
-        platformId: String = Series.PLATFORM_HONGGUO,
+        platformId: String = "",
     ) {
         saveKey(cacheKey(selection, platformId), page)
     }
@@ -70,7 +70,7 @@ object CatalogPageCache {
     fun saveRank(
         board: RankBoard,
         page: CatalogPage,
-        platformId: String = Series.PLATFORM_HONGGUO,
+        platformId: String = "",
     ) {
         saveKey(rankCacheKey(board.storedValue, platformId), page)
     }
@@ -113,23 +113,21 @@ object CatalogPageCache {
     }
 
     private fun rankCacheKey(rankId: String, platformId: String): String {
-        val source = platformId.ifBlank { Series.PLATFORM_HONGGUO }
+        val source = platformId
         return "$source|rank-v2|$rankId"
     }
 
     fun cacheKey(
         selection: CategorySelection,
-        platformId: String = Series.PLATFORM_HONGGUO,
+        platformId: String = "",
     ): String {
-        val source = platformId.ifBlank { Series.PLATFORM_HONGGUO }
+        val source = platformId
         // sort=null 在无细分条件时走推荐流；有细分条件时 categoryApi 会回退到 hot_score。
         val effectiveSort = selection.sort
-            ?: if (source == Series.PLATFORM_HONGGUO && selection.hasNoDetailFilters()) {
+            ?: if (selection.hasNoDetailFilters()) {
                 "recommend"
-            } else if (source == Series.PLATFORM_HONGGUO) {
-                CategorySelection.DEFAULT_SORT
             } else {
-                ""
+                CategorySelection.DEFAULT_SORT
             }
         val base = listOf(
             source,

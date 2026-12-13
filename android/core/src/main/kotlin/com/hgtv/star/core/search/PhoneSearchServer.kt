@@ -43,7 +43,7 @@ class PhoneSearchServer(
         companion object {
             val search=Form("在电视上搜索","输入剧名，电视会按当前选择的漫剧或短剧分类搜索。","query","输入剧名或关键词","发送到电视","已发送到电视",80,4096)
             val sessionToken=Form("填写搜索登录态","粘贴 App 抓到的 x-tt-token（整段 Cookie 也可以）。电视只把它用在搜索请求上，不联网核对、不上传。","token","粘贴 x-tt-token","保存到电视","已保存到电视",4096,8192)
-            val deviceId=Form("自定义设备ID","填写红果 App「关于红果」页显示的 device_id。保存后会清除当前 IID、device_token 和注册 Cookie，只使用这个 device_id。","device_id","输入纯数字 device_id","保存到电视","已保存到电视",32,4096)
+            val deviceId=Form("自定义设备ID","填写内容平台 App 设置页显示的 device_id。保存后会清除当前 IID、device_token 和注册 Cookie，只使用这个 device_id。","device_id","输入纯数字 device_id","保存到电视","已保存到电视",32,4096)
             val pluginSource=Form("添加内容源地址","输入 GitHub 项目地址（如 https://github.com/用户名/仓库名 或 用户名/仓库名），电视会自动通过 gh 加速获取最新 Release 里的插件列表。","source_url","输入 GitHub 项目地址","发送到电视","已发送到电视",512,4096)
         }
     }

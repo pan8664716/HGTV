@@ -49,10 +49,10 @@ object DetailCache {
     fun init(target: File) { file=target }
 
     private fun keyOf(id: String, platformId: String): String =
-        "${platformId.ifBlank { Series.PLATFORM_HONGGUO }}:$id"
+        "${platformId}:$id"
 
     /** 命中就返回详情；没有 / 过期 / 读坏了返回 null。 */
-    fun load(id: String, platformId: String = Series.PLATFORM_HONGGUO): Detail? {
+    fun load(id: String, platformId: String = ""): Detail? {
         if(id.isEmpty()) return null
         val key=keyOf(id, platformId)
         val began=System.nanoTime()
