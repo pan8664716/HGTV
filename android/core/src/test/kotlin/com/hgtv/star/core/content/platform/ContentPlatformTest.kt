@@ -207,7 +207,10 @@ class ContentPlatformTest {
         val custom = com.hgtv.star.core.CategorySelection.initialFor("huangguo", "ai-duanju")
             .with("categoryId", "ai-manju")
             .with("sort", "popular")
-        assertNull(com.hgtv.star.core.CategorySelection.initialFor("huangguo").sort)
+        assertEquals(
+            com.hgtv.star.core.CategorySelection.DEFAULT_SORT,
+            com.hgtv.star.core.CategorySelection.initialFor("huangguo").sort,
+        )
         assertEquals("ai-manju", custom.valueOf("categoryId"))
         assertEquals("popular", custom.valueOf("sort"))
         assertEquals(
