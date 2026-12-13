@@ -269,6 +269,51 @@ fun TvMainActivity.showCatalog(
         navKeyed[key]=item
         gapInto(top,holder,lp(-2,-2),TvStyle.GAP_TIGHT)
     }
+    // 插件挂载页（mount=nav_tab）：来自布局清单（ShellLayoutComposer，协议见
+    // docs/壳布局声明协议-JSON方案.md）。无清单时列表为空——内置布局零差异。
+    // 清单页走独立 screen（openPluginPage），不占用固定 tab 下标；
+    // 激活高亮暂不点亮（清单页没有 tab 状态），重建页面时页头随 screen 重建。
+    run {
+        val store=com.hgtv.star.shell.ShellConfigStore.get(this)
+        val pluginPages=com.hgtv.star.shared.shell.ShellLayoutRuntime.pluginPages(
+            this,
+            com.hgtv.star.core.shell.ShellForm.TV,
+            com.hgtv.star.content.api.PageDescriptor.MOUNT_NAV_TAB,
+            userLayers=listOf(store.globalLayer(),store.formLayer(com.hgtv.star.core.shell.ShellForm.TV)),
+        )
+        pluginPages.forEach { page ->
+            val item=IconButton(
+                this,
+                com.hgtv.star.shell.R.drawable.ic_toolbar_category,
+                page.title,
+            ) {
+                openPluginPage(page.platformId,page.pageId,page.title)
+            }
+            item.tag="nav:"+page.key
+            val dot=View(this).apply {
+                background=GradientDrawable().apply {
+                    shape=GradientDrawable.OVAL
+                    setColor(TvStyle.accent)
+                }
+                visibility=View.GONE
+                importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+            val holder=FrameLayout(this).apply { clipChildren=false; clipToPadding=false }
+            holder.addView(item,FrameLayout.LayoutParams(-2,-2))
+            dot.translationY = dp(AppConfig.Ui.Tv.NAV_DOT_OFFSET_Y).toFloat()
+            holder.addView(
+                dot,
+                FrameLayout.LayoutParams(
+                    dp(AppConfig.Ui.Tv.NAV_DOT_SIZE),
+                    dp(AppConfig.Ui.Tv.NAV_DOT_SIZE),
+                    Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL,
+                ),
+            )
+            nav+=item
+            navKeyed[page.key]=item
+            gapInto(top,holder,lp(-2,-2),TvStyle.GAP_TIGHT)
+        }
+    }
     val updateButton=IconButton(this,com.hgtv.star.shell.R.drawable.ic_toolbar_update,"更新") {
         showUpdateDialog(updateIcon)
     }

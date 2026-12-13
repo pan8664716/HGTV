@@ -29,7 +29,7 @@ class ShellConfigStore private constructor(context: Context) {
 
     fun layout(form: ShellForm): ShellLayout {
         val base = ShellLayouts.base(form)
-        val global = readGlobal()
+        val global = globalLayer()
         val formLayer = ShellLayoutCodec.decode(prefs.getString(formKey(form), null))
         return ShellLayout(
             pages = ShellLayoutResolver.resolve(base.pages, global, formLayer),
@@ -41,7 +41,7 @@ class ShellConfigStore private constructor(context: Context) {
     fun rename(form: ShellForm, key: String, title: String) {
         val baseTitle = ShellLayouts.baseTitle(form, key) ?: return
         val clean = title.trim().take(ShellLayoutResolver.MAX_TITLE_LENGTH)
-        val layer = readGlobal().entries.toMutableMap()
+        val layer = globalLayer().entries.toMutableMap()
         val current = layer[key] ?: ShellEntryOverride()
         val next = if (clean.isEmpty() || clean == baseTitle) {
             current.copy(title = null)
@@ -73,7 +73,7 @@ class ShellConfigStore private constructor(context: Context) {
         val ordered = list.map { it.key }.toMutableList()
         ordered.removeAt(from)
         ordered.add(to, key)
-        val layer = readForm(form).entries.toMutableMap()
+        val layer = formLayer(form).entries.toMutableMap()
         ordered.forEachIndexed { index, itemKey ->
             layer[itemKey] = (layer[itemKey] ?: ShellEntryOverride()).copy(order = index)
         }
@@ -117,8 +117,8 @@ class ShellConfigStore private constructor(context: Context) {
 
     /** 详情页模块是否显示；形态层优先，其次全局层，最后用注册表默认值。 */
     fun moduleVisible(form: ShellForm, key: String): Boolean =
-        readForm(form).entries[key]?.visible
-            ?: readGlobal().entries[key]?.visible
+        formLayer(form).entries[key]?.visible
+            ?: globalLayer().entries[key]?.visible
             ?: DetailModules.byKey(key)?.defaultVisible
             ?: true
 
@@ -134,7 +134,7 @@ class ShellConfigStore private constructor(context: Context) {
     /** 详情页模块开关写全局层：电视与手机共用同一份。 */
     fun setModuleVisible(form: ShellForm, key: String, visible: Boolean) {
         if (DetailModules.CONFIGURABLE.none { it.key == key }) return
-        val layer = readGlobal().entries.toMutableMap()
+        val layer = globalLayer().entries.toMutableMap()
         layer[key] = (layer[key] ?: ShellEntryOverride()).copy(visible = visible)
         writeGlobal(ShellLayoutLayer(layer))
     }
@@ -144,13 +144,14 @@ class ShellConfigStore private constructor(context: Context) {
         val keys = ShellLayouts.pages(form).map { it.key }.toSet() +
             ShellLayouts.homeColumns().map { it.key } +
             DetailModules.CONFIGURABLE.map { it.key }
-        val global = readGlobal().entries.filterKeys { it !in keys }
+        val global = globalLayer().entries.filterKeys { it !in keys }
         writeGlobal(ShellLayoutLayer(global))
-        val formLayer = readForm(form).entries.filterKeys { it !in keys }
+        val formLayer = formLayer(form).entries.filterKeys { it !in keys }
         writeForm(form, ShellLayoutLayer(formLayer))
     }
 
-    private fun readGlobal(): ShellLayoutLayer =
+    /** 用户全局覆盖层（三端共用），供 ShellLayoutComposer 组装用户层。 */
+    fun globalLayer(): ShellLayoutLayer =
         ShellLayoutCodec.decode(prefs.getString(KEY_GLOBAL, null))
 
     private fun writeGlobal(layer: ShellLayoutLayer) {
@@ -160,7 +161,8 @@ class ShellConfigStore private constructor(context: Context) {
         }.apply()
     }
 
-    private fun readForm(form: ShellForm): ShellLayoutLayer =
+    /** 形态覆盖层，供 ShellLayoutComposer 组装用户层。 */
+    fun formLayer(form: ShellForm): ShellLayoutLayer =
         ShellLayoutCodec.decode(prefs.getString(formKey(form), null))
 
     private fun writeForm(form: ShellForm, layer: ShellLayoutLayer) {
