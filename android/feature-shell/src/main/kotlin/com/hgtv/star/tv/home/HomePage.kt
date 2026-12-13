@@ -232,9 +232,29 @@ fun TvMainActivity.homeShelves(): List<HomeScreen.Shelf> {
     // 栏目顺序与名称走壳配置（界面定制），显隐仍由书库的 hiddenHome 决定。
     val shellColumns = com.hgtv.star.shell.ShellConfigStore.get(this)
         .layout(com.hgtv.star.core.shell.ShellForm.TV).homeColumns
-    val base = shellColumns.filterNot { library.homeHidden(it.key) }
+    // 清单 home 编排（协议 §4.5）：manifest 存在时 localColumns 声明本机栏顺序与取舍
+    // （空数组 = 隐藏全部；hiddenHome 用户开关仍独立生效）；无清单时逐字节等于现状。
+    val manifestHome = com.hgtv.star.shared.shell.ShellLayoutRuntime.manifestHome(this)
+    val localOrder = com.hgtv.star.shared.shell.HomeShelfOrchestrator.localOrder(
+        manifestHome, shellColumns.map { it.key },
+    )
+    val orderedColumns = if (localOrder.passthrough) shellColumns else {
+        localOrder.keys.mapNotNull { key ->
+            shellColumns.firstOrNull { it.key == key }
+                ?: com.hgtv.star.core.shell.ShellEntry(key, com.hgtv.star.core.HomeLayout.title(key))
+        }
+    }
+    val base = orderedColumns.filterNot { library.homeHidden(it.key) }
         .mapNotNull { column -> shelves[column.key]?.copy(title = column.title) }
-    return base + genericShelfViews()
+    // 插件剧架编排：清单 shelves 里 source.type=="home" 的 shelfId 声明顺序与取舍；
+    // 未声明的剧架按原顺序追加（不静默丢内容）。
+    val genericIds = genericShelfViews().map { it.key.substringAfterLast(':') }
+    val genericOrder = com.hgtv.star.shared.shell.HomeShelfOrchestrator.genericOrder(manifestHome, genericIds)
+    val genericViews = genericShelfViews()
+    val orderedGeneric = if (genericOrder == genericIds) genericViews else {
+        genericOrder.mapNotNull { id -> genericViews.firstOrNull { it.key.endsWith(":$id") } }
+    }
+    return base + orderedGeneric
 }
 /**
  * 首页的一栏本机记录（历史记录 / 我的收藏 / 稍后观看）。

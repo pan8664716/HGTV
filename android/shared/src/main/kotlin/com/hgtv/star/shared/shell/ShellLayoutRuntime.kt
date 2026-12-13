@@ -101,6 +101,16 @@ object ShellLayoutRuntime {
             }
     }
 
+    /** 当前平台的清单 home 段（无清单 / 无 home 段返回 null）；随 composedShell 缓存。 */
+    fun manifestHome(
+        context: Context,
+        platformId: String? = null,
+        userLayers: List<ShellLayoutLayer> = emptyList(),
+    ): ManifestHome? {
+        composedShell(context, ShellForm.TV, userLayers, platformId)
+        return cache?.model?.home
+    }
+
     /** 清空进程内缓存（插件重装 / Debug「重载布局」用）。 */
     fun invalidate() {
         cache = null
