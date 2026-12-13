@@ -124,6 +124,8 @@ abstract class PrepareDebugPluginsTask : DefaultTask() {
                 "--hongguo-plugin-jar", hongguoPluginJar.singleFile.absolutePath,
                 "--huangguo-plugin-jar", huangguoPluginJar.singleFile.absolutePath,
                 // 当前阶段只注册内置 Exo；内核源码保留，但不再打进 debug assets。
+                // 恢复动态内核时：把 PlayerKernels.DYNAMIC_KERNELS_ENABLED 改为 true，
+                // 并删掉这里的 --skip-kernels。
                 "--skip-kernels",
                 "--output-dir", out.absolutePath,
             )
