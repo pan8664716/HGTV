@@ -229,7 +229,7 @@ internal fun TvMainActivity.initializeMainAfterFirstFrameImpl(state: Bundle?) {
     // 不会出现「Activity 已经没了、这条线程还在建连」。
     appScope.network { runCatching { com.hgtv.star.shared.session.SessionGateway.preconnect() } }
     StartupTrace.mark("main.preconnect.queued")
-    val pluginListener = com.hgtv.star.content.api.ContentPluginRegistry.Listener {
+    val removePluginListener = uiContent.addOnPlatformsChanged {
         main.post {
             if (isDestroyed || !mainInitialized || !library.isLoaded) return@post
             val sourceId = uiContent.activeSourceId()
@@ -239,7 +239,7 @@ internal fun TvMainActivity.initializeMainAfterFirstFrameImpl(state: Bundle?) {
             val missingLoadedNow = tab == TAB_HOME &&
                 genericHomeShelves.isEmpty() &&
                 contentHomeFailures.isNotEmpty() &&
-                com.hgtv.star.content.api.ContentPluginRegistry.global().get(sourceId) != null
+                uiContent.source(sourceId) != null
             if (!sourceChanged && !missingLoadedNow) return@post
             resetForSourceSwitch(sourceId, sourceMode)
             if (!foreground) return@post
@@ -247,8 +247,7 @@ internal fun TvMainActivity.initializeMainAfterFirstFrameImpl(state: Bundle?) {
             else if (screen == "catalog") showCatalog(load = true)
         }
     }
-    contentPluginListener = pluginListener
-    com.hgtv.star.content.api.ContentPluginRegistry.global().addListener(pluginListener)
+    contentPluginCleanup = removePluginListener
     mainInitialized=true
     // P0-03：把 Activity 生命周期依赖注入播放会话，session 的切集清理状态机
     // 靠这三个回调安全地 post / 判活 / 回收旧集资源。

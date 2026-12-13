@@ -41,7 +41,6 @@ import com.hgtv.star.shared.debug.StartupDeferredTasks
 import com.hgtv.star.shared.debug.StartupTrace
 import com.hgtv.star.shared.update.AppUpdateController
 import com.hgtv.star.shared.content.ContentService
-import com.hgtv.star.content.api.ContentPluginRegistry
 import com.hgtv.star.content.api.PlatformCapabilities
 
 /**
@@ -384,25 +383,22 @@ class PhoneMainActivity : PhoneActivity() {
      * 必须补一次底栏和推荐流，否则冷启动会一直停在加载失败。
      */
     private fun registerContentPluginListener(): (() -> Unit)? {
-        val listener = object : ContentPluginRegistry.Listener {
-            override fun onPlatformsChanged() {
-                android.os.Handler(android.os.Looper.getMainLooper()).post {
-                    if (isDestroyed || isFinishing) return@post
-                    val sourceId = uiContent.activeSourceId()
-                    if (sourceId.isBlank() || sourceId == builtSourceId) return@post
-                    refreshMainTabs()
-                    if (current == 0) {
-                        val page = pages.getOrNull(0)
-                        (page as? PhoneRecommendPage)?.onIdentityReady()
-                        // 首屏还没建时只需要记住当前来源；首屏已建则保留旧值，
-                        // 让设置页切源后的 recreate 判定继续生效。
-                        if (page == null) builtSourceId = sourceId
-                    }
+        val remove = uiContent.addOnPlatformsChanged {
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                if (isDestroyed || isFinishing) return@post
+                val sourceId = uiContent.activeSourceId()
+                if (sourceId.isBlank() || sourceId == builtSourceId) return@post
+                refreshMainTabs()
+                if (current == 0) {
+                    val page = pages.getOrNull(0)
+                    (page as? PhoneRecommendPage)?.onIdentityReady()
+                    // 首屏还没建时只需要记住当前来源；首屏已建则保留旧值，
+                    // 让设置页切源后的 recreate 判定继续生效。
+                    if (page == null) builtSourceId = sourceId
                 }
             }
         }
-        ContentPluginRegistry.global().addListener(listener)
-        return { ContentPluginRegistry.global().removeListener(listener) }
+        return remove
     }
 
     private fun warmStartupPlayer(lib: com.hgtv.star.shared.data.Library) {

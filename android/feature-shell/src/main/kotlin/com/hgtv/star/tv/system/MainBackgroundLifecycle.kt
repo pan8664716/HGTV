@@ -56,10 +56,8 @@ internal fun TvMainActivity.onDestroyImpl(superOnDestroy: () -> Unit) {
     TvDeviceSyncBridge.stop(this)
     closeLanSyncSession()
     runCatching { unregisterReceiver(initializationSessionExpiredReceiver) }
-    contentPluginListener?.let {
-        runCatching { com.hgtv.star.content.api.ContentPluginRegistry.global().removeListener(it) }
-    }
-    contentPluginListener = null
+    contentPluginCleanup?.invoke()
+    contentPluginCleanup = null
     runCatching { initializationNetworkWatch?.cancel() }; initializationNetworkWatch=null
     recommendToken.incrementAndGet(); recommendPageToken.incrementAndGet(); closeRecommendCache()
     favoriteMonitor.destroy(); tvTools.destroy(); closeAccountPanelSession(); saveProgress(); releasePlayer(); library.flush()

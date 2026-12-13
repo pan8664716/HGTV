@@ -193,10 +193,30 @@ interface UiContentGateway {
         pageSize: Int = 20,
         publisherUid: String = "",
     ): List<com.hgtv.star.core.Series>
+
+    /**
+     * 注册内容平台装载 / 卸载变化回调。
+     *
+     * 返回注销函数；壳层用它替代直接操作 ContentPluginRegistry.Listener。
+     */
+    fun addOnPlatformsChanged(callback: () -> Unit): () -> Unit
 }
 
 /** 默认实现：全部委托给 [ContentService]，行为与直接调用一致。 */
 object DefaultUiContentGateway : UiContentGateway {
+    private val registry get() = com.hgtv.star.content.api.ContentPluginRegistry.global()
+
+    private val callbacks = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
+    private val listenerAttached = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    override fun addOnPlatformsChanged(callback: () -> Unit): () -> Unit {
+        callbacks += callback
+        if (listenerAttached.compareAndSet(false, true)) {
+            registry.addListener { callbacks.forEach { runCatching { it() } } }
+        }
+        return { callbacks.remove(callback) }
+    }
+
     override fun activeSourceId(): String = ContentService.activeSourceId()
 
     override fun supports(platformId: String, capability: String): Boolean =

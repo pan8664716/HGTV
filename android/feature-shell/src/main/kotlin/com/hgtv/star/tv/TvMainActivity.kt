@@ -616,7 +616,7 @@ class TvMainActivity: Activity() {
     var builtSourceId: String = ""
     var builtSourceMode: com.hgtv.star.shared.content.SourceMode =
         com.hgtv.star.shared.content.SourceMode.SINGLE
-    var contentPluginListener: com.hgtv.star.content.api.ContentPluginRegistry.Listener? = null
+    var contentPluginCleanup: (() -> Unit)? = null
     var focusFirstCardOnLanding=false
     var chipFocusKey: String?=null
     var rankSubtitle: TextView?=null
