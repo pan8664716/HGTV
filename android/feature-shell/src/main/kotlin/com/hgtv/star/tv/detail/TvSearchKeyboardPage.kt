@@ -33,10 +33,10 @@ fun TvMainActivity.setSearchKeyboard(useBuiltin: Boolean) {
  * 搜索框也跟着往左平移了一段。
  */
 fun TvMainActivity.keyboardSwitchButton(): View {
-    val hongguo=tvKeyboardMode()
-    val label=if(hongguo) UiText.get(com.hgtv.star.shared.R.string.ui_0345) else UiText.get(com.hgtv.star.shared.R.string.ui_0292)
+    val builtinKb=tvKeyboardMode()
+    val label=if(builtinKb) UiText.get(com.hgtv.star.shared.R.string.ui_0345) else UiText.get(com.hgtv.star.shared.R.string.ui_0292)
     return IconButton(this,com.hgtv.star.shell.R.drawable.ic_toolbar_keyboard,"切换到$label") {
-        setSearchKeyboard(!hongguo)
+        setSearchKeyboard(!builtinKb)
     }.apply {
         nextFocusUpId=id
     }
@@ -72,16 +72,16 @@ private fun TvMainActivity.syncTvInput(value: String) {
     input.setSelection(input.text.length)
 }
 
-/** 输入框只跟着字符变化；联想词由 [renderHongguoSideList] 铺在中间那一列。 */
+/** 输入框只跟着字符变化；联想词由 [renderTvSideList] 铺在中间那一列。 */
 private fun TvMainActivity.updateTvSuggestions(text: String) {
     if(text.trim().isEmpty()) {
         searchController.scheduleSuggestions("",SUGGEST_COUNT,0L)
-        renderHongguoSideList()
+        renderTvSideList()
         if(searchController.state.value.hot.isEmpty()) searchController.loadHot()
     } else searchController.scheduleSuggestions(text,SUGGEST_COUNT,SUGGEST_DEBOUNCE)
 }
 
-fun TvMainActivity.searchHongguoDraft() {
+fun TvMainActivity.searchTvDraft() {
     val clean=tvDraft.trim()
     if(clean.isEmpty()) { showSearchHistory(tvKeyboard?.view ?: root); return }
     tvDraft=clean
@@ -94,14 +94,14 @@ fun TvMainActivity.searchHongguoDraft() {
  * 记录为空时退到热搜词——那一列始终有东西可点，不会是一片空白。
  * 这一列不画标题：它只有 1/7 宽，标题占掉的是能放词的行。
  */
-fun TvMainActivity.renderHongguoSideList() {
+fun TvMainActivity.renderTvSideList() {
     val state=searchController.state.value
     val typed=tvDraft.trim()
     if(typed.isEmpty()) {
         val items=state.emptyPrompts()
         // 空输入时把本机记录与系统推荐（热门标签）并列铺出来；热词还没取过就顺手取一次（loadHot 自带去重）。
         if(state.hot.isEmpty() && !state.hotLoading) searchController.loadHot()
-        renderHongguoList(
+        renderTvList(
             items,
             if(state.hotLoading) "正在获取热门标签…" else "暂无记录",
             loading=state.hotLoading,
@@ -109,7 +109,7 @@ fun TvMainActivity.renderHongguoSideList() {
         return
     }
     val ready=state.query==typed
-    renderHongguoList(
+    renderTvList(
         if(ready) state.suggestions.map { it.name } else emptyList(),
         if(ready) "没有匹配的词" else "正在联想…",
         loading=!ready,
@@ -125,7 +125,7 @@ fun TvMainActivity.renderHongguoSideList() {
  * [loading] = 正在取（推荐词 / 联想词）：占位改用**三点动画**（与全站其它等待同一个控件），
  * 否则这一列会长时间只有一行静止的小字，看起来像「卡住了」。
  */
-private fun TvMainActivity.renderHongguoList(items: List<String>,emptyHint: String,loading: Boolean=false) {
+private fun TvMainActivity.renderTvList(items: List<String>,emptyHint: String,loading: Boolean=false) {
     val column=tvHistoryColumn ?: return
     column.removeAllViews()
     if(items.isEmpty()) {
@@ -150,7 +150,7 @@ private fun TvMainActivity.renderHongguoList(items: List<String>,emptyHint: Stri
             isFocusable=true
             isFocusableInTouchMode=true
             id=View.generateViewId()
-            setOnClickListener { pickHongguoSideWord(word) }
+            setOnClickListener { pickTvSideWord(word) }
             setOnFocusChangeListener { view,_ ->
                 val focused=view.hasFocus()
                 setTextColor(if(focused) TvStyle.focusLine else TvStyle.text)
@@ -169,7 +169,7 @@ private fun TvMainActivity.renderHongguoList(items: List<String>,emptyHint: Stri
 }
 
 /** 点中间那一列的一条：草稿换成这个词并立刻搜索。 */
-private fun TvMainActivity.pickHongguoSideWord(word: String) {
+private fun TvMainActivity.pickTvSideWord(word: String) {
     tvDraft=word
     tvKeyboard?.draft=word
     syncTvInput(word)

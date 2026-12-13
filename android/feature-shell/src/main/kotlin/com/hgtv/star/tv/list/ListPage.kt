@@ -86,11 +86,11 @@ import com.hgtv.star.tv.scheduleSuggestions
 import com.hgtv.star.tv.searchBar
 import com.hgtv.star.tv.TvKeyboard
 import com.hgtv.star.tv.tvKeyboardMode
-import com.hgtv.star.tv.renderHongguoSideList
+import com.hgtv.star.tv.renderTvSideList
 import com.hgtv.star.tv.wireTvKeyboardFocus
 import com.hgtv.star.tv.appendTvDraft
 import com.hgtv.star.tv.setTvDraft
-import com.hgtv.star.tv.searchHongguoDraft
+import com.hgtv.star.tv.searchTvDraft
 import com.hgtv.star.tv.setSearchKeyboard
 import com.hgtv.star.tv.hideSystemKeyboard
 import com.hgtv.star.tv.settings
@@ -141,8 +141,8 @@ fun TvMainActivity.showCatalog(
     if(screen=="recommend") return
     if(!load && !keepChip) { focusFirstCardOnLanding=false; chipFocusKey=null }
     initialCatalogPending=false; restoreStoppedPage=false; pendingDetail=null
-    val hongguo=tab==TAB_SEARCH && collection==null && tvKeyboardMode()
-    if(hongguo) { topArea.clear(); topAreaHidden=false; keepTopAreaState=false }
+    val builtinKb=tab==TAB_SEARCH && collection==null && tvKeyboardMode()
+    if(builtinKb) { topArea.clear(); topAreaHidden=false; keepTopAreaState=false }
     val appending=load && appendCatalog() && page>1 && catalog.isNotEmpty()
     val home=tab==TAB_HOME && collection==null && page==1
     if(load) {
@@ -166,7 +166,7 @@ fun TvMainActivity.showCatalog(
     }
     val searchPage=tab==TAB_SEARCH && collection==null
     tvSwitch=null
-    if(!searchPage || !hongguo) top.addView(text(pageTitle(),30f,TvStyle.textStrong).apply {
+    if(!searchPage || !builtinKb) top.addView(text(pageTitle(),30f,TvStyle.textStrong).apply {
         setTypeface(typeface,Typeface.BOLD)
         setPadding(0, 0, dp(AppConfig.Ui.Tv.PAD_XS), 0)
     },lp(-2,-2))
@@ -333,7 +333,7 @@ fun TvMainActivity.showCatalog(
         if(historyClear==null) afterClear?.nextFocusLeftId=(historyFilterEnd ?: afterClear).id
     }
     container.addView(top,lp(-1,dp(TvStyle.TOOLBAR_HEIGHT)))
-    if(!hongguo) registerTopAreaRow(top)
+    if(!builtinKb) registerTopAreaRow(top)
     if(tab==TAB_SEARCH) wireHeadNavUp()
     if(tab==TAB_SEARCH) fitSearchRow(top)
     if(tab==TAB_PROFILE) {
@@ -479,7 +479,7 @@ fun TvMainActivity.showCatalog(
         boardButtons.values.forEach { it.nextFocusDownId=it.id }
         restoreChipFocus("board:")
     }
-    if(tab==TAB_SEARCH && !hongguo) {
+    if(tab==TAB_SEARCH && !builtinKb) {
         val hintScroll=HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled=false
             clipChildren=false; clipToPadding=false
@@ -615,7 +615,7 @@ fun TvMainActivity.showCatalog(
         container.addView(subtitle); registerTopAreaRow(subtitle)
     }
     val body=column(); catalogBody=body
-    if(hongguo) {
+    if(builtinKb) {
         val columns=row().apply { gravity=Gravity.TOP }
         val keyboardColumn=column()
         val sideColumn=column().apply {
@@ -626,12 +626,12 @@ fun TvMainActivity.showCatalog(
             onLetter={ letter -> appendTvDraft(letter) },
             onDelete={ setTvDraft(tvDraft.dropLast(1)) },
             onClear={ setTvDraft("") },
-            onSearch={ searchHongguoDraft() },
+            onSearch={ searchTvDraft() },
             onPhoneInput={
                 tvTools.phoneInput(tvKeyboard?.view) { word ->
                     showHint("已从手机收到「$word」")
                     setTvDraft(word)
-                    searchHongguoDraft()
+                    searchTvDraft()
                 }
             },
             onSwitchKeyboard={ setSearchKeyboard(false) })
@@ -660,7 +660,7 @@ fun TvMainActivity.showCatalog(
         tvResultsColumn=resultsColumn
         resultsColumn.addView(body,LinearLayout.LayoutParams(-1,0).apply { weight=1f })
         searchController.refreshHistory()
-        renderHongguoSideList()
+        renderTvSideList()
         if(tvDraft.isNotBlank()) searchController.scheduleSuggestions(tvDraft,SUGGEST_COUNT,SUGGEST_DEBOUNCE)
         keyboard.view.post { wireTvKeyboardFocus() }
         keyboard.view.post { if(tvKeyboardMode() && screen=="catalog" && tab==TAB_SEARCH) hideSystemKeyboard() }

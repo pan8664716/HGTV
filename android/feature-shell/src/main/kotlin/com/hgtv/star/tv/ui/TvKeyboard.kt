@@ -22,7 +22,7 @@ import com.hgtv.star.shared.ui.SoftStyle
  * 等分整行；拿到焦点时图标下方会显示名称。往下是 26 个字母 + 10 个数字连续每 6 个一行——
  * 字母排到第 5 行只剩 `Y Z`，数字就从它们后面直接接着排，36 个字符正好铺满 6 行。
  *
- * 键盘上**没有**联想词条：联想词在中间那一列（见 `TvMainActivity.renderHongguoSideList`）。
+ * 键盘上**没有**联想词条：联想词在中间那一列（见 `TvMainActivity.renderTvSideList`）。
  */
 private const val LETTER_ROWS="ABCDEF|GHIJKL|MNOPQR|STUVWX|YZ"
 private const val NUMBER_ROWS="123456|7890"
@@ -49,7 +49,7 @@ private const val CAPTION_OFFSET=16
  * 常态没有底板，只有字或图标；拿到焦点时按全站按钮的焦点样式点亮，圆角收成小圆角矩形。
  *
  * 只负责「把字符排好、把按键交给调用方」：字符怎么写进输入框、联想词怎么铺，
- * 全在 `detail/HongguoSearchPage.kt` 里。
+ * 全在 `detail/TvSearchKeyboardPage.kt` 里。
  */
 class TvKeyboard(
     private val activity: TvMainActivity,

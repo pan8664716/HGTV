@@ -56,7 +56,7 @@ fun TvMainActivity.searchBar(top: LinearLayout,requestFocus: Boolean) {
     // 不这么做的话，同一页会有两个输入入口，焦点在两者之间来回跳、系统输入法还会盖住键盘。
     // 判据与 [showCatalog] 里那个 `hongguo` 完全一致：本机集合页（收藏 / 历史）虽然也在
     // 搜索这个标签下，但它不是搜索页，输入框要照常可用。
-    val hongguo=tvKeyboardMode() && collection==null
+    val builtinKb=tvKeyboardMode() && collection==null
     // 搜索框与同一行的按钮共用一套尺寸令牌：48dp 底板、胶囊圆角、左右 28dp 内边距，
     // 因此输入框和「搜索 / 历史」在一条基线上；差别只在「凹槽 vs 凸起」这一层语义。
     val searchBand=dp(TvStyle.SOFT_BAND)
@@ -74,7 +74,7 @@ fun TvMainActivity.searchBar(top: LinearLayout,requestFocus: Boolean) {
                 android.text.style.AbsoluteSizeSpan(designPx(SEARCH_HINT_TEXT),false),
                 0,length,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
-        setText(if(hongguo) tvDraft else query)
+        setText(if(builtinKb) tvDraft else query)
         designTextSize(SEARCH_INPUT_TEXT); setTypeface(typeface,Typeface.BOLD)
         setTextColor(TvStyle.text); setHintTextColor(TvStyle.muted); isSingleLine=true; maxLines=1
         ellipsize=TextUtils.TruncateAt.END
@@ -83,7 +83,7 @@ fun TvMainActivity.searchBar(top: LinearLayout,requestFocus: Boolean) {
         includeFontPadding=false
         isFocusableInTouchMode=true
         if(android.os.Build.VERSION.SDK_INT>=21) showSoftInputOnFocus=true
-        if(hongguo) {
+        if(builtinKb) {
             // HG键盘：这一格是「当前输入」的显示框，**可聚焦但不接受系统输入**。
             // 键盘第一排按上要能回到它（方向上最近的一格就是它），所以它必须可聚焦；
             // 但它自己不许弹系统输入法：`showSoftInputOnFocus=false` 关掉输入法，光标也不画。
@@ -112,11 +112,11 @@ fun TvMainActivity.searchBar(top: LinearLayout,requestFocus: Boolean) {
         setOnClickListener {
             // HG键盘下这一格就是「搜索」按钮：功能行里已经没有搜索键了，
             // 按确定 / 点它就按当前输入去搜（空输入仍然打开搜索历史）。
-            if(hongguo) {
+            if(builtinKb) {
                 // 外接硬件键盘有可能直接改过这一行（与草稿不一致），先同步再搜。
                 val typed=text.toString()
                 if(typed!=tvDraft) setTvDraft(typed)
-                searchHongguoDraft()
+                searchTvDraft()
             } else focusSearchInput()
         }
     }
@@ -130,7 +130,7 @@ fun TvMainActivity.searchBar(top: LinearLayout,requestFocus: Boolean) {
         // 间距也从 GAP_GROUP 收到 GAP_BLOCK：这一组控件是**一整块**，内部不必留那么大的空。
         //
         // HG键盘下输入框要贴到屏幕左缘（与键盘第一列对齐）：负外边距正好抵消页面缩进。
-        leftMargin=if(hongguo) -pageInset() else dp(TvStyle.GAP_BLOCK)
+        leftMargin=if(builtinKb) -pageInset() else dp(TvStyle.GAP_BLOCK)
         rightMargin=dp(TvStyle.GAP_TIGHT)
     })
     // 切换键盘的圆形入口**只在系统输入法模式下建**，位置在「手机输入」后面（见下面那一段）：
@@ -188,7 +188,7 @@ fun TvMainActivity.searchBar(top: LinearLayout,requestFocus: Boolean) {
     // HG键盘模式下这两枚**不建**：键盘最上面那一排已经有「搜索」，手机输入也没有存在意义
     // （字符在屏幕上的键盘里敲）。顶栏因此只剩「切换键盘 + 输入框 + 圆形入口」，
     // 输入框能往左挪的位置更多。
-    if(!hongguo) {
+    if(!builtinKb) {
         // 按钮用**收紧档**（[ButtonSize.TIGHT]：40dp 底板 / 15sp 字号 / 12dp 内边距）：
         // 高度与同一行的输入框对齐，横向比紧凑档再省 12dp（「搜索」90dp、「手机输入」120dp）。
         // 宽度按内容收紧（见 `paintButton` 里 TIGHT 的分支），不会再被常规档的 92dp 撑开。
@@ -236,7 +236,7 @@ fun TvMainActivity.searchBar(top: LinearLayout,requestFocus: Boolean) {
     // 打字就取提示词（去抖）；页面重建后监听器跟着输入框一起换新的。
     // HG键盘模式下不挂：那个框的字符是键盘写进来的，联想词由 `updateTvSuggestions`
     // 直接驱动中间那一列，再挂一条监听会变成同一次输入发两遍请求。
-    if(!hongguo) input.addTextChangedListener(object: android.text.TextWatcher {
+    if(!builtinKb) input.addTextChangedListener(object: android.text.TextWatcher {
         override fun beforeTextChanged(s: CharSequence?,start: Int,count: Int,after: Int) {}
         override fun onTextChanged(s: CharSequence?,start: Int,before: Int,count: Int) {}
         override fun afterTextChanged(s: android.text.Editable?) { scheduleSuggestions(s?.toString().orEmpty()) }
@@ -256,7 +256,7 @@ fun TvMainActivity.searchBar(top: LinearLayout,requestFocus: Boolean) {
     // 点击输入框 / 按确认 / 按搜索键仍走 [focusSearchInput] 的重试链路。
     // HG键盘模式下输入框不可聚焦，焦点直接交给左侧键盘的第一格。
     if(requestFocus) input.post {
-        if(hongguo) tvKeyboard?.focusFirstKey()
+        if(builtinKb) tvKeyboard?.focusFirstKey()
         else if(input.attachedToWindow) {
             input.requestFocus()
             focusSearchInput(120L)

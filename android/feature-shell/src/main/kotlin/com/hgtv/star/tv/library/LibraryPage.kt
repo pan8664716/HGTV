@@ -143,8 +143,8 @@ fun TvMainActivity.ensureSearchCollector() {
         searchController.state.collect { state ->
             if(screen!="catalog" || tab!=TAB_SEARCH) return@collect
             if(tvKeyboardMode()) {
-                // 中间那一列：有输入是联想词，没有输入是搜索记录（见 renderHongguoSideList）。
-                renderHongguoSideList()
+                // 中间那一列：有输入是联想词，没有输入是搜索记录（见 renderTvSideList）。
+                renderTvSideList()
                 return@collect
             }
             val typed=(searchInput as? EditText)?.text?.toString()?.trim().orEmpty()
