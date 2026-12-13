@@ -44,6 +44,8 @@ class DetailController(
         val relatedLoading: Boolean = false,
         val relatedError: Throwable? = null,
         val relatedFor: String = "",
+        /** 生成 [related] 时使用的作者名：空串表示「作者还没到，这份未过滤」。 */
+        val relatedAuthorUsed: String = "",
         val authorFor: String = "",
         val authorWorks: List<Series>? = null,
         val authorWorksLoading: Boolean = false,
@@ -198,6 +200,12 @@ class DetailController(
                 val updated = detail.copy(series = detail.series.copy(author = author))
                 _state.update { it.copy(detail = updated) }
                 if (cacheEnabled) runCatching { DetailCache.save(updated) }
+                // 作者此刻才确定：相关作品若已用「空作者」取过（未过滤），带着真作者重筛一次。
+                val st = _state.value
+                if (st.relatedFor == id && (st.related != null || !st.relatedLoading) &&
+                    st.relatedAuthorUsed != author) {
+                    prefetchRelated(id, updated.series.title)
+                }
                 prefetchAuthorWorks(updated.series)
             } finally {
                 // 协程被取消（换剧 / 换页）时上面的收尾一行都跑不到：把「加载中」放回去，
@@ -217,13 +225,22 @@ class DetailController(
     }
 
     fun prefetchRelated(id: String, title: String) {
+        val authorNow = _state.value.detail?.series?.author.orEmpty().trim()
         val current = _state.value
-        if (current.relatedFor == id && (current.related != null || current.relatedLoading)) return
-        val authorNow = current.detail?.series?.author.orEmpty()
+        // 作者已知的重筛优先：作者与上次生成用的不同（含上次是空作者的未过滤版）就重取，
+        // 不再被「已有结果」挡住——同系列各季的作者严筛依赖这次重跑。
+        val refilterNeeded = authorNow.isNotBlank() && authorNow != current.relatedAuthorUsed
+        if (!refilterNeeded && current.relatedFor == id &&
+            (current.related != null || current.relatedLoading)) return
         val token = ++relatedToken
         relatedJob?.cancel()
         _state.update {
-            it.copy(relatedFor = id, relatedLoading = true, relatedError = null)
+            it.copy(
+                relatedFor = id,
+                relatedLoading = true,
+                relatedError = null,
+                relatedAuthorUsed = authorNow,
+            )
         }
         relatedJob = scope.launch {
             try {
