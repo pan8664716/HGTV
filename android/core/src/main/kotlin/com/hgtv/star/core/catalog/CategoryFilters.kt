@@ -148,7 +148,6 @@ data class CategorySelection(
 
     companion object {
         /** 旧默认值（真人剧）：只留给旧缓存键的迁移，不再作为界面的默认选择。 */
-        const val DEFAULT_GENRE = "short_play"
         const val DEFAULT_SORT = "hot_score"
         const val TYPE_GENRE = "genre"
         const val TYPE_THEME = "category_dim_theme"
