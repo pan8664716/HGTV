@@ -124,3 +124,14 @@ GitHub Release 只提供 APK、校验文件和更新元数据，不附带项目�
 ## 交流
 
 Telegram 交流反馈：[hgtvhub](https://t.me/hgtvhub)。能复现的问题仍建议开 Issue，方便留档与检索。
+
+## 开源协议
+
+本项目基于 [GPL-3.0-only](LICENSE) 协议开源，全部源文件带有
+`// SPDX-License-Identifier: GPL-3.0-only` 声明。
+
+- 正在进行的「壳 + 内容插件 + 播放内核」三层分离重构，完整源码在
+  [`dev` 分支](https://github.com/pan8664716/HGTV/tree/dev)持续开发，
+  架构说明见 [架构审核报告](https://github.com/pan8664716/HGTV/blob/dev/docs/壳内容内核分离架构审核.md)。
+- 发布版本与源码的对应关系：Release 附带的 APK 由发布时的源码构建；
+  重构版源码以 `dev` 分支最新提交为准。
