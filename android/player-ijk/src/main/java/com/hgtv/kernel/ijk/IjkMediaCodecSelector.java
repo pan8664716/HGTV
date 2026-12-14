@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: MIT
 package com.hgtv.kernel.ijk;
 
 import android.annotation.TargetApi;
@@ -16,7 +16,7 @@ import tv.danmaku.ijk.media.player.IjkMediaPlayer;
  * REGULAR_CODECS 里补挑「c2.* + 硬件加速 + 非编码器 + 非安全/隧道」的解码器。
  *
  * <p>机制来源：GSYVideoPlayer（Apache-2.0）GSYIjkMediaCodecSelector，按本仓库
- * 约定重写；本仓库整体为 GPL-3.0-only。</p>
+ * 约定重写。</p>
  */
 final class IjkMediaCodecSelector implements IjkMediaPlayer.OnMediaCodecSelectListener {
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: MIT
 package com.hgtv.star.core
 
 /** 剧卡菜单里的一项：文案 + 语义动作。 */

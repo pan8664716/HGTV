@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: MIT
 package com.hgtv.star.content.api;
 
 /** 可选：预约 / 追更写入。 */

@@ -29,7 +29,7 @@
 
 ## 编码风格与命名规范
 
-使用四空格缩进，Kotlin/JVM 目标为 1.8。所有 `.kt` 和 `.java` 源文件第一行必须有 `// SPDX-License-Identifier: GPL-3.0-only`。沿用现有包名：应用模块使用 `com.hgtv.star.*`，播放内核使用 `com.hgtv.kernel.<engine>`。保持 `content-api` 不依赖 Android/Kotlin，`player-api` 只允许 Java/Android 类型。不要添加反向依赖或横向依赖。
+使用四空格缩进，Kotlin/JVM 目标为 1.8。所有 `.kt` 和 `.java` 源文件第一行必须有 `// SPDX-License-Identifier: MIT`。沿用现有包名：应用模块使用 `com.hgtv.star.*`，播放内核使用 `com.hgtv.kernel.<engine>`。保持 `content-api` 不依赖 Android/Kotlin，`player-api` 只允许 Java/Android 类型。不要添加反向依赖或横向依赖。
 
 ## 测试指南
 

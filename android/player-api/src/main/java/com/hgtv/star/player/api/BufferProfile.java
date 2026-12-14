@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: MIT
 package com.hgtv.star.player.api;
 
 /** 缓冲偏好。宿主按设备性能 / 网络给出档位，内核按自己的缓冲模型解释。 */

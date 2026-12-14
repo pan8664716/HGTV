@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: MIT
 package com.hgtv.star.core
 
 /** 榜单、分类、搜索和本机列表共用的分页边界。 */

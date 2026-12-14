@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: MIT
 package com.hgtv.star.content.api;
 
 /** 详情请求；cached=true 时允许平台先返回落盘缓存。 */

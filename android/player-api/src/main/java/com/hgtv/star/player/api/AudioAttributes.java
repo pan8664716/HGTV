@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: MIT
 package com.hgtv.star.player.api;
 
 /** 音频用途。页面只用到 USAGE_MEDIA + CONTENT_TYPE_MOVIE。 */

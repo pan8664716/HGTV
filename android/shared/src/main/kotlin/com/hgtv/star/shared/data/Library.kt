@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: MIT
 package com.hgtv.star.shared.data
 import com.hgtv.star.shared.debug.Diagnostics
 import com.hgtv.star.shared.debug.StartupTrace

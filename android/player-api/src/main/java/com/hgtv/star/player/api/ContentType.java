@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: MIT
 package com.hgtv.star.player.api;
 
 /** 片源容器类型。内核可以据此选择 MediaSource / extractor。 */

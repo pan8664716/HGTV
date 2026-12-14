@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: MIT
 package com.hgtv.star.core.cast
 
 /** 设备互联的连接状态（语义值，不绑定 TV / 手机各自的文案与颜色）。 */

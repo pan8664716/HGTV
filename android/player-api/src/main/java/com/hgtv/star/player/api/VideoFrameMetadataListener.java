@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: MIT
 package com.hgtv.star.player.api;
 
 /** 逐帧回调；用于画面停滞看门狗。 */

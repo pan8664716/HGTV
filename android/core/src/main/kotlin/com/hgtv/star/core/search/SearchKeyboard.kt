@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: MIT
 package com.hgtv.star.core
 
 /** 电视搜索页用哪一套键盘。未选择过时默认使用内建键盘。 */

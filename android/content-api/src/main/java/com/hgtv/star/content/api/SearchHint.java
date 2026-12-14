@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: MIT
 package com.hgtv.star.content.api;
 
 /** 搜索联想词；card 非空表示这条本身就是一部剧，可直接进详情。 */

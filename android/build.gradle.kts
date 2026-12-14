@@ -84,13 +84,24 @@ subprojects {
  */
 tasks.register("checkSourceHeaders") {
     group = "verification"
-    description = "校验源文件第一行包含 GPL-3.0-only SPDX 声明"
+    description = "校验源文件第一行包含 MIT SPDX 声明（GPL 派生文件按例外白名单校验）"
     doLast {
-        val expected = "// SPDX-License-Identifier: GPL-3.0-only"
+        val expected = "// SPDX-License-Identifier: MIT"
+        val expectedGpl = "// SPDX-License-Identifier: GPL-3.0-only"
+        // GPL 派生文件白名单：源自 drpys（GPL-3.0）的适配文件保持 GPL-3.0-only，
+        // 与项目 MIT 主体并存（见 README License 一节的例外声明）。
+        val gplExceptions = setOf(
+            // 路径相对 Gradle 根目录（android/）。
+            "core/src/main/kotlin/com/hgtv/star/core/crypto/MediaCrypto.kt",
+        )
         val problems = rootDir.walkTopDown()
             .filter { it.isFile && it.extension in setOf("kt", "java") }
             .filter { "src${File.separator}main" in it.path || "src${File.separator}test" in it.path }
-            .filter { it.useLines { lines -> lines.firstOrNull() != expected } }
+            .filter {
+                val relative = it.relativeTo(rootDir).invariantSeparatorsPath
+                val required = if (relative in gplExceptions) expectedGpl else expected
+                it.useLines { lines -> lines.firstOrNull() != required }
+            }
             .map { it.relativeTo(rootDir).path }
             .toList()
         check(problems.isEmpty()) {

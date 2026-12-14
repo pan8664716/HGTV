@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: MIT
 package com.hgtv.star.core.error
 
 /** 错误属于哪一层，不表示哪个页面。 */

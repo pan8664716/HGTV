@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: MIT
 package com.hgtv.star.tv
 import com.hgtv.star.shared.ui.UiText
 import android.content.Context

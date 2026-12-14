@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: MIT
 package com.hgtv.star.shared.data
 
 /** 导出局域网全量同步允许迁移的设备身份与登录会话。 */

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: MIT
 package com.hgtv.star.core
 
 /** 所有卡片列表统一的一页条数；首屏与后续页相同。 */

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: MIT
 package com.hgtv.star.phone
 
 /** 滑动一开始就停当前声音；只有手势弹回时才恢复。 */

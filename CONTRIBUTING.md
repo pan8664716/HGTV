@@ -16,7 +16,7 @@
 1. **依赖方向单向**：`core ← shared ← feature-shell ← app`，由
    `checkDependencyDirection` 任务强制校验；不允许反向或横向依赖。
 2. **源文件头**：所有 `.kt` / `.java` 第一行必须是
-   `// SPDX-License-Identifier: GPL-3.0-only`（CI 任务 `checkSourceHeaders` 校验）。
+   `// SPDX-License-Identifier: MIT`（CI 任务 `checkSourceHeaders` 校验）。
 3. **协议下沉原则**：任何平台专属的端点 / 签名 / 解析 / 格式规则，只能出现在
    对应内容插件模块；`core` / `shared` / `feature-shell` 保持平台无关。
 4. **签名材料**：`keystore.properties`、密钥、令牌、本地 SDK 路径一律不进仓库。

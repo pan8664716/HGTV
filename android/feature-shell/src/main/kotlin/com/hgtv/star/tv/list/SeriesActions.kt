@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: MIT
 package com.hgtv.star.tv.list
 import android.view.View
 import com.hgtv.star.tv.TvMainActivity

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: MIT
 package com.hgtv.star.player.api;
 
 /** 诊断事件。Exo 内核把 AnalyticsListener 翻译成这一层，其他内核按能力上报。 */

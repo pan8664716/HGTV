@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: MIT
 package com.hgtv.star.player.api;
 
 /** 视频轨道的可观测格式。字段与页面诊断面板使用的那部分 Exo Format 对齐。 */

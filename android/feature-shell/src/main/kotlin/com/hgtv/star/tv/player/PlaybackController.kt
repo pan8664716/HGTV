@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: MIT
 @file:JvmName("MainActivityPlaybackKt")
 @file:JvmMultifileClass
 package com.hgtv.star.tv

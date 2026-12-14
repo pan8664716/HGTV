@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: MIT
 
 # 壳布局声明协议（Shell Layout Manifest）v1 方案
 

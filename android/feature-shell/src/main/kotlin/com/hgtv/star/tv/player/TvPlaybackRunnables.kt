@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: MIT
 package com.hgtv.star.tv
 
 /** 播放设置、选集和控制条共用同一枚「无操作自动消失」计时器。 */

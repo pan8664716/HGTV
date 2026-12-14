@@ -4,7 +4,7 @@
 
 **壳 + 内容插件 + 播放内核 完全分离的 Android 短剧客户端**
 
-[![License: GPL-3.0-only](https://img.shields.io/badge/License-GPL--3.0--only-blue.svg)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![Platform](https://img.shields.io/badge/Platform-Android%20TV%20%7C%20Phone-green)
 ![JDK](https://img.shields.io/badge/JDK-17%20%E2%80%93%2023-orange)
 ![Gradle](https://img.shields.io/badge/AGP-8.11-9cf)
@@ -117,7 +117,7 @@ plugin.sig     # 官方签名（trusted 插件必需）
 ## 仓库结构
 
 ```
-├── LICENSE                # GPL-3.0-only
+├── LICENSE                # MIT
 ├── docs/                  # 架构审核 / 布局协议设计 / 专项研究文档
 ├── android/               # Gradle 根：全部模块
 │   ├── content-api/       # 纯 Java 内容平台 SPI
@@ -146,5 +146,10 @@ Conventional Commits，合并前必须通过测试、Lint 与构建。
 
 ## License
 
-本项目基于 [GPL-3.0-only](LICENSE) 开源。所有源文件第一行均带有
-`// SPDX-License-Identifier: GPL-3.0-only` 声明。
+本项目基于 [MIT](LICENSE) 协议开源：允许自由使用、修改与再分发（含商业用途），
+只需在副本中保留版权与许可声明；除下列单一例外，所有源文件第一行均带有
+`// SPDX-License-Identifier: MIT` 声明。
+
+> **例外**：`core/crypto/MediaCrypto.kt` 源自 [drpys](https://github.com/drpyS/drpys
+> （GPL-3.0）的适配实现，按其原始协议保持 **GPL-3.0-only**，
+> 由 `checkSourceHeaders` 白名单单独校验。

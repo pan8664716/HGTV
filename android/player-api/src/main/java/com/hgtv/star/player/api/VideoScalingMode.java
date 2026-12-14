@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: MIT
 package com.hgtv.star.player.api;
 
 /** 画面缩放方式，与 ExoPlayer 的 RESIZE_MODE_* 数值保持一致，便于桥接。 */

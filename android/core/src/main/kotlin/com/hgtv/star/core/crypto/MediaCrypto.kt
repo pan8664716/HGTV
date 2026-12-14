@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Kotlin adaptation of drpys 22261ad; GPL-3.0-only.
+// Kotlin adaptation of drpys 22261ad (GPL-3.0-only); kept under GPL-3.0-only as a
+// documented exception to this project's MIT license (see README License section).
 package com.hgtv.star.core
 
 import java.io.IOException

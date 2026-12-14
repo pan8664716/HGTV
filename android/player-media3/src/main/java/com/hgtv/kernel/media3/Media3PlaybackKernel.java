@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: MIT
 // DO NOT EDIT: generated from player-exo/ExoPlaybackKernel.java by tools/player-kernels/build.sh
 package com.hgtv.kernel.media3;
 

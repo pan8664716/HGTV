@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: MIT
 package com.hgtv.star.core.shell
 
 /** 详情页模块的渲染区：头部信息区、正文区、底部大块（选集 / 相关 / 作者）。 */
