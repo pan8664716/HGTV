@@ -127,8 +127,11 @@ Telegram 交流反馈：[hgtvhub](https://t.me/hgtvhub)。能复现的问题仍�
 
 ## 开源协议
 
-本项目基于 [GPL-3.0-only](LICENSE) 协议开源，全部源文件带有
-`// SPDX-License-Identifier: GPL-3.0-only` 声明。
+本项目基于 [MIT](LICENSE) 协议开源，除单一例外（见下）全部源文件带有
+`// SPDX-License-Identifier: MIT` 声明。
+
+> **例外**：`core/crypto/MediaCrypto.kt` 源自 drpys（GPL-3.0）的适配实现，
+> 按其原始协议保持 **GPL-3.0-only**，由构建任务的例外白名单单独校验。
 
 - 正在进行的「壳 + 内容插件 + 播放内核」三层分离重构，完整源码在
   [`dev` 分支](https://github.com/pan8664716/HGTV/tree/dev)持续开发，
